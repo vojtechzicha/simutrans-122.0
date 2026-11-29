@@ -1,0 +1,48 @@
+# Platform cards: the card under the mouse is drawn in full, bigger, and may sit elsewhere (another side of its leader,
+# pushed by other cards). It blinked when that full card no longer covered the mouse: next frame small again, under
+# the mouse again (2026-11-29, Dobříš, náměstí; on the owner's save 9 points of 3 cards at Praha, Pankrác). Now it
+# stays the hovered card while the mouse is on it or where it was. Layout tests/layouts/platforms.inc, the lines of
+# platforms_terminus. hoverscan puts the mouse on each card (centre and near the corners) and checks six frames.
+include ../layouts/platforms.inc
+line [R1]
+stop 7 20 0 0 T
+stop 33 19 0 0 R
+stop 57 20 0 0 T
+endline
+line [R3]
+stop 56 20 0 0 T
+stop 34 19 0 0 R
+stop 6 20 0 0 T
+endline
+line [S2]
+stop 8 20 0 0 T
+stop 33 21 0 0 R
+stop 57 35 0 0 T
+endline
+vehicles VZ-CeskeDrahy-843-najbrt2-843 VZ-CeskeDrahy-843-najbrt2-043 VZ-CeskeDrahy-843-najbrt2-843
+convoy 4 20 [R1] 1
+convoy 4 20 [R3] 1
+convoy 4 20 [S2] 1
+vehicles CZ-ODIS-SOR_BN95-Green
+busline [B1]
+stop 20 40 0 0 R
+stop 30 37 0 0 R
+endline
+busline [B2]
+stop 10 43 0 0 R
+stop 20 40 0 0 R
+endline
+busline [B3]
+stop 25 46 0 0 R
+stop 20 40 0 0 R
+endline
+convoy 11 38 [B1] 1
+convoy 11 38 [B2] 1
+convoy 11 38 [B3] 1
+run 60 0
+cardview 2
+hoverscan 33 20 3
+hoverscan 56 20 3
+hoverscan 20 40 3
+hoverscan 20 40 2
+hoverscan 25 42 4

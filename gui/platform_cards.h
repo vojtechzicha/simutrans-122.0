@@ -50,6 +50,9 @@ public:
 	/// the platform of halt whose card or plate was under the mouse in the last frame; -1 none
 	static sint32 get_hover_platform(halthandle_t halt);
 
+	/// the cards drawn in the last frame (tests): their rectangles, stops and platforms
+	static void get_drawn_cards(vector_tpl<scr_rect> &rects, vector_tpl<halthandle_t> &halts, vector_tpl<sint32> &platforms);
+
 	/// the screen rectangle of that platform's plate in the last frame (w 0: not drawn)
 	static scr_rect get_plate_rect(halthandle_t halt, uint32 platform);
 

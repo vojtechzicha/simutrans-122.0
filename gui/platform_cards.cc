@@ -447,6 +447,7 @@ static vector_tpl<drawn_card_t> drawn;
 static vector_tpl<halthandle_t> window_halts;
 static halthandle_t hover_halt;      // the stop of the card under the mouse in the last frame
 static sint32 hover_platform = -1;
+static scr_rect hover_place;         // where that card was when the mouse came on it (before it was drawn in full)
 
 bool platform_cards_t::show_empty_stands = false;
 
@@ -476,6 +477,21 @@ halthandle_t platform_cards_t::get_numbering_halt()
 		return numbering_halt;
 	}
 	return halthandle_t();
+}
+
+
+void platform_cards_t::get_drawn_cards(vector_tpl<scr_rect> &rects, vector_tpl<halthandle_t> &halts, vector_tpl<sint32> &platforms)
+{
+	rects.clear();
+	halts.clear();
+	platforms.clear();
+	FOR( vector_tpl<drawn_card_t>, const &d, drawn ) {
+		if(  !d.plate  ) {
+			rects.append( d.rect );
+			halts.append( d.halt );
+			platforms.append( d.platform );
+		}
+	}
 }
 
 
@@ -761,15 +777,32 @@ void platform_cards_t::display()
 	platform_marker_t::expire();
 	frames++;
 
-	// the card under the mouse in the last frame is drawn in full now
+	// the card under the mouse in the last frame is drawn in full now. Drawn in full it is bigger and may sit
+	// elsewhere (another side of its leader, pushed by other cards): it stays the hovered one while the mouse is on
+	// it or on the place where it was before, else it blinked every frame (full, not under the mouse, small, under
+	// it again)
 	const scr_coord mouse( get_mouse_x(), get_mouse_y() );
+	const halthandle_t was_halt = hover_halt;
+	const sint32 was_platform = hover_platform;
 	hover_halt = halthandle_t();
 	hover_platform = -1;
-	for(  uint32 i = drawn.get_count();  i-- > 0;  ) {
-		if(  drawn[i].rect.contains( mouse )  ) {
-			hover_halt = drawn[i].halt;
-			hover_platform = drawn[i].platform;
-			break;
+	if(  was_halt.is_bound()  ) {
+		FOR( vector_tpl<drawn_card_t>, const &d, drawn ) {
+			if(  d.halt == was_halt  &&  (sint32)d.platform == was_platform  &&  (d.rect.contains( mouse )  ||  hover_place.contains( mouse ))  ) {
+				hover_halt = was_halt;
+				hover_platform = was_platform;
+				break;
+			}
+		}
+	}
+	if(  !hover_halt.is_bound()  ) {
+		for(  uint32 i = drawn.get_count();  i-- > 0;  ) {
+			if(  drawn[i].rect.contains( mouse )  ) {
+				hover_halt = drawn[i].halt;
+				hover_platform = drawn[i].platform;
+				hover_place = drawn[i].rect;
+				break;
+			}
 		}
 	}
 	drawn.clear();

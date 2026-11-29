@@ -55,6 +55,7 @@
 #include "../display/viewport.h"
 #include "../display/simgraph.h"
 #include "../sys/simsys.h"
+#include "../gui/platform_cards.h"
 #include "../vehicle/simroadtraffic.h"
 #include "../boden/wege/strasse.h"
 
@@ -1270,6 +1271,64 @@ static void cmd_snap(int x, int y, int z, const char *file)
 	logf("snap %d,%d zoom %d -> %s (%dx%d) tile at %d,%d width %d\n", x, y, z, file, display_get_width(), display_get_height(), sc.x, sc.y, get_tile_raster_width());
 }
 
+// hoverscan X Y ZOOM: with the view on that tile, the mouse on each card in turn (centre and four points near its
+// corners), four frames each: the card under the mouse is drawn in full, which must not move it away from the mouse
+// (it blinked: full, not under the mouse, small, under it again). Counts every point where the hovered card changed
+// between frames with the mouse still.
+static void cmd_hoverscan(int x, int y, int z)
+{
+	extern void set_zoom_factor(int z);
+	set_zoom_factor( z );
+	grund_t *gr = W->lookup_kartenboden( koord(x, y) );
+	W->get_viewport()->change_world_position( gr ? gr->get_pos() : koord3d(x, y, 0) );
+	sys_event.mx = sys_event.my = -100;
+	W->get_view()->display( true );
+	W->get_view()->display( true );
+	vector_tpl<scr_rect> rects;
+	vector_tpl<halthandle_t> halts;
+	vector_tpl<sint32> plats;
+	platform_cards_t::get_drawn_cards( rects, halts, plats );
+	int blinking = 0, points = 0;
+	for(  uint32 c = 0;  c < rects.get_count();  c++  ) {
+		const scr_rect r = rects[c];
+		if(  r.x < 0  ||  r.y < 0  ||  r.x + r.w > display_get_width()  ||  r.y + r.h > display_get_height()  ) {
+			continue;
+		}
+		const scr_coord pts[5] = { scr_coord( r.x + r.w/2, r.y + r.h/2 ), scr_coord( r.x + 2, r.y + 2 ), scr_coord( r.x + r.w - 3, r.y + 2 ),
+		                           scr_coord( r.x + 2, r.y + r.h - 3 ), scr_coord( r.x + r.w - 3, r.y + r.h - 3 ) };
+		for(  int k = 0;  k < 5;  k++  ) {
+			// start from nothing hovered, then the mouse rests on the point
+			sys_event.mx = sys_event.my = -100;
+			W->get_view()->display( true );
+			W->get_view()->display( true );
+			sys_event.mx = pts[k].x;
+			sys_event.my = pts[k].y;
+			std::string seq;
+			sint32 prev = -2;
+			int changes = 0;
+			for(  int f = 0;  f < 6;  f++  ) {
+				W->get_view()->display( true );
+				const sint32 h = platform_cards_t::get_hover_platform( halts[c] );
+				seq += (f ? "," : "") + std::to_string( h );
+				if(  f >= 2  &&  h != prev  ) {
+					changes++;
+				}
+				prev = h;
+			}
+			points++;
+			if(  changes  ) {
+				blinking++;
+				logf("  blinking: %s platform %d, mouse %d,%d: hovered %s\n", halts[c]->get_name(), plats[c], pts[k].x, pts[k].y, seq.c_str());
+			}
+		}
+	}
+	sys_event.mx = sys_event.my = -100;
+	logf("hoverscan %d,%d: %d cards, %d points, %d blinking\n", x, y, rects.get_count(), points, blinking);
+	if(  blinking  ) {
+		failures++;
+	}
+}
+
 // --- script ------------------------------------------------------------------------------------
 
 // ---- linelayout NAME: the layout along every leg of a line's schedule ----
@@ -2459,6 +2518,7 @@ static void run_command(std::vector<char *> &a)
 		for(  int y=I(2);  y<=I(4);  y++  ) { for(  int x=I(1);  x<=I(3);  x++  ) { grund_t *gr = W->lookup_kartenboden(koord(x, y)); logf("%c", gr->get_grund_hang() ? '/' : '0'+gr->get_hoehe()%10); } logf("\n"); }
 	}
 	else if(  c=="snap"  ) cmd_snap( I(1), I(2), I(3), S(4) );
+	else if(  c=="hoverscan"  ) cmd_hoverscan( I(1), I(2), I(3) );
 	else if(  c=="haltname"  ) {   /* haltname X Y NAME...: rename the stop on that tile */ std::string n; for(size_t i=3;i<a.size();i++) n += std::string(i>3?" ":"")+a[i]; halthandle_t h = haltestelle_t::get_halt( ground(I(1),I(2))->get_pos(), PL ); if(h.is_bound()) h->set_name(n.c_str()); logf("haltname %s\n", n.c_str()); }
 	else if(  c=="run_until_aspect"  ) cmd_run_until_aspect( I(1), I(2), I(3), I(4) );
 	else if(  c=="pax"  ) cmd_pax( I(1), I(2), I(3), I(4), I(5) );

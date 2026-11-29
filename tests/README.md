@@ -92,7 +92,7 @@ Running and looking:
 - `diag NAME|ID` state, section, claim, schedule and route with reservations; `tiles X0 Y0 X1 Y1`,
   `dump X0 Y0 X1 Y1` an ASCII map, `res`, `signs`, `bays`, `roadjam`, `linelayout`, `stationmaps`
 - `save NAME`, `load NAME`, `lineedit`, `stoptype`, `retarget`, `delcnv`, `todepot`, `rotate`, `remove`,
-  `pax`, `loads`, `snap` (screenshot) and more: see `run_command` in `fork_test_harness.cc`. On a loaded game,
+  `pax`, `loads`, `snap` (screenshot), `hoverscan` (platform cards under the mouse must not blink) and more: see `run_command` in `fork_test_harness.cc`. On a loaded game,
   `useline ID NAME` names a line for them, and `lineedit NAME interval IDX MINUTES OFFSET` sets an entry's
   timetable (0: none). A convoy is named
   by part of its name (one word: arguments split at spaces) or as `id:ID`; `#` starts a comment anywhere

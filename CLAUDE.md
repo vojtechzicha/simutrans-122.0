@@ -1431,7 +1431,8 @@ list lines at stops. All four phases of the plan are in (cards, numbers, boards,
   tags of all shown stops avoid each other. One zoom step out chips and arrows only, further out none. View
   `env_t::platform_cards` (simuconf `platform_cards`, not saved; key N unless menuconf binds `TOOL_PLATFORM_CARDS` or N;
   Display settings > Stations): off, chosen stops (`PLATFORMS_CHOSEN`, default), all stops; the stop under the mouse and
-  stops with an open window always. The card under the mouse draws in full; with the query tool a click opens the
+  stops with an open window always. The card under the mouse draws in full (and stays the hovered one while the mouse is on it or where it was
+  small: drawn in full elsewhere it blinked every frame; harness `hoverscan`); with the query tool a click opens the
   platform window, Shift+click switches the stop's form for that kind (`siminteraction.cc`).
 - Windows (`gui/platform_info.*`): the stop window's Platforms tab (number inputs, where: kind, travel arrow and
   direction, tile as a link that centres the map, lines by next stop; rows in the walk order; pointing at a row marks its
