@@ -573,6 +573,25 @@ static void leader(scr_coord_val x0, scr_coord_val y0, scr_coord_val x1, scr_coo
 // the cards and name tags placed this frame: a card moves until it covers none of them
 static vector_tpl<scr_rect> taken;
 
+
+/**
+ * The tile is near enough to the view to draw something for it. viewport_t::get_screen_coord gives 16 bit
+ * coordinates, so on a large map a tile far away wraps round onto the screen: with all stops shown, the cards of
+ * Ostrava stops appeared at Dobříš. Checked in 32 bits first.
+ */
+static bool near_view(const koord3d &pos)
+{
+	// screen offset from the tile in the middle of the view
+	const koord c = welt->get_viewport()->get_world_position();
+	const sint32 dx = (sint32)pos.x - c.x, dy = (sint32)pos.y - c.y;
+	const sint32 R = get_tile_raster_width();
+	const sint32 x = (dx - dy) * (R / 2);
+	const sint32 y = (dx + dy) * (R / 4);
+	const sint32 w = display_get_width(), h = display_get_height();
+	return x > -2 * w  &&  x < 2 * w  &&  y > -2 * h  &&  y < 2 * h;
+}
+
+
 static void display_halt(halthandle_t halt, bool full_zoom)
 {
 	const vector_tpl<platform_t *> &list = halt->get_platforms();
@@ -591,6 +610,9 @@ static void display_halt(halthandle_t halt, bool full_zoom)
 		const bool track = p->kind == platform_t::TRACK;
 		const bool table = full_zoom  &&  (hovered  ||  (track  &&  !(flags & haltestelle_t::PLATFORMS_TRACKS_COMPACT)));
 		const scr_coord_val max_w = (track ? 420 : 190) * LINESPACE / 11;
+		if(  !near_view( p->tiles[0] )  ) {
+			continue;
+		}
 		scr_size size;
 		if(  table  ) {
 			size = platform_cards_t::draw_table( 0, 0, p, hovered ? 560 * LINESPACE / 11 : max_w, false, true );
@@ -820,6 +842,9 @@ void platform_cards_t::display()
 		const viewport_t *vpo = welt->get_viewport();
 		const scr_coord_val dw = display_get_width(), dh = display_get_height();
 		FOR( vector_tpl<halthandle_t>, const halt, haltestelle_t::get_alle_haltestellen() ) {
+			if(  !near_view( halt->get_basis_pos3d() )  ) {
+				continue;
+			}
 			const scr_coord s = vpo->get_screen_coord( halt->get_basis_pos3d() );
 			if(  s.x > -R * 8  &&  s.x < dw + R * 8  &&  s.y > -R * 8  &&  s.y < dh + R * 8  ) {
 				display_objects( halt );
@@ -852,6 +877,9 @@ void platform_cards_t::display()
 	if(  env_t::platform_cards != VIEW_OFF  ) {
 		FOR( vector_tpl<halthandle_t>, const halt, haltestelle_t::get_alle_haltestellen() ) {
 			if(  env_t::platform_cards == VIEW_CHOSEN  &&  !(halt->get_platform_flags() & haltestelle_t::PLATFORMS_CHOSEN)  ) {
+				continue;
+			}
+			if(  !near_view( halt->get_basis_pos3d() )  ) {
 				continue;
 			}
 			const scr_coord s = vp->get_screen_coord( halt->get_basis_pos3d() );

@@ -1428,7 +1428,9 @@ list lines at stops. All four phases of the plan are in (cards, numbers, boards,
 - Cards (`gui/platform_cards.*`, drawn by `main_view_t::display` after the overlays): number box, then per group the
   chips (train navy, bus blue, tram red, six to a row, "+N" after three rows, four cells at most), the arrow and the
   next stop. Tracks default to the table (a row per next stop, every line with where it ends), `PLATFORMS_TRACKS_COMPACT`
-  the compact form; stands default to next stop, `PLATFORMS_STANDS_DEST` adds destinations. A track's card at its end
+  the compact form; stands default to next stop, `PLATFORMS_STANDS_DEST` adds destinations. Stops and cards are
+  checked against the view in 32 bits first (`near_view`): `viewport_t::get_screen_coord` gives 16 bits, so on the
+  owner's map the cards of far stops (Ostrava at Dobříš) wrapped onto the screen with all stops shown. A track's card at its end
   further left on the screen, a stand's beside its kerb right of the travel direction with a leader. Cards and name
   tags of all shown stops avoid each other. One zoom step out chips and arrows only, further out none. View
   `env_t::platform_cards` (simuconf `platform_cards`, not saved; key N unless menuconf binds `TOOL_PLATFORM_CARDS` or N;
