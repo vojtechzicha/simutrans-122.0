@@ -41,6 +41,10 @@ cd simutrans && ./simutrans -use_workdir -objects pak
 - Homebrew `sdl2` is sdl2-compat over SDL3. With `SDL_WINDOW_ALLOW_HIGHDPI` it reports mouse
   coordinates in Retina pixels, so every click missed. The flag is commented out in
   `sys/simsys_s2.cc`; keep it that way. Rendering is unchanged (the game draws a 1x texture).
+- Trackpad: sdl2-compat sends many wheel events with integer `y == 0` (only `preciseY`), which stock took
+  for wheel down (a swipe to zoom in zoomed out in between); `simsys_s2.cc` sums `preciseY` instead.
+  SDL2 has no pinch, so `sys/mac_gestures.mm` (SDL2 on macOS only, `MAC_GESTURES`) installs an NSEvent
+  monitor: pinch becomes wheel steps, and trackpad scrolls need 1.75 per step against 1 for a mouse notch.
 - pak64 for 122.0 lives in `simutrans/pak` (ignored by git). No `revision.h` is checked in; the
   build generates it.
 - Rail and road behaviour has headless tests (`tests/`, see "Tests" below); the GUI does not.

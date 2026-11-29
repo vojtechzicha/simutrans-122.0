@@ -638,6 +638,10 @@ endif
 ifeq ($(BACKEND),sdl2)
   SOURCES += sys/simsys_s2.cc
   ifeq ($(OSTYPE),mac)
+    # Fork: trackpad pinch and scroll source (sys/mac_gestures.mm)
+    SOURCES += sys/mac_gestures.mm
+    CFLAGS  += -DMAC_GESTURES
+    LIBS    += -framework AppKit
     ifeq ($(shell expr $(AV_FOUNDATION) \>= 1), 1)
       # Core Audio (AVFoundation) base sound system routines
       SOURCES += sound/AVF_core-audio_sound.mm

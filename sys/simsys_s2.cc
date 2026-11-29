@@ -29,6 +29,9 @@ extern char **__argv;
 #include "../gui/simwin.h"
 #include "../gui/components/gui_component.h"
 #include "../gui/components/gui_textinput.h"
+#ifdef MAC_GESTURES
+#include "mac_gestures.h"
+#endif
 
 
 // Maybe Linux is not fine too, had critical bugs...
@@ -280,6 +283,9 @@ int dr_os_open(int width, int height, int const fullscreen)
 		fprintf( stderr, "Couldn't open the window: %s\n", SDL_GetError() );
 		return 0;
 	}
+#ifdef MAC_GESTURES
+	mac_gestures_init();
+#endif
 
 	if(  !internal_create_surfaces( true, w, h )  ) {
 		return 0;
@@ -479,6 +485,16 @@ static void internal_GetEvents(bool const wait)
 	// Ignoring SDL_KEYDOWN during preedit seems to work fine.
 	static bool composition_is_underway = false;
 
+#ifdef MAC_GESTURES
+	// Fork: a pinch on the trackpad zooms like the wheel (one step per call, SDL has seen the gesture already)
+	if(  const int step = mac_gestures_take_zoom_step()  ) {
+		sys_event.type    = SIM_MOUSE_BUTTONS;
+		sys_event.code    = step > 0 ? SIM_MOUSE_WHEELUP : SIM_MOUSE_WHEELDOWN;
+		sys_event.key_mod = ModifierKeys();
+		return;
+	}
+#endif
+
 	SDL_Event event;
 	event.type = 1;
 	if(  wait  ) {
@@ -550,9 +566,40 @@ static void internal_GetEvents(bool const wait)
 			break;
 		}
 		case SDL_MOUSEWHEEL: {
+			// Fork: a trackpad sends many small wheel events, most of them with y == 0 (sdl2-compat over SDL3 gives
+			// only the fractional preciseY then) or with only a horizontal part. Stock took every y <= 0 for wheel
+			// down, so a swipe to zoom in zoomed out in between. Steps now come from the vertical delta summed over
+			// the events, one per wheel_step at most per event, and the sum starts again when the direction turns.
+			// A trackpad on macOS needs more for a step than a mouse wheel notch (1), or a swipe zooms too far.
+			static float wheel_sum = 0;
+#ifdef MAC_GESTURES
+			const float wheel_step = mac_gestures_scroll_is_precise() ? 1.75f : 1.0f;
+#else
+			const float wheel_step = 1.0f;
+#endif
+#if SDL_VERSION_ATLEAST(2,0,18)
+			const float dy = event.wheel.preciseY;
+#else
+			const float dy = (float)event.wheel.y;
+#endif
+			if(  dy == 0  ) {
+				sys_event.type = SIM_IGNORE_EVENT;
+				sys_event.code = 0;
+				break;
+			}
+			if(  (dy > 0) != (wheel_sum > 0)  ) {
+				wheel_sum = 0;
+			}
+			wheel_sum += dy;
+			if(  wheel_sum > -wheel_step  &&  wheel_sum < wheel_step  ) {
+				sys_event.type = SIM_IGNORE_EVENT;
+				sys_event.code = 0;
+				break;
+			}
 			sys_event.type    = SIM_MOUSE_BUTTONS;
-			sys_event.code    = event.wheel.y > 0 ? SIM_MOUSE_WHEELUP : SIM_MOUSE_WHEELDOWN;
+			sys_event.code    = wheel_sum > 0 ? SIM_MOUSE_WHEELUP : SIM_MOUSE_WHEELDOWN;
 			sys_event.key_mod = ModifierKeys();
+			wheel_sum = 0;
 			break;
 		}
 		case SDL_KEYDOWN: {
