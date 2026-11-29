@@ -95,8 +95,12 @@ pushed (`steam-fork.sh install` warns when it is not). First run on a Mac (2026-
 deps, update and the app work; the owner's saves crashed on load until `searchfolder_t` sorted folder
 listings like NTFS (NFC names, upper-cased, by UTF-16 unit). pak128.cs has ~1100 doubled objects and the
 copy read last wins, so `readdir` order (APFS: hash order, NFD names) loaded other objects than Windows.
-At start the game renames `autosave-pak128.cs.sve` to `temp-load.sve` and loads that (stock), so a crash
-there leaves the autosave under that name in OneDrive; rename it back.
+At start the game renames `autosave-pak128.cs.sve` to `temp-load.sve` and loads that (stock). Stock deleted
+`temp-load.sve` first, so a session that ended without its save on quit (crash, force quit) lost the game at the next
+start (it happened, 2026-11-29). The fork never deletes it (`take_last_game` in `simmain.cc`, renames only, nothing
+copied): with an autosave, the old `temp-load.sve` goes to `save/backup/autosave-<pak>-previous.sve`; without one,
+`temp-load.sve` of the same pakset is loaded again; if its load did not finish the last time (`temp-load.loading`
+still there), it goes to `save/autosave-<pak>-crashed-<time>.sve` and the game starts without it (no crash loop).
 
 ## Save export and web viewer
 

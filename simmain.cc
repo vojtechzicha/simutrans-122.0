@@ -12,6 +12,7 @@
 
 #include <stdio.h>
 #include <string>
+#include <time.h>
 #include <new>
 
 #include "pathes.h"
@@ -401,6 +402,100 @@ static void ask_language()
  * This function will be set in the main function as the handler the runtime environment will
  * call in the case it lacks memory for new()
  */
+/*
+ * Fork: the game of the last session (reload_and_save_on_quit) is never deleted.
+ * Stock deleted temp-load.sve at start, renamed autosave-<pak>.sve to it and loaded that. A session that
+ * ended without its save on quit (a crash, a force quit, the computer shut down) left only temp-load.sve,
+ * and the next start deleted it: the game was lost back to its last manual save. Now, with renames only:
+ * - autosave there: the temp-load.sve of the session before goes to save/backup/autosave-<pak>-previous.sve
+ *   (one generation kept), then the autosave becomes temp-load.sve and is loaded as before;
+ * - no autosave, but a temp-load.sve of this pakset: that is loaded again (the game as the last session began);
+ * - if loading it did not finish the last time (temp-load.loading still there: it crashed or was killed while
+ *   loading), it goes to save/autosave-<pak>-crashed-<time>.sve, where the load dialog shows it, and the game
+ *   starts without it, so a save that crashes the loader cannot crash every start.
+ * temp-load.loading exists while temp-load.sve is being loaded. Runs in the user dir.
+ */
+static const char *TEMP_LOAD = "temp-load.sve";
+static const char *TEMP_LOAD_MARK = "temp-load.loading";
+static std::string autosave_note; // shown once the game is up
+
+static bool file_exists(const char *name)
+{
+	FILE *f = dr_fopen( name, "rb" );
+	if(  f  ) {
+		fclose( f );
+		return true;
+	}
+	return false;
+}
+
+
+static void mark_loading()
+{
+	FILE *f = dr_fopen( TEMP_LOAD_MARK, "wb" );
+	if(  f  ) {
+		fclose( f );
+	}
+}
+
+
+static bool take_last_game(const std::string &autosave_name)
+{
+	const std::string base = autosave_name.substr( 0, autosave_name.length() - 4 ); // without .sve
+	const bool load_failed = file_exists( TEMP_LOAD_MARK );
+	dr_remove( TEMP_LOAD_MARK );
+
+	if(  file_exists( autosave_name.c_str() )  ) {
+		if(  file_exists( TEMP_LOAD )  ) {
+			dr_mkdir( "save" );
+			dr_mkdir( "save/backup" );
+			const std::string previous = "save/backup/" + base + "-previous.sve";
+			if(  dr_rename( TEMP_LOAD, previous.c_str() ) != 0  ) {
+				dbg->warning( "take_last_game()", "could not keep %s as %s", TEMP_LOAD, previous.c_str() );
+			}
+		}
+		if(  dr_rename( autosave_name.c_str(), TEMP_LOAD ) == 0  ) {
+			mark_loading();
+			return true;
+		}
+		dbg->warning( "take_last_game()", "could not rename %s to %s", autosave_name.c_str(), TEMP_LOAD );
+		return false;
+	}
+
+	if(  !file_exists( TEMP_LOAD )  ) {
+		return false;
+	}
+	// no save on quit last time: temp-load.sve is the last game, if it is one of this pakset
+	bool same_pak = false;
+	{
+		loadsave_t file;
+		if(  file.rd_open( TEMP_LOAD )  ) {
+			// objfilename has a trailing path separator, pak_extension not
+			same_pak = strstart( env_t::objfilename.c_str(), file.get_pak_extension() );
+			file.close();
+		}
+	}
+	if(  !same_pak  ) {
+		return false; // another pakset's (or unreadable): left alone
+	}
+	if(  load_failed  ) {
+		char stamp[32];
+		const time_t now = time( NULL );
+		strftime( stamp, sizeof(stamp), "%Y%m%d-%H%M%S", localtime( &now ) );
+		dr_mkdir( "save" );
+		const std::string kept = "save/" + base + "-crashed-" + stamp + ".sve";
+		if(  dr_rename( TEMP_LOAD, kept.c_str() ) == 0  ) {
+			autosave_note = kept;
+		}
+		dbg->warning( "take_last_game()", "loading %s did not finish last time, kept it as %s", TEMP_LOAD, kept.c_str() );
+		return false;
+	}
+	dbg->warning( "take_last_game()", "no %s (the last session did not save on quit), loading %s again", autosave_name.c_str(), TEMP_LOAD );
+	mark_loading();
+	return true;
+}
+
+
 static void sim_new_handler()
 {
 	dbg->fatal("sim_new_handler()", "OUT OF MEMORY");
@@ -1245,9 +1340,8 @@ int simu_main(int argc, char** argv)
 		pak_name.erase( pak_name.length()-1 );
 		pak_name.append( ".sve" );
 		dr_chdir( env_t::user_dir );
-		unlink( "temp-load.sve" );
-		if( dr_rename(pak_name.c_str(), "temp-load.sve") == 0 ) {
-			loadgame = "temp-load.sve";
+		if(  take_last_game( pak_name )  ) {
+			loadgame = TEMP_LOAD;
 			new_world = false;
 		}
 		env_t::restore_UI = true;
@@ -1378,7 +1472,12 @@ DBG_MESSAGE("simmain","loadgame file found at %s",path.c_str());
 	setsimrand(dr_time(), dr_time());
 	clear_random_mode( 7 ); // allow all
 
-	if(  loadgame==""  ||  !welt->load(loadgame.c_str())  ) {
+	const bool loaded = loadgame != ""  &&  welt->load( loadgame.c_str() );
+	if(  loadgame == TEMP_LOAD  ) {
+		// loading finished (also when it failed without crashing)
+		dr_remove( (std::string( env_t::user_dir ) + TEMP_LOAD_MARK).c_str() );
+	}
+	if(  !loaded  ) {
 		// create a default map
 		DBG_MESSAGE("init with default map","(failing will be a pak error!)");
 		// no autosave on initial map during the first six month ...
@@ -1526,6 +1625,11 @@ DBG_MESSAGE("simmain","loadgame file found at %s",path.c_str());
 
 	if(  !env_t::networkmode  &&  !env_t::server  &&  new_world  ) {
 		welt->get_message()->clear();
+	}
+	if(  !autosave_note.empty()  ) {
+		char buf[512];
+		snprintf( buf, sizeof(buf), translator::translate( "Loading the last game did not finish last time.\nIt is kept as %s." ), autosave_note.c_str() );
+		create_win( new news_img( buf ), w_info, magic_none );
 	}
 	while(  !env_t::quit_simutrans  ) {
 		// play next tune?

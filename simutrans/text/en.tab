@@ -1998,3 +1998,5 @@ The next platform without a number
 The next platform without a number
 %s via %s
 %s via %s
+Loading the last game did not finish last time.\nIt is kept as %s.
+Loading the last game did not finish last time\n(it crashed or was closed while loading).\nIt is kept as %s,\nload it from the load dialog.
