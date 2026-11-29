@@ -8639,7 +8639,22 @@ bool convoi_t::may_leave_bay() const
 void convoi_t::leave_bay()
 {
 	if(  layover_phase==LAYOVER_PARKED  ) {
+		// fork, stand bays: plan_layover books nothing while a bus stands in a bay; from a stand bay (a set-down
+		// stand) to a Hold it queues for a waiting bay now, so the gate gives it a free one (else it held in the
+		// lane on its scheduled tile, beside the bus in that tile's waiting bay, which then could not pull out)
+		const grund_t *here = welt->lookup( layover_pos );
+		const bool from_stand = get_bay_role( here, layover_bay )==BAY_STAND;
 		release_layover();
+		if(  from_stand  &&  !route.empty()  &&  route.back()!=fahr[0]->get_pos()  ) {
+			const koord3d target = route.back();
+			if(  get_needed_bay_role( target )==BAY_WAIT  &&  get_waiting_kind( welt->lookup( target ) )
+				&&  haltestelle_t::get_halt( target, owner ).is_bound()  &&  fits_in_bay()  ) {
+				layover_phase = LAYOVER_QUEUED;
+				layover_pos = target;
+				layover_since = 0;
+				layover_queue.append( self );
+			}
+		}
 	}
 }
 

@@ -59,6 +59,7 @@ line per scenario, PASS or FAIL, the `FAIL`/`ERROR` lines of the failed ones, an
 | `layover_long_row` | A row of three layover tiles: long buses pull up to its end, a short bus takes an end tile, not the middle one. Fails before. |
 | `layover_long_deadend` | A long bus at a layover of dead ends only stands in the lane and keeps running, short buses park. Passes before too. |
 | `standbays_pulse` | Stand bays (the Pelhřimov plan, 2026-11-29): 21 stands on 2 × 7 tiles, a departure on every stand within 12 minutes, terminating buses waiting in waiting bays, through buses: every bus in its own stand bay, nobody loading in the lane, every departure within a minute. Uses the test objects in `addons/`. Fails before. |
+| `standbays_setdown` | Buses set down at a stand (All off) and then wait (Hold) on one waiting tile at the same minutes: each gets a waiting bay (the gate gives a free one on another tile), none holds in the lane, every departure within a minute. Fails before the fix. |
 
 Layouts shared by several scenarios are in `layouts/` and read with `include`. Test objects that are in no pakset
 (placeholders for fork features) are in `addons/` (built from `tools/fork-*`); a scenario that needs them names them in a
@@ -82,6 +83,7 @@ Building a world:
 - `depot NAME X Y` at a track end; `list ways|depots|stations|signs|vehicles|road|tram` names in the pakset
 - `line NAME` / `tramline` / `busline`, then `stop X Y MINLOAD WAIT TYPE` (TYPE R, T, A, L, U, H as in
   the schedule dialog), `timetable INTERVAL OFFSET`, `boardline TEXT|auto` (the line number boards show from there on) and `couple LINE MAXWAIT` for the last stop, `endline`
+- `sign NAME X Y DIR` also places road one-way signs (DIR: the one way through the tile)
 - `vehicles NAME...` then `convoy DEPOT_X DEPOT_Y LINE COUNT` (named LINE#1, LINE#2, ...)
 
 Running and looking:

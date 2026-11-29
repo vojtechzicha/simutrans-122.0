@@ -1,0 +1,53 @@
+# addons: fork-standbays-placeholder
+# Stand bays: a bus that sets down at a stand (All off, in its stand bay) and then waits (Hold) on a waiting tile whose
+# waiting bay is taken queues for a waiting bay as it pulls out, and the gate gives it a free one on another tile
+# (2026-11-29, the Pelhřimov check with the real lines). Before, a bus leaving a bay booked nothing for its next stop,
+# held in the lane of its scheduled tile, and the bus in that tile's waiting bay could not pull out past it (19 minutes
+# at the 14:30 pulse). Layout tests/layouts/standbays.inc: V = the northbound stand of 20,16; lines Q1..Q3 set down
+# there, wait at the waiting bay of 21,10 at the same minutes and leave from their stands in lane B. Expect: every bus
+# waits in a waiting bay every hour (never in the lane) and leaves its stand within a minute.
+include ../layouts/standbays.inc
+busline Q1
+stop 27 22 0 0 R
+timetable 60 20
+stop 20 20 0 0 R
+stop 20 16 0 0 A
+stop 21 10 0 0 H
+timetable 60 40
+stop 21 14 0 0 R
+timetable 60 45
+endline
+busline Q2
+stop 27 22 0 0 R
+timetable 60 21
+stop 20 20 0 0 R
+stop 20 16 0 0 A
+stop 21 10 0 0 H
+timetable 60 41
+stop 21 15 0 0 R
+timetable 60 46
+endline
+busline Q3
+stop 27 22 0 0 R
+timetable 60 22
+stop 20 20 0 0 R
+stop 20 16 0 0 A
+stop 21 10 0 0 H
+timetable 60 42
+stop 21 16 0 0 R
+timetable 60 47
+endline
+baywatch on
+convoy 12 5 Q1 1
+convoy 12 5 Q2 1
+convoy 12 5 Q3 1
+run 60 0
+save standbays_setdown.sve
+load standbays_setdown.sve
+run 180 0
+bays
+summary
+expect_each Q waits >= 3
+expect_each Q stands >= 3
+expect_each Q maxdelay <= 1
+expect * lanes == 0

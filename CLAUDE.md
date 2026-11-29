@@ -1224,7 +1224,10 @@ line (`get_bay_offset`, the pak's island kerb), waiting bays at 0.40 as before.
   the bay bus leaves after it (`leaves_before`). Only tiles with a waiting bay form waiting areas and rows
   (`get_waiting_kind` in `is_in_layover_area`, `get_layover_group`, `find_other_layover`, `continues_bay_row`,
   `layover_gate`). A Hold whose next stop is a stand of the same tile waits on another tile (`next_stand_is_at`: it could
-  not get across). Choose signs never use them (`is_reservable` refuses layover tiles), drawing, parking, pulling out
+  not get across). A bus leaving a stand bay for a Hold (a set-down stand, then a waiting bay) queues for a waiting bay
+  as it pulls out (`leave_bay`; `plan_layover` books nothing while a bus stands in a bay), so the gate gives it a free
+  one: before, it held in the lane of its scheduled tile and the bus in that tile's waiting bay could not pull out past
+  it (19 minutes at the Pelhřimov pulse; scenario `standbays_setdown`). Choose signs never use them (`is_reservable` refuses layover tiles), drawing, parking, pulling out
   and saving are the layover's (`layover_phase`, `layover_pos`, `layover_bay`, saved since 122.12).
 - Platforms: stand-bay tiles are stands (`is_no_stand`), a stand is the tile and travel direction as before. Schedule
   editor and line window: ", stand 7" (", stand bay" without a number) for a stop there, ", waiting bay" for a Hold,
@@ -1239,6 +1242,12 @@ line (`get_bay_offset`, the pak's island kerb), waiting bays at 0.40 as before.
   every bus in its own stand bay, Hold buses in waiting bays, nobody in the lane, every departure within a minute; the
   build before parks buses on other tiles and the far side, cannot place the mixed tiles and has no stands. The
   layover and platforms scenarios are byte-identical.
+- Layout lessons from the Pelhřimov check (2026-11-29, harness with the real lines and IDOS minutes, 2 x 7 tiles, a
+  U): a lane of mixed tiles must be one-way on every tile (a road vehicle starting a new leg turns on the spot, so a
+  bus in a waiting bay south of its stand drove north to it and found no stand bay that way; signs at the ends only
+  are not enough); a Hold must end early enough for the drive round the U (5-9 minutes at the pulse: 3 minutes
+  before departure gave 25 of 49 departures within a minute, 10 minutes 43-44); a single set-down stand at the U's
+  entry queues buses into the U (better on the approach road); two lines on one stand two minutes apart do not fit.
 
 ## Departure board (fork feature, savegames 122.13 and 122.14)
 

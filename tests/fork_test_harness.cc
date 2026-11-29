@@ -350,7 +350,14 @@ static void cmd_sign(const char *name, int x, int y, const char *d)
 	const ribi_t::ribi want = dir_of(d);
 	for(  int click=0;  click<4;  click++  ) {
 		roadsign_t *rs = find_sign(gr);
-		if(  rs  ) {
+		if(  rs  &&  !gr->hat_weg(track_wt)  &&  gr->hat_weg(road_wt)  &&  want!=ribi_t::none  ) {
+			// a road one-way sign: only that way through the tile (its ribi mask blocks the other)
+			const ribi_t::ribi mask = gr->get_weg(road_wt)->get_ribi_maske();
+			if(  (mask & want)==0  &&  (mask & ribi_t::backward(want))!=0  ) {
+				return;
+			}
+		}
+		else if(  rs  ) {
 			bool ok;
 			if(  want==ribi_t::none  ) {
 				ok = ribi_t::is_twoway( rs->get_dir() )  ||  rs->get_dir()==gr->get_weg_ribi_unmasked(track_wt);
@@ -923,7 +930,17 @@ static void bay_poll()
 			const bool stand_tile = convoi_t::has_stand_bay( at );
 			if(  cnv->is_parked_in_bay()  &&  convoi_t::get_layover_kind( at )  ) {
 				const uint8 role = convoi_t::get_bay_role( W->lookup( cnv->get_layover_pos() ), cnv->get_layover_bay() );
-				const uint8 need = cnv->get_needed_bay_role( cnv->front()->get_pos() );
+				uint8 need = cnv->get_needed_bay_role( cnv->front()->get_pos() );
+				{
+					// parked and already done with its stop (loaded and left within one poll): the stop is the entry before
+					const schedule_t *sc = cnv->get_schedule();
+					if(  sc  &&  sc->get_count()  &&  sc->get_current_entry().pos!=cnv->get_layover_pos()  ) {
+						const schedule_entry_t &pe = sc->entries[ (sc->get_current_stop() + sc->get_count() - 1) % sc->get_count() ];
+						if(  pe.pos==cnv->get_layover_pos()  &&  convoi_t::has_stand_bay( at )  ) {
+							need = pe.stop_type==schedule_entry_t::hold ? (uint8)convoi_t::BAY_WAIT : (uint8)convoi_t::BAY_STAND;
+						}
+					}
+				}
 				char k[64];
 				sprintf( k, "%d,%d#%d", cnv->get_layover_pos().x, cnv->get_layover_pos().y, (int)cnv->get_layover_bay() );
 				if(  bay_last_role[cnv.get_id()] != k  ) {
