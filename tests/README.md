@@ -58,8 +58,12 @@ line per scenario, PASS or FAIL, the `FAIL`/`ERROR` lines of the failed ones, an
 | `layover_long_west` | The same heading west (the front stops halfway, the rear on the second tile), with save/load and rotation while parked. Fails before. |
 | `layover_long_row` | A row of three layover tiles: long buses pull up to its end, a short bus takes an end tile, not the middle one. Fails before. |
 | `layover_long_deadend` | A long bus at a layover of dead ends only stands in the lane and keeps running, short buses park. Passes before too. |
+| `standbays_pulse` | Stand bays (the Pelhřimov plan, 2026-11-29): 21 stands on 2 × 7 tiles, a departure on every stand within 12 minutes, terminating buses waiting in waiting bays, through buses: every bus in its own stand bay, nobody loading in the lane, every departure within a minute. Uses the test objects in `addons/`. Fails before. |
 
-Layouts shared by several scenarios are in `layouts/` and read with `include`.
+Layouts shared by several scenarios are in `layouts/` and read with `include`. Test objects that are in no pakset
+(placeholders for fork features) are in `addons/` (built from `tools/fork-*`); a scenario that needs them names them in a
+line `# addons: NAME ...`, and `run.sh` puts them into its work dir's `addons/pak128.cs/` and starts the game with
+`-addons`. Other scenarios run without them.
 
 ## Writing a scenario
 
@@ -110,7 +114,9 @@ Checking (each failed one logs `FAIL ...` and makes the result FAIL):
 - `expect_each PATTERN FIELD OP N`: every matching convoy.
 - `expect_stuck OP N`: the count of the last `stuck` (call `stuck` before the run and after).
 - `expect_parkedat PATTERN X Y OP N`: how often the matching convoys parked in a layover bay with their front at
-  X,Y (`baywatch on`).
+  X,Y (`baywatch on`). With `baywatch on`, `expect` also takes `stands` (parks in a stand bay), `waits` (in a waiting
+  bay of a stand tile), `lanes` (loaded in the lane at a stand tile) and `maxdelay` (the largest departure delay,
+  minutes); a bus parked in a bay of the wrong role or side, or away from its stop, is a `BAY-ERROR`.
 - `expect_state PATTERN STATE` (e.g. `LOADING`, `CAN_START`) and `expect_wait PATTERN TEXT...` (part of
   the wait text the convoy window shows): some matching convoy, now.
 - `expect_tracks X Y OP N`: the tracks the single-track and keep-a-track rules count at the halt on that tile.

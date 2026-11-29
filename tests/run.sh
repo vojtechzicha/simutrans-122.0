@@ -94,13 +94,24 @@ if [ "${1:-}" = "--one" ]; then
 	mkdir -p "$wd/save"
 	cp "$TESTS/simuconf.tab" "$wd/simuconf.tab"
 	rm -f "$wd/settings.xml"
+	# test objects (tests/addons/NAME.pak) for scenarios that name them in a line "# addons: NAME ..."
+	rm -rf "${wd:?}/addons"
+	addons=()
+	wanted=$(sed -n 's/^# addons: *//p' "$TESTS/scenarios/$name.txt" | head -1)
+	if [ -n "$wanted" ]; then
+		mkdir -p "$wd/addons/pak128.cs"
+		for a in $wanted; do
+			cp "$TESTS/addons/$a.pak" "$wd/addons/pak128.cs/"
+		done
+		addons=(-addons)
+	fi
 	cd "$wd" || exit 1
 	run=()
 	if command -v timeout > /dev/null; then
 		run=(timeout "$limit")
 	fi
 	start=$(date +%s)
-	SDL_VIDEODRIVER=dummy ${run[@]+"${run[@]}"} "$exe" -use_workdir -singleuser -objects pak128.cs/ -nosound -nomidi -forktest "scenarios/$name.txt" > "$name.out" 2>&1
+	SDL_VIDEODRIVER=dummy ${run[@]+"${run[@]}"} "$exe" -use_workdir -singleuser -objects pak128.cs/ -nosound -nomidi ${addons[@]+"${addons[@]}"} -forktest "scenarios/$name.txt" > "$name.out" 2>&1
 	code=$?
 	took=$(( $(date +%s) - start ))
 	log=$wd/scenarios/$name.txt.log

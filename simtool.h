@@ -316,6 +316,10 @@ class tool_schedule_add_t : public tool_t {
 public:
 	tool_schedule_add_t() : tool_t(TOOL_SCHEDULE_ADD | GENERAL_TOOL) {}
 	char const* work(player_t*, koord3d) OVERRIDE;
+	// fork, stand bays: names the bays of a stand or layover tile while picking (tooltip)
+	char const* check_pos(player_t*, koord3d) OVERRIDE;
+	bool move_has_effects() const OVERRIDE { return true; }
+	bool exit(player_t*) OVERRIDE;
 	bool is_init_network_safe() const OVERRIDE { return true; }
 	bool is_work_network_safe() const OVERRIDE { return true; }
 };
@@ -324,6 +328,10 @@ class tool_schedule_ins_t : public tool_t {
 public:
 	tool_schedule_ins_t() : tool_t(TOOL_SCHEDULE_INS | GENERAL_TOOL) {}
 	char const* work(player_t*, koord3d) OVERRIDE;
+	// fork, stand bays: names the bays of a stand or layover tile while picking (tooltip)
+	char const* check_pos(player_t*, koord3d) OVERRIDE;
+	bool move_has_effects() const OVERRIDE { return true; }
+	bool exit(player_t*) OVERRIDE;
 	bool is_init_network_safe() const OVERRIDE { return true; }
 	bool is_work_network_safe() const OVERRIDE { return true; }
 };

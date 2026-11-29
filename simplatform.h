@@ -18,6 +18,7 @@
 #include "simtypes.h"
 
 
+class grund_t;
 class schedule_t;
 class haltestelle_t;
 class cbuffer_t;
@@ -201,6 +202,10 @@ public:
 
 	/// appends ", track 7" for a schedule entry at a stop whose platform has a number (schedule editor)
 	static void append_entry_platform(cbuffer_t &buf, const schedule_t *schedule, uint8 entry, linehandle_t line, const player_t *owner);
+
+	/// fork, stand bays: the bays of a layover or stand tile, "Stand bay 7 (west kerb, southbound) · waiting bay
+	/// (east kerb)"; nothing for other tiles
+	static void describe_bays(cbuffer_t &buf, const grund_t *gr);
 
 	/// "track 7", "stand B" (translated); empty when the platform has no number
 	static void get_platform_text(cbuffer_t &buf, const platform_t *p);

@@ -142,7 +142,19 @@ public:
 			FLAG_NO_PIT      = 2, ///< do not show construction pit
 			FLAG_NEED_GROUND = 4, ///< needs ground drawn below
 			FLAG_HAS_CURSOR  = 8, ///< there is cursor/icon for this
-			FLAG_LAYOVER     = 16|32 ///< fork: bus layover kind (layover_kind_t) in these two bits
+			FLAG_LAYOVER     = 16|32, ///< fork: bus layover kind (layover_kind_t) in these two bits
+			FLAG_STANDBAY    = 64|128 ///< fork: stand bays of a layover tile (standbay_t) in these two bits
+		};
+
+		/**
+		 * Fork: a layover tile whose bays are bus stands, where buses load (makeobj key standbay, only with layover).
+		 * A stock exe and builds before ignore the bits: the tile is a plain layover tile there.
+		 */
+		enum standbay_t {
+			STANDBAY_NONE  = 0, ///< every bay is a waiting bay (plain layover)
+			STANDBAY_ALL   = 1, ///< both sides (layover 2): both bays are stands; one side (layover 1): its outer bay
+			STANDBAY_MIXED = 2  ///< both sides geometry, 4 layouts by the stand's side as one side (0 east, 1 north,
+			                    ///< 2 west, 3 south): that bay is a stand, the other kerb's a waiting bay
 		};
 
 		/// fork: a road stop whose tile holds two parked buses beside the lanes (makeobj key layover)
@@ -257,6 +269,17 @@ public:
 
 	/// fork: bus layover kind (layover_kind_t), only for road stops
 	uint8 get_layover_kind() const { return (type==generic_stop  &&  get_extra()==road_wt) ? (uint8)((flags & FLAG_LAYOVER) >> 4) : 0; }
+
+	/// fork: stand bays (standbay_t) of a one side or both sides layover tile; 0 for anything else
+	uint8 get_standbay() const
+	{
+		const uint8 kind = get_layover_kind();
+		const uint8 sb = (uint8)((flags & FLAG_STANDBAY) >> 6);
+		if(  kind==LAYOVER_BOTH_SIDES  &&  (sb==STANDBAY_ALL  ||  sb==STANDBAY_MIXED)  ) {
+			return sb;
+		}
+		return kind==LAYOVER_ONE_SIDE  &&  sb==STANDBAY_ALL ? sb : (uint8)STANDBAY_NONE;
+	}
 
 	// never replace this building for renovation (to create historic city centres)
 	uint16 no_renovation_month() const { return preservation_year_month; }

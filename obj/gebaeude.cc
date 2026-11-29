@@ -37,6 +37,7 @@ static pthread_mutex_t add_to_city_mutex = PTHREAD_MUTEX_INITIALIZER;
 #include "../descriptor/ground_desc.h"
 
 #include "../utils/cbuffer_t.h"
+#include "../simplatform.h"
 #include "../utils/simrandom.h"
 
 #include "../dataobj/loadsave.h"
@@ -717,6 +718,16 @@ void gebaeude_t::info(cbuffer_t & buf) const
 			}
 		}
 		buf.append( "\n\n" );
+
+		// fork, stand bays: the bays of a layover or stand tile
+		if(  const grund_t *gr = welt->lookup( get_pos() )  ) {
+			cbuffer_t bays;
+			platforms_t::describe_bays( bays, gr );
+			if(  bays.len()  ) {
+				buf.append( bays );
+				buf.append( "\n\n" );
+			}
+		}
 
 		// belongs to which city?
 		if(  !is_factory  &&  ptr.stadt != NULL  ) {

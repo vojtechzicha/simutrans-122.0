@@ -5257,15 +5257,77 @@ bool convoi_t::has_missed_slot() const
 
 bool convoi_t::append_departure_text(cbuffer_t &buf) const
 {
+	// fork, stand bays: where at a layover or stand tile it stands
+	enum { BAYS_NONE, BAYS_WAITING, BAYS_STAND, BAYS_LANE_TAKEN, BAYS_LANE_SIDE } bays = BAYS_NONE;
+	cbuffer_t stand;
+	if(  state==LOADING  &&  anz_vehikel>0  &&  fahr[0]->get_waytype()==road_wt  ) {
+		const koord3d here = fahr[0]->get_pos();
+		const grund_t *gr = welt->lookup( here );
+		if(  get_layover_kind( gr )  ) {
+			if(  is_parked_in_bay()  &&  layover_pos==here  ) {
+				bays = get_bay_role( gr, layover_bay )==BAY_STAND ? BAYS_STAND : BAYS_WAITING;
+			}
+			else if(  get_needed_bay_role( here )==BAY_STAND  ) {
+				bays = get_stand_bay( gr, fahr[0]->get_direction() )>=0 ? BAYS_LANE_TAKEN : BAYS_LANE_SIDE;
+			}
+			if(  bays==BAYS_STAND  ||  bays==BAYS_LANE_TAKEN  ) {
+				// the number of the stand (the platform of this tile and direction)
+				halthandle_t halt = haltestelle_t::get_halt( here, get_owner() );
+				if(  halt.is_bound()  ) {
+					FOR( vector_tpl<platform_t *>, const p, halt->get_platforms() ) {
+						if(  p->kind==platform_t::STAND  &&  p->contains( here )  &&  (p->dir & fahr[0]->get_direction())  &&  p->number[0]  ) {
+							stand.append( p->number );
+							break;
+						}
+					}
+				}
+			}
+		}
+	}
+	if(  bays!=BAYS_NONE  ) {
+		const halthandle_t halt = haltestelle_t::get_halt( fahr[0]->get_pos(), get_owner() );
+		switch(  bays  ) {
+			case BAYS_WAITING:
+				buf.printf( translator::translate("Waiting at %s"), halt.is_bound() ? halt->get_name() : "?" );
+				break;
+			case BAYS_STAND:
+				if(  stand.len()  ) {
+					buf.printf( translator::translate("Loading at stand %s"), (const char *)stand );
+				}
+				else {
+					buf.append( translator::translate("Loading at the stand") );
+				}
+				break;
+			case BAYS_LANE_TAKEN:
+				if(  stand.len()  ) {
+					buf.printf( translator::translate("Loading in the lane, stand %s taken"), (const char *)stand );
+				}
+				else {
+					buf.append( translator::translate("Loading in the lane, the stand is taken") );
+				}
+				break;
+			default:
+				buf.append( translator::translate("Loading in the lane: no stand bay this way") );
+				break;
+		}
+	}
 	sint64 slot = 0;
 	bool latest = false;
 	if(  !get_planned_departure( slot, latest )  ) {
-		return false;
+		return bays!=BAYS_NONE;
 	}
 	const sint64 now = welt->get_calendar_minutes();
 	const karte_t::calendar_date_t date = welt->get_calendar_date( slot );
 	const karte_t::calendar_date_t today = welt->get_calendar_date( now );
-	buf.printf( translator::translate(latest ? "Departure: by %02d:%02d" : "Departure: %02d:%02d"), date.hour, date.minute );
+	if(  bays==BAYS_WAITING  ) {
+		buf.printf( translator::translate(" until %02d:%02d"), date.hour, date.minute );
+	}
+	else {
+		if(  bays!=BAYS_NONE  ) {
+			buf.append( ". " );
+		}
+		buf.printf( translator::translate(latest ? "Departure: by %02d:%02d" : "Departure: %02d:%02d"), date.hour, date.minute );
+	}
 	if(  date.day_number != today.day_number  ) {
 		buf.printf( " +%dd", (int)(date.day_number - today.day_number) );
 	}
@@ -5279,9 +5341,10 @@ bool convoi_t::append_departure_text(cbuffer_t &buf) const
 	if(  ahead > 0  ) {
 		buf.printf( translator::translate(", %d ahead"), (int)ahead );
 	}
-	// fork, platforms: the track or stand it leaves from ("track 3 instead of 7" when sent elsewhere)
+	// fork, platforms: the track or stand it leaves from ("track 3 instead of 7" when sent elsewhere; the stand
+	// bay texts say it already)
 	halthandle_t halt = haltestelle_t::get_halt( schedule->get_current_entry().pos, get_owner() );
-	if(  halt.is_bound()  ) {
+	if(  halt.is_bound()  &&  bays==BAYS_NONE  ) {
 		sint32 planned = -1, now_at = -1;
 		platforms_t::get_platforms_of( halt, schedule, schedule->get_current_stop(), line, this, planned, now_at );
 		const vector_tpl<platform_t *> &list = halt->get_platforms();
@@ -7582,6 +7645,77 @@ uint8 convoi_t::get_layover_kind(const grund_t *gr)
 }
 
 
+/*
+ * Fork: stand bays (Pelhřimov, 2026-11-29). A layover tile whose building has standbay set: a bus whose schedule
+ * entry there is no Hold loads in the stand bay on its driving side, off the lane, booked only when it arrives and
+ * never moved to another tile (the stand is the tile and travel direction, as the platforms count it). With the
+ * bay taken, or coming the other way, it loads in the lane as at any stop. Hold entries use the waiting bays as
+ * any layover. Only tiles with a waiting bay belong to a waiting area (get_waiting_kind).
+ */
+uint8 convoi_t::get_bay_role(const grund_t *gr, uint8 bay)
+{
+	const uint8 kind = get_layover_kind( gr );
+	if(  kind==0  ||  bay>1  ) {
+		return BAY_NONE;
+	}
+	const building_tile_desc_t *tile = gr->find<gebaeude_t>()->get_tile();
+	switch(  tile->get_desc()->get_standbay()  ) {
+		case building_desc_t::STANDBAY_ALL:
+			// both sides: both bays are stands; one side: its outer bay
+			return kind==building_desc_t::LAYOVER_ONE_SIDE  &&  bay==0 ? (uint8)BAY_NONE : (uint8)BAY_STAND;
+		case building_desc_t::STANDBAY_MIXED: {
+			// the stand on the side of the layout (0 east, 1 north, 2 west, 3 south); bay 0 is east or south
+			const uint8 side = tile->get_layout() & 3;
+			const uint8 stand = (side==0  ||  side==3) ? 0 : 1;
+			return bay==stand ? (uint8)BAY_STAND : (uint8)BAY_WAIT;
+		}
+		default:
+			return BAY_WAIT;
+	}
+}
+
+
+uint8 convoi_t::get_waiting_kind(const grund_t *gr)
+{
+	const uint8 kind = get_layover_kind( gr );
+	return kind  &&  (get_bay_role( gr, 0 )==BAY_WAIT  ||  get_bay_role( gr, 1 )==BAY_WAIT) ? kind : 0;
+}
+
+
+bool convoi_t::has_stand_bay(const grund_t *gr)
+{
+	return get_bay_role( gr, 0 )==BAY_STAND  ||  get_bay_role( gr, 1 )==BAY_STAND;
+}
+
+
+uint8 convoi_t::get_needed_bay_role(koord3d pos) const
+{
+	const grund_t *gr = welt->lookup( pos );
+	if(  !schedule  ||  !has_stand_bay( gr )  ) {
+		return BAY_WAIT;
+	}
+	// our entry there: the current one, or the first after it (waypoints on the way)
+	const uint8 n = schedule->get_count();
+	for(  uint8 k=0;  k<n;  k++  ) {
+		const schedule_entry_t &e = schedule->entries[ (schedule->get_current_stop() + k) % n ];
+		if(  e.pos==pos  ) {
+			return e.stop_type==schedule_entry_t::hold ? (uint8)BAY_WAIT : (uint8)BAY_STAND;
+		}
+	}
+	return BAY_WAIT;
+}
+
+
+bool convoi_t::next_stand_is_at(koord3d pos) const
+{
+	if(  !schedule  ||  schedule->get_count()<2  ) {
+		return false;
+	}
+	const schedule_entry_t &next = schedule->entries[ (schedule->get_current_stop() + 1) % schedule->get_count() ];
+	return next.pos==pos  &&  next.stop_type!=schedule_entry_t::hold  &&  has_stand_bay( welt->lookup( pos ) );
+}
+
+
 bool convoi_t::get_bay_offset(const grund_t *gr, uint8 bay, sint16 &dx, sint16 &dy)
 {
 	dx = dy = 0;
@@ -7603,8 +7737,10 @@ bool convoi_t::get_bay_offset(const grund_t *gr, uint8 bay, sint16 &dx, sint16 &
 			break;
 		}
 		case building_desc_t::LAYOVER_BOTH_SIDES: {
-			// bay 0 east or south of the road, bay 1 west or north
-			const sint16 d = bay==0 ? 400 : -400;
+			// bay 0 east or south of the road, bay 1 west or north; a stand bay is closer to the lane (0.36, so the
+			// island beside it has room for the canopy)
+			const sint16 a = get_bay_role( gr, bay )==BAY_STAND ? 360 : 400;
+			const sint16 d = bay==0 ? a : -a;
 			if(  layout & 1  ) {
 				dy = d;
 			}
@@ -7662,6 +7798,34 @@ static bool is_far_bay(const grund_t *gr, uint8 bay, ribi_t::ribi dir)
 }
 
 
+sint8 convoi_t::get_stand_bay(const grund_t *gr, ribi_t::ribi dir)
+{
+	if(  !ribi_t::is_single( dir )  ) {
+		return -1;
+	}
+	for(  uint8 bay=0;  bay<2;  bay++  ) {
+		if(  get_bay_role( gr, bay )==BAY_STAND  ) {
+			// beside our lane (the one side kind lies beside one lane, so only that lane's direction has it)
+			sint16 dx, dy;
+			get_bay_offset( gr, bay, dx, dy );
+			sint16 rx = 0, ry = 0;
+			if(  dir==ribi_t::north  ) { rx = 1; }
+			else if(  dir==ribi_t::south  ) { rx = -1; }
+			else if(  dir==ribi_t::east  ) { ry = 1; }
+			else if(  dir==ribi_t::west  ) { ry = -1; }
+			if(  world()->get_settings().is_drive_left()  ) {
+				rx = -rx;
+				ry = -ry;
+			}
+			if(  dx*rx + dy*ry > 0  ) {
+				return (sint8)bay;
+			}
+		}
+	}
+	return -1;
+}
+
+
 uint8 convoi_t::get_bay_tiles_needed() const
 {
 	if(  anz_vehikel==0  ) {
@@ -7688,8 +7852,8 @@ uint8 convoi_t::get_bay_tiles_needed() const
 // tile of the owner with the same layout (so the same bay lies at the same place), on a road along dir
 static bool continues_bay_row(const grund_t *first, const grund_t *gr, ribi_t::ribi dir, const player_t *owner)
 {
-	const uint8 kind = convoi_t::get_layover_kind( gr );
-	if(  kind==0  ||  kind==building_desc_t::LAYOVER_DEAD_END  ||  kind!=convoi_t::get_layover_kind( first )  ) {
+	const uint8 kind = convoi_t::get_waiting_kind( gr );
+	if(  kind==0  ||  kind==building_desc_t::LAYOVER_DEAD_END  ||  kind!=convoi_t::get_waiting_kind( first )  ) {
 		return false;
 	}
 	if(  gr->find<gebaeude_t>()->get_tile()->get_layout()!=first->find<gebaeude_t>()->get_tile()->get_layout()  ) {
@@ -7765,13 +7929,32 @@ uint8 convoi_t::get_long_places_lost(const vector_tpl<koord3d> &tiles, uint8 bay
 }
 
 
-sint8 convoi_t::find_place(const grund_t *gr, ribi_t::ribi arrive_dir, vector_tpl<koord3d> &tiles, uint8 &loss) const
+sint8 convoi_t::find_place(const grund_t *gr, ribi_t::ribi arrive_dir, vector_tpl<koord3d> &tiles, uint8 &loss, uint8 role) const
 {
 	tiles.clear();
 	loss = 0;
 	const uint8 kind = get_layover_kind( gr );
 	const uint8 n = get_bay_tiles_needed();
 	if(  kind==0  ||  n==0  ) {
+		return -1;
+	}
+	if(  role==BAY_STAND  ) {
+		// a stand: the stand bay on our driving side of this tile, one tile long (a bus longer than a tile loads in
+		// the lane)
+		const sint8 bay = n==1 ? get_stand_bay( gr, arrive_dir ) : -1;
+		if(  bay<0  ) {
+			return -1;
+		}
+		const convoihandle_t holder = get_bay_owner( gr->get_pos(), bay );
+		if(  holder.is_bound()  &&  holder!=self  ) {
+			return -1;
+		}
+		tiles.append( gr->get_pos() );
+		return bay;
+	}
+	if(  get_waiting_kind( gr )==0  ||  next_stand_is_at( gr->get_pos() )  ) {
+		// no waiting bay here, or our next stop is a stand of this tile: a bus in the waiting bay could not get
+		// across to it, so it waits on another tile
 		return -1;
 	}
 	// a bus longer than a tile: the same bay on the tiles behind, which it drives over to get there
@@ -7786,6 +7969,9 @@ sint8 convoi_t::find_place(const grund_t *gr, ribi_t::ribi arrive_dir, vector_tp
 	uint8 best_loss = 255;
 	for(  uint8 pass=0;  pass<2;  pass++  ) {
 		for(  uint8 bay=0;  bay<2;  bay++  ) {
+			if(  get_bay_role( gr, bay )!=BAY_WAIT  ) {
+				continue;
+			}
 			if(  kind==building_desc_t::LAYOVER_BOTH_SIDES  &&  is_far_bay( gr, bay, arrive_dir )!=(pass==1)  ) {
 				continue;
 			}
@@ -7841,7 +8027,7 @@ bool convoi_t::has_bay_run_for_us(const vector_tpl<koord3d> &group, koord3d star
 		const halthandle_t halt = haltestelle_t::get_halt( p, owner );
 		if(  halt.is_bound()  ) {
 			FOR( slist_tpl<haltestelle_t::tile_t>, const &t, halt->get_tiles() ) {
-				if(  get_layover_kind( t.grund )  ) {
+				if(  get_waiting_kind( t.grund )  ) {
 					candidates.append_unique( t.grund->get_pos() );
 				}
 			}
@@ -7957,7 +8143,7 @@ bool convoi_t::is_in_layover_area(const grund_t *gr, const player_t *owner)
 	if(  !gr  ) {
 		return false;
 	}
-	if(  get_layover_kind( gr )  ) {
+	if(  get_waiting_kind( gr )  ) {
 		return haltestelle_t::get_halt( gr->get_pos(), owner ).is_bound();
 	}
 	const weg_t *w = gr->get_weg( road_wt );
@@ -7967,7 +8153,7 @@ bool convoi_t::is_in_layover_area(const grund_t *gr, const player_t *owner)
 	for(  uint8 i=0;  i<4;  i++  ) {
 		grund_t *to;
 		if(  (w->get_ribi_unmasked() & ribi_t::nsew[i])  &&  gr->get_neighbour( to, road_wt, ribi_t::nsew[i] )  ) {
-			if(  get_layover_kind( to )  &&  haltestelle_t::get_halt( to->get_pos(), owner ).is_bound()  ) {
+			if(  get_waiting_kind( to )  &&  haltestelle_t::get_halt( to->get_pos(), owner ).is_bound()  ) {
 				return true;
 			}
 		}
@@ -7988,7 +8174,7 @@ void convoi_t::get_layover_group(koord3d start, const player_t *owner, vector_tp
 		if(  !gr  ) {
 			continue;
 		}
-		if(  get_layover_kind( gr )  &&  haltestelle_t::get_halt( p, owner ).is_bound()  ) {
+		if(  get_waiting_kind( gr )  &&  haltestelle_t::get_halt( p, owner ).is_bound()  ) {
 			group.append( p );
 		}
 		const weg_t *w = gr->get_weg( road_wt );
@@ -8056,7 +8242,7 @@ bool convoi_t::find_other_layover(const vector_tpl<koord3d> &group, koord3d star
 			continue;
 		}
 		FOR( slist_tpl<haltestelle_t::tile_t>, const &t, halt->get_tiles() ) {
-			if(  get_layover_kind( t.grund )  ) {
+			if(  get_waiting_kind( t.grund )  ) {
 				candidates.append_unique( t.grund->get_pos() );
 			}
 		}
@@ -8068,7 +8254,7 @@ bool convoi_t::find_other_layover(const vector_tpl<koord3d> &group, koord3d star
 	vector_tpl<koord3d> place;
 	FOR( vector_tpl<koord3d>, const p, candidates ) {
 		const grund_t *gr = welt->lookup( p );
-		if(  p==not_here  ||  get_layover_kind( gr )==0  ) {
+		if(  p==not_here  ||  get_waiting_kind( gr )==0  ) {
 			continue;
 		}
 		const convoihandle_t h0 = get_bay_owner( p, 0 ), h1 = get_bay_owner( p, 1 );
@@ -8152,7 +8338,13 @@ void convoi_t::plan_layover()
 	}
 	const koord3d target = route.back();
 	const grund_t *gr = welt->lookup( target );
-	if(  get_layover_kind( gr )==0  ||  !haltestelle_t::get_halt( target, owner ).is_bound()  ||  !fits_in_bay()  ) {
+	if(  get_needed_bay_role( target )==BAY_STAND  ) {
+		// a stand bay is booked only when the bus gets there (layover_arrived): a bus far away must not hold a
+		// stand against the one at the station
+		release_layover();
+		return;
+	}
+	if(  get_waiting_kind( gr )==0  ||  !haltestelle_t::get_halt( target, owner ).is_bound()  ||  !fits_in_bay()  ) {
 		// not a layover, or too long for a bay: stands in the lane as at any stop
 		release_layover();
 		return;
@@ -8325,7 +8517,7 @@ bool convoi_t::layover_gate(const grund_t *next, uint32 next_index)
 	}
 	const grund_t *target = welt->lookup( layover_pos );
 	const halthandle_t halt = haltestelle_t::get_halt( layover_pos, owner );
-	if(  get_layover_kind( target )==0  ||  !halt.is_bound()  ||  route.empty()  ||  route.back()!=layover_pos  ) {
+	if(  get_waiting_kind( target )==0  ||  !halt.is_bound()  ||  route.empty()  ||  route.back()!=layover_pos  ) {
 		// the stop was rebuilt or the route changed
 		release_layover();
 		return true;
@@ -8334,7 +8526,7 @@ bool convoi_t::layover_gate(const grund_t *next, uint32 next_index)
 	if(  !next  ||  !is_in_layover_area( next, owner )  ) {
 		return true;
 	}
-	if(  !get_layover_kind( next )  ) {
+	if(  !get_waiting_kind( next )  ) {
 		const weg_t *w = next->get_weg( road_wt );
 		if(  !w  ||  !ribi_t::is_threeway( w->get_ribi_unmasked() )  ) {
 			return true;
@@ -8372,6 +8564,12 @@ void convoi_t::layover_arrived()
 		return;
 	}
 	const koord3d here = fahr[0]->get_pos();
+	// a waiting bay for a Hold, a stand bay for any other entry at a stand tile (plain layover tiles: waiting bays)
+	const uint8 role = get_needed_bay_role( here );
+	if(  (layover_phase==LAYOVER_PARKED  ||  layover_phase==LAYOVER_APPROACHING)  &&  here==layover_pos  &&  get_bay_role( welt->lookup( here ), layover_bay )!=role  ) {
+		// in the bay of the other role of this tile (the schedule changed): choose again
+		release_layover();
+	}
 	if(  layover_phase==LAYOVER_PARKED  &&  here==layover_pos  ) {
 		return;
 	}
@@ -8391,7 +8589,7 @@ void convoi_t::layover_arrived()
 	if(  get_layover_kind( gr )  &&  fits_in_bay()  ) {
 		vector_tpl<koord3d> tiles;
 		uint8 loss;
-		const sint8 bay = find_place( gr, fahr[0]->get_direction(), tiles, loss );
+		const sint8 bay = find_place( gr, fahr[0]->get_direction(), tiles, loss, role );
 		if(  bay>=0  ) {
 			take_bay( here, bay, LAYOVER_APPROACHING, tiles );
 			layover_arrived();
@@ -8457,7 +8655,7 @@ void convoi_t::restore_layover_bays()
 		}
 		const bool usable = get_layover_kind( welt->lookup( cnv->layover_pos ) )  &&  cnv->get_vehicle_count()>0  &&  cnv->front()->get_waytype()==road_wt;
 		if(  cnv->layover_phase==LAYOVER_QUEUED  ) {
-			if(  usable  ) {
+			if(  usable  &&  get_waiting_kind( welt->lookup( cnv->layover_pos ) )  ) {
 				layover_queue.append( c );
 			}
 			else {

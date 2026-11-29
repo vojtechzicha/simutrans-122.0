@@ -2743,6 +2743,56 @@ static const char *tool_schedule_insert_aux(karte_t *welt, player_t *player, koo
 	return NULL;
 }
 
+// fork, stand bays: while picking stops, a stand or layover tile under the cursor names its bays
+static const char *schedule_tool_bay_tooltip(karte_ptr_t &welt, koord3d pos)
+{
+	static char tip[256];
+	const grund_t *gr = welt->lookup( pos );
+	if(  !gr  ) {
+		gr = welt->lookup_kartenboden( pos.get_2d() );
+	}
+	cbuffer_t buf;
+	if(  gr  ) {
+		platforms_t::describe_bays( buf, gr );
+	}
+	if(  buf.len()  ) {
+		tstrncpy( tip, buf, sizeof( tip ) );
+		win_set_static_tooltip( tip );
+	}
+	else {
+		win_set_static_tooltip( NULL );
+	}
+	return NULL;
+}
+
+const char *tool_schedule_add_t::check_pos( player_t *player, koord3d pos )
+{
+	if(  const char *err = tool_t::check_pos( player, pos )  ) {
+		return err;
+	}
+	return schedule_tool_bay_tooltip( welt, pos );
+}
+
+const char *tool_schedule_ins_t::check_pos( player_t *player, koord3d pos )
+{
+	if(  const char *err = tool_t::check_pos( player, pos )  ) {
+		return err;
+	}
+	return schedule_tool_bay_tooltip( welt, pos );
+}
+
+bool tool_schedule_add_t::exit( player_t * )
+{
+	win_set_static_tooltip( NULL );
+	return true;
+}
+
+bool tool_schedule_ins_t::exit( player_t * )
+{
+	win_set_static_tooltip( NULL );
+	return true;
+}
+
 const char *tool_schedule_add_t::work( player_t *player, koord3d pos )
 {
 	return tool_schedule_insert_aux( welt, player, pos, (schedule_t*)const_cast<char *>(default_param), true );
@@ -4732,10 +4782,11 @@ DBG_MESSAGE("tool_station_aux()", "building %s on square %d,%d for waytype %x", 
 	// find out orientation ...
 	uint32 layout = 0;
 	ribi_t::ribi ribi=ribi_t::none;
-	// fork: the one-side bus layover again on its tile turns its bays to the other side of the road
+	// fork: the one-side bus layover again on its tile turns its bays to the other side of the road (a mixed stand
+	// tile: its stand to the other kerb)
 	bool flip_layover = false;
-	if(  desc->get_layover_kind()==building_desc_t::LAYOVER_ONE_SIDE  ) {
-		// through road with both bays on one side: layout 0 = east, 1 = north, 2 = west, 3 = south of it
+	if(  desc->get_layover_kind()==building_desc_t::LAYOVER_ONE_SIDE  ||  desc->get_standbay()==building_desc_t::STANDBAY_MIXED  ) {
+		// through road with both bays (the stand) on one side: layout 0 = east, 1 = north, 2 = west, 3 = south of it
 		p_error = "No through station here!";
 		if(  bd->hat_wege()  ) {
 			ribi = bd->get_weg_nr(0)->get_ribi_unmasked();

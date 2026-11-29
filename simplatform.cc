@@ -87,7 +87,7 @@ static const char PARKING_PREFIX[] = "parking_(catchemnt_area_ext)";
 
 /**
  * A road or tram stop tile that is no stand:
- * - a layover bay (waiting bay), always;
+ * - a layover tile (waiting bays), unless it has stand bays (building_desc_t::get_standbay: buses load there);
  * - a loading bay (a building for goods only, e.g. pak128.cs Zasobovani and CarStop) or a parking tile, unless a
  *   passenger or mail line stops on it: the owner's game also has bus stands on such buildings (the underground UAN
  *   Florenc).
@@ -102,7 +102,7 @@ static bool is_no_stand(const grund_t *gr, const vector_tpl<koord3d> &passenger_
 	}
 	const building_desc_t *d = gb->get_tile()->get_desc();
 	if(  d->get_layover_kind() != 0  ) {
-		return true;
+		return d->get_standbay() == building_desc_t::STANDBAY_NONE;
 	}
 	const bool goods_only = (d->get_enabled() & 3) == 0  &&  (d->get_enabled() & 4) != 0;
 	const bool parking = strncmp( d->get_name(), PARKING_PREFIX, strlen( PARKING_PREFIX ) ) == 0;
@@ -404,11 +404,83 @@ void platforms_t::append_entry_platform(cbuffer_t &buf, const schedule_t *schedu
 	if(  !halt.is_bound()  ) {
 		return;
 	}
+	// fork, stand bays: a Hold there waits in a waiting bay, any other entry at a stand tile loads at the stand
+	const grund_t *gr = world()->lookup( schedule->entries[entry].pos );
+	if(  schedule->entries[entry].stop_type == schedule_entry_t::hold  &&  convoi_t::get_waiting_kind( gr )  ) {
+		buf.append( ", " );
+		buf.append( translator::translate( "waiting bay" ) );
+		return;
+	}
+	const bool stand_tile = convoi_t::has_stand_bay( gr )  &&  schedule->entries[entry].stop_type != schedule_entry_t::hold;
 	const vector_tpl<platform_t *> &list = halt->get_platforms();
 	const sint32 i = find_schedule_platform( list, schedule, entry, line );
 	if(  i >= 0  &&  list[i]->number[0]  ) {
 		buf.append( ", " );
 		get_platform_text( buf, list[i] );
+	}
+	else if(  stand_tile  ) {
+		buf.append( ", " );
+		buf.append( translator::translate( "stand bay" ) );
+	}
+	if(  stand_tile  &&  i >= 0  &&  list[i]->kind == platform_t::STAND  &&  convoi_t::get_stand_bay( gr, list[i]->dir ) < 0  ) {
+		// it comes in on the side without a stand bay: it would load in the lane
+		buf.append( " " );
+		buf.append( translator::translate( "(no stand bay this way: loads in the lane)" ) );
+	}
+}
+
+
+void platforms_t::describe_bays(cbuffer_t &buf, const grund_t *gr)
+{
+	if(  convoi_t::get_layover_kind( gr ) == 0  ) {
+		return;
+	}
+	static const ribi_t::ribi dirs[4] = { ribi_t::north, ribi_t::east, ribi_t::south, ribi_t::west };
+	static const char *const dir_names[4] = { "northbound", "eastbound", "southbound", "westbound" };
+	const halthandle_t halt = gr->get_halt();
+	bool first = true;
+	for(  uint8 bay = 0;  bay < 2;  bay++  ) {
+		const uint8 role = convoi_t::get_bay_role( gr, bay );
+		if(  role == convoi_t::BAY_NONE  ) {
+			continue;
+		}
+		sint16 dx, dy;
+		convoi_t::get_bay_offset( gr, bay, dx, dy );
+		const char *kerb = dx > 0 ? "east kerb" : dx < 0 ? "west kerb" : dy > 0 ? "south kerb" : "north kerb";
+		if(  !first  ) {
+			buf.append( " · " );
+		}
+		if(  role == convoi_t::BAY_STAND  ) {
+			// the direction whose stand it is, and that stand's number
+			sint8 d = -1;
+			for(  uint8 i = 0;  i < 4  &&  d < 0;  i++  ) {
+				if(  convoi_t::get_stand_bay( gr, dirs[i] ) == (sint8)bay  ) {
+					d = (sint8)i;
+				}
+			}
+			const char *number = NULL;
+			if(  d >= 0  &&  halt.is_bound()  ) {
+				FOR( vector_tpl<platform_t *>, const p, halt->get_platforms() ) {
+					if(  p->kind == platform_t::STAND  &&  p->contains( gr->get_pos() )  &&  (p->dir & dirs[d])  &&  p->number[0]  ) {
+						number = p->number;
+					}
+				}
+			}
+			buf.append( translator::translate( first ? "Stand bay" : "stand bay" ) );
+			if(  number  ) {
+				buf.printf( " %s", number );
+			}
+			buf.printf( " (%s", translator::translate( kerb ) );
+			if(  d >= 0  ) {
+				buf.printf( ", %s", translator::translate( dir_names[d] ) );
+			}
+			buf.append( ")" );
+		}
+		else {
+			buf.append( translator::translate( first ? "Waiting bay" : "waiting bay" ) );
+			buf.printf( " (%s)", translator::translate( kerb ) );
+		}
+		first = false;
 	}
 }
 

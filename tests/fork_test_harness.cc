@@ -635,6 +635,11 @@ struct watch_t {
 	std::string last_wait;
 	int parks;          // times it pulled into a bay of a bus layover (baywatch on)
 	bool parked;
+	int stands;         // times it pulled into a stand bay (baywatch on)
+	int waits;          // times it pulled into a waiting bay of a stand tile (baywatch on)
+	int lanes;          // times it loaded in the lane at a stand tile (taken, or the other side; baywatch on)
+	bool in_lane;
+	sint64 max_delay;   // the largest departure delay seen, minutes (baywatch on)
 };
 static bool log_wait = false;
 static bool log_events = true;
@@ -892,6 +897,8 @@ static std::string bay_sig(convoihandle_t cnv)
 }
 // parks per convoy and front tile ("x,y"), for expect_parkedat
 static std::map<int, std::map<std::string, int> > bay_parked_at;
+// the bay each convoy was last seen parked in (stand bays: one count per park)
+static std::map<int, std::string> bay_last_role;
 static void bay_poll()
 {
 	std::map<std::string, int> parked;
@@ -910,6 +917,40 @@ static void bay_poll()
 			bay_parked_at[cnv.get_id()][k]++;
 		}
 		w.parked = cnv->is_parked_in_bay();
+		// fork, stand bays: which bay, and whether it is the right one
+		{
+			const grund_t *at = W->lookup( cnv->front()->get_pos() );
+			const bool stand_tile = convoi_t::has_stand_bay( at );
+			if(  cnv->is_parked_in_bay()  &&  convoi_t::get_layover_kind( at )  ) {
+				const uint8 role = convoi_t::get_bay_role( W->lookup( cnv->get_layover_pos() ), cnv->get_layover_bay() );
+				const uint8 need = cnv->get_needed_bay_role( cnv->front()->get_pos() );
+				char k[64];
+				sprintf( k, "%d,%d#%d", cnv->get_layover_pos().x, cnv->get_layover_pos().y, (int)cnv->get_layover_bay() );
+				if(  bay_last_role[cnv.get_id()] != k  ) {
+					bay_last_role[cnv.get_id()] = k;
+					if(  role==convoi_t::BAY_STAND  ) w.stands++;
+					else if(  stand_tile  ) w.waits++;
+					if(  role!=need  ) { logf("  [%lld] BAY-ERROR %s in a %s bay at %s for a %s entry\n", (long long)W->get_calendar_minutes(), cnv->get_name(), role==convoi_t::BAY_STAND ? "stand" : "waiting", k, need==convoi_t::BAY_STAND ? "stand" : "Hold"); bay_errors++; failures++; }
+					if(  role==convoi_t::BAY_STAND  &&  convoi_t::get_stand_bay( at, cnv->front()->get_direction() )!=(sint8)cnv->get_layover_bay()  ) { logf("  [%lld] BAY-ERROR %s in the stand bay of the other side at %s\n", (long long)W->get_calendar_minutes(), cnv->get_name(), k); bay_errors++; failures++; }
+					const schedule_t *sch = cnv->get_schedule();
+					const uint8 prev = sch  &&  sch->get_count() ? (uint8)((sch->get_current_stop() + sch->get_count() - 1) % sch->get_count()) : 0;
+					// (its stop: the current entry, or the one before when it loaded and is about to leave)
+					if(  role==convoi_t::BAY_STAND  &&  sch  &&  sch->get_current_entry().pos!=cnv->get_layover_pos()  &&  sch->entries[prev].pos!=cnv->get_layover_pos()  ) { logf("  [%lld] BAY-ERROR %s in a stand bay at %s, not at its stop\n", (long long)W->get_calendar_minutes(), cnv->get_name(), k); bay_errors++; failures++; }
+				}
+			}
+			else {
+				bay_last_role[cnv.get_id()] = "";
+			}
+			const bool lane = cnv->get_state()==convoi_t::LOADING  &&  !cnv->is_parked_in_bay()  &&  stand_tile  &&  cnv->get_needed_bay_role( cnv->front()->get_pos() )==convoi_t::BAY_STAND;
+			if(  lane  &&  !w.in_lane  ) {
+				w.lanes++;
+				logf("  [%lld] BAY-LANE %s loads in the lane at %d,%d\n", (long long)W->get_calendar_minutes(), cnv->get_name(), cnv->front()->get_pos().x, cnv->front()->get_pos().y);
+			}
+			w.in_lane = lane;
+			if(  cnv->get_departure_delay() > w.max_delay  ) {
+				w.max_delay = cnv->get_departure_delay();
+			}
+		}
 		if(  cnv->is_parked_in_bay()  ) {
 			// every tile of its bay (several for a bus longer than a tile)
 			vector_tpl<koord3d> tiles( cnv->get_layover_tiles() );
@@ -1977,9 +2018,13 @@ static bool watch_value(const watch_t &w, const char *field, sint64 &value, bool
 	else if(  !strcmp( field, "holds" )  ) value = w.holds;
 	else if(  !strcmp( field, "follows" )  ) value = w.follows;
 	else if(  !strcmp( field, "parks" )  ) value = w.parks;
+	else if(  !strcmp( field, "stands" )  ) value = w.stands;
+	else if(  !strcmp( field, "waits" )  ) value = w.waits;
+	else if(  !strcmp( field, "lanes" )  ) value = w.lanes;
 	else {
 		sum = false;
-		if(  !strcmp( field, "offstation" )  ) value = w.max_off_station;
+		if(  !strcmp( field, "maxdelay" )  ) value = w.max_delay;
+		else if(  !strcmp( field, "offstation" )  ) value = w.max_off_station;
 		else if(  !strcmp( field, "sectionwait" )  ) value = w.sw_max;
 		else return false;
 	}

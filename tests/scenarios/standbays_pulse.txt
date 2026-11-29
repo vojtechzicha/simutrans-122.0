@@ -1,0 +1,235 @@
+# addons: fork-standbays-placeholder
+# Stand bays (2026-11-29, the owner's go-ahead for Pelhřimov): buses load in the stand bay on their driving side of a
+# stand-bay tile, off the lane, booked only when they get there and never moved to another tile; Hold entries wait in
+# the waiting bays of mixed tiles. Layout tests/layouts/standbays.inc: lane A (x 20) both kerbs stands, lane B (x 21)
+# stands on the west kerb and waiting bays on the east kerb, 21 stands in all. A pulse every hour: 17 lines (S01..S17,
+# one bus each, back at their stand long before they leave, so every stand is full when the next bus comes past) leave
+# between minutes 30 and 42; four terminating lines (H1..H4) wait in a waiting bay of lane B (Hold, timetabled) and take
+# their stand at the end of lane B three minutes before they leave; two through lines (T1, T2) drive through both
+# lanes all the time. Save, load and turn the map round while buses are parked. Expect: every bus parks in its own
+# stand bay for every departure (no bay error: no bay of the other side, no waiting bay for a stand, no other tile),
+# Hold buses in waiting bays, nobody loads in the lane, and in the hour after loading every departure within a
+# minute of its slot; the stands are platforms with their lines. Before: the tiles are plain layover tiles (buses park
+# in any bay, also the far one or another tile's) and no stands.
+include ../layouts/standbays.inc
+
+busline S01
+stop 20 8 0 0 R
+stop 20 10 0 0 R
+timetable 60 30
+stop 27 22 0 0 R
+endline
+busline S02
+stop 20 8 0 0 R
+stop 20 11 0 0 R
+timetable 60 32
+stop 27 22 0 0 R
+endline
+busline S03
+stop 20 8 0 0 R
+stop 20 12 0 0 R
+timetable 60 34
+stop 27 22 0 0 R
+endline
+busline S04
+stop 20 8 0 0 R
+stop 20 13 0 0 R
+timetable 60 36
+stop 27 22 0 0 R
+endline
+busline S05
+stop 20 8 0 0 R
+stop 20 14 0 0 R
+timetable 60 38
+stop 27 22 0 0 R
+endline
+busline S06
+stop 20 8 0 0 R
+stop 20 15 0 0 R
+timetable 60 40
+stop 27 22 0 0 R
+endline
+busline S07
+stop 20 8 0 0 R
+stop 20 16 0 0 R
+timetable 60 42
+stop 27 22 0 0 R
+endline
+busline S08
+stop 20 20 0 0 R
+stop 20 10 0 0 R
+timetable 60 42
+stop 27 6 0 0 R
+endline
+busline S09
+stop 20 20 0 0 R
+stop 20 11 0 0 R
+timetable 60 41
+stop 27 6 0 0 R
+endline
+busline S10
+stop 20 20 0 0 R
+stop 20 12 0 0 R
+timetable 60 39
+stop 27 6 0 0 R
+endline
+busline S11
+stop 20 20 0 0 R
+stop 20 13 0 0 R
+timetable 60 37
+stop 27 6 0 0 R
+endline
+busline S12
+stop 20 20 0 0 R
+stop 20 14 0 0 R
+timetable 60 35
+stop 27 6 0 0 R
+endline
+busline S13
+stop 20 20 0 0 R
+stop 20 15 0 0 R
+timetable 60 33
+stop 27 6 0 0 R
+endline
+busline S14
+stop 20 20 0 0 R
+stop 20 16 0 0 R
+timetable 60 31
+stop 27 6 0 0 R
+endline
+busline S15
+stop 21 8 0 0 R
+stop 21 10 0 0 R
+timetable 60 31
+stop 27 22 0 0 R
+endline
+busline S16
+stop 21 8 0 0 R
+stop 21 11 0 0 R
+timetable 60 34
+stop 27 22 0 0 R
+endline
+busline S17
+stop 21 8 0 0 R
+stop 21 12 0 0 R
+timetable 60 37
+stop 27 22 0 0 R
+endline
+busline H1
+stop 34 14 0 0 R
+stop 21 8 0 0 R
+stop 21 10 0 0 H
+timetable 60 30
+stop 21 13 0 0 R
+timetable 60 33
+stop 10 14 0 0 R
+endline
+busline H2
+stop 34 14 0 0 R
+stop 21 8 0 0 R
+stop 21 11 0 0 H
+timetable 60 32
+stop 21 14 0 0 R
+timetable 60 35
+stop 10 14 0 0 R
+endline
+busline H3
+stop 34 14 0 0 R
+stop 21 8 0 0 R
+stop 21 12 0 0 H
+timetable 60 35
+stop 21 15 0 0 R
+timetable 60 38
+stop 10 14 0 0 R
+endline
+busline H4
+stop 34 14 0 0 R
+stop 21 8 0 0 R
+stop 21 13 0 0 H
+timetable 60 38
+stop 21 16 0 0 R
+timetable 60 41
+stop 10 14 0 0 R
+endline
+busline T1
+stop 27 6 0 0 R
+stop 20 8 0 0 R
+stop 27 22 0 0 R
+stop 20 20 0 0 R
+endline
+busline T2
+stop 27 6 0 0 R
+stop 21 8 0 0 R
+stop 27 22 0 0 R
+stop 21 20 0 0 R
+endline
+baywatch on
+convoy 12 5 S01 1
+convoy 12 5 S02 1
+convoy 12 5 S03 1
+convoy 12 5 S04 1
+convoy 12 5 S05 1
+convoy 12 5 S06 1
+convoy 12 5 S07 1
+convoy 12 5 S08 1
+convoy 12 5 S09 1
+convoy 12 5 S10 1
+convoy 12 5 S11 1
+convoy 12 5 S12 1
+convoy 12 5 S13 1
+convoy 12 5 S14 1
+convoy 12 5 S15 1
+convoy 12 5 S16 1
+convoy 12 5 S17 1
+convoy 12 5 H1 1
+convoy 12 5 H2 1
+convoy 12 5 H3 1
+convoy 12 5 H4 1
+convoy 12 5 T1 2
+convoy 12 5 T2 2
+# two hours: everybody comes out of the depot and the second pulse runs
+run 105 0
+bays
+expect_parkedat S01 20 10 >= 2
+expect_parkedat S02 20 11 >= 2
+expect_parkedat S03 20 12 >= 2
+expect_parkedat S04 20 13 >= 2
+expect_parkedat S05 20 14 >= 2
+expect_parkedat S06 20 15 >= 2
+expect_parkedat S07 20 16 >= 2
+expect_parkedat S08 20 10 >= 2
+expect_parkedat S09 20 11 >= 2
+expect_parkedat S10 20 12 >= 2
+expect_parkedat S11 20 13 >= 2
+expect_parkedat S12 20 14 >= 2
+expect_parkedat S13 20 15 >= 2
+expect_parkedat S14 20 16 >= 2
+expect_parkedat S15 21 10 >= 2
+expect_parkedat S16 21 11 >= 2
+expect_parkedat S17 21 12 >= 2
+expect_each S stands >= 2
+expect_each H waits >= 1
+expect_each H stands >= 1
+expect * lanes == 0
+platforms 20 10
+expect_lines 20 10 S S1>South|arr:S1
+expect_lines 20 10 N S8>North|arr:S8
+expect_lines 21 10 S S15>South|arr:S15
+expect_lines 21 13 S H1>West
+save standbays_pulse.sve
+load standbays_pulse.sve
+rotate
+rotate
+rotate
+rotate
+# the third pulse after loading: the test
+run 70 0
+bays
+summary
+expect_each S stands >= 1
+expect_each S maxdelay <= 1
+expect_each H waits >= 1
+expect_each H stands >= 1
+expect_each H maxdelay <= 1
+expect * lanes == 0
+expect_each T stops >= 6

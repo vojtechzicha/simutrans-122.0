@@ -122,7 +122,10 @@ void building_writer_t::write_obj(FILE* fp, obj_node_t& parent, tabfileobj_t& ob
 		(obj.get_int("noconstruction", 0) > 0 ? building_desc_t::FLAG_NO_PIT : building_desc_t::FLAG_NULL) |
 		(obj.get_int("needs_ground",   0) > 0 ? building_desc_t::FLAG_NEED_GROUND : building_desc_t::FLAG_NULL) |
 		// fork: bus layover kind 1..3 (one side, both sides, dead end)
-		(building_desc_t::flag_t)( (obj.get_int("layover", 0) & 3) << 4 );
+		(building_desc_t::flag_t)( (obj.get_int("layover", 0) & 3) << 4 ) |
+		// fork: stand bays of a layover tile: 1 all its bays (both sides) or its outer bay (one side), 2 the bay on
+		// the side of the layout (both sides, 4 layouts) with a waiting bay on the other kerb
+		(building_desc_t::flag_t)( (obj.get_int("standbay", 0) & 3) << 6 );
 
 	uint16 const animation_time = obj.get_int("animation_time", 300);
 

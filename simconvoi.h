@@ -418,7 +418,16 @@ private:
 	/// its tiles (gr's tile and, for a bus longer than a tile, the ones behind it) and how many long places
 	/// (two tiles of one bay in a row, see get_long_places_lost) it costs; the bay costing the fewest first. A
 	/// bus longer than a tile pulls up to the end of the row: no bay whose next tile of the row is free
-	sint8 find_place(const grund_t *gr, ribi_t::ribi arrive_dir, vector_tpl<koord3d> &tiles, uint8 &loss) const;
+	/// Only bays of that role (BAY_WAIT for a layover, BAY_STAND for a stand: then only the bay on our driving side).
+	sint8 find_place(const grund_t *gr, ribi_t::ribi arrive_dir, vector_tpl<koord3d> &tiles, uint8 &loss, uint8 role = BAY_WAIT) const;
+public:
+	/// fork, stand bays: the role of the bay our schedule entry at pos needs there (BAY_STAND: the tile has a stand
+	/// bay and the entry is no Hold; else BAY_WAIT)
+	uint8 get_needed_bay_role(koord3d pos) const;
+	/// fork, stand bays: the next schedule entry after the current one stops at a stand of the tile pos (a bus in
+	/// a waiting bay there could not get across to it, so it waits elsewhere)
+	bool next_stand_is_at(koord3d pos) const;
+private:
 	/// the tiles of a bay n tiles long with its front at pos, for a bus arriving heading dir: pos and the
 	/// n-1 tiles behind it, all one-side or both-sides layover tiles of the owner's stops with the same layout
 	/// on a straight road (the same bay lies on each); false if there is no such row
@@ -951,6 +960,17 @@ public:
 
 	/// fork, bus layover: the layover kind of a stop tile (building_desc_t::get_layover_kind), 0 = none
 	static uint8 get_layover_kind(const grund_t *gr);
+	/// fork, stand bays: what a bay of a layover tile is for. Plain layover tiles have waiting bays only; a stand
+	/// bay is a bus stand where buses load (building_desc_t::get_standbay); a one-side stand tile leaves its inner
+	/// bay unused
+	enum { BAY_NONE=0, BAY_WAIT, BAY_STAND };
+	static uint8 get_bay_role(const grund_t *gr, uint8 bay);
+	/// fork, stand bays: the layover kind of a tile with a waiting bay (the waiting area, Hold entries), 0 = none
+	static uint8 get_waiting_kind(const grund_t *gr);
+	/// fork, stand bays: the tile has a stand bay
+	static bool has_stand_bay(const grund_t *gr);
+	/// fork, stand bays: the stand bay for a bus heading dir on that tile (the one on its driving side), -1 none
+	static sint8 get_stand_bay(const grund_t *gr, ribi_t::ribi dir);
 	/// fork, bus layover: bay offsets (1/1000 tile, map frame) of a layover tile; false if none
 	static bool get_bay_offset(const grund_t *gr, uint8 bay, sint16 &dx, sint16 &dy);
 	/// fork, bus layover: the bays of all convoys after loading

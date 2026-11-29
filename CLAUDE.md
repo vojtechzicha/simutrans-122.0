@@ -1205,6 +1205,41 @@ one-side and both-sides tiles with through buses both ways; an articulated bus; 
 rotation, deletion, depot, schedule edits, saves for 0.122.11 and 0.122.0; the 39 rail and road
 regression scenarios byte-identical.
 
+## Stand bays (fork feature, no save change)
+
+Bus stands off the lane (owner's go-ahead 2026-11-29, the Pelhřimov bus station: 17+ stands, a pulse where every stand
+has a departure within 12 minutes; a row of stock stops jams, since a standing bus can be passed only with the other
+lane beside it and the next tile free). A stand-bay tile is a layover tile (building flags `layover`, bits 16|32) with
+`standbay` in bits 64|128 (makeobj key, `building_desc_t::get_standbay`; a stock exe and older builds ignore the bits
+and see a plain layover tile, so its pak must not reach a PC before the exe): `standbay=1` on `layover=2` makes both
+bays stands (2 layouts), on `layover=1` its outer bay; `standbay=2` on `layover=2` is a mixed tile with 4 layouts by the
+stand's side (0 east, 1 north, 2 west, 3 south, the one-side order, placed and flipped as a one-side layover in
+`tool_station_aux`): the stand on that kerb, a waiting bay on the other. Stand bays sit at 0.36 from the road centre
+line (`get_bay_offset`, the pak's island kerb), waiting bays at 0.40 as before.
+- Roles (`convoi_t::get_bay_role`: `BAY_WAIT`, `BAY_STAND`, `BAY_NONE`): the entry type picks the bay
+  (`get_needed_bay_role`). A Hold uses the waiting bays through the layover rules as before; any other entry at a tile
+  with a stand bay takes the stand bay on its driving side (`get_stand_bay`, `find_place` with `BAY_STAND`), only when
+  it arrives (`layover_arrived`; `plan_layover` books nothing for it, so a bus far away holds no stand), never the far
+  bay or another tile. Taken, or coming in on the side without a stand bay: it loads in the lane as at any stop, and
+  the bay bus leaves after it (`leaves_before`). Only tiles with a waiting bay form waiting areas and rows
+  (`get_waiting_kind` in `is_in_layover_area`, `get_layover_group`, `find_other_layover`, `continues_bay_row`,
+  `layover_gate`). A Hold whose next stop is a stand of the same tile waits on another tile (`next_stand_is_at`: it could
+  not get across). Choose signs never use them (`is_reservable` refuses layover tiles), drawing, parking, pulling out
+  and saving are the layover's (`layover_phase`, `layover_pos`, `layover_bay`, saved since 122.12).
+- Platforms: stand-bay tiles are stands (`is_no_stand`), a stand is the tile and travel direction as before. Schedule
+  editor and line window: ", stand 7" (", stand bay" without a number) for a stop there, ", waiting bay" for a Hold,
+  and "(no stand bay this way: loads in the lane)" when the line comes in on the other side
+  (`platforms_t::append_entry_platform`). Picking stops, the tooltip names the tile's bays
+  (`platforms_t::describe_bays`, also in the building's info window: "Stand bay 7 (west kerb, southbound) · waiting bay
+  (east kerb)"). Convoy window and the label over the bus: "Waiting at X until 14:33", "Loading at stand 7. Departure:
+  ...", "Loading in the lane, stand 7 taken", "Loading in the lane: no stand bay this way" (`append_departure_text`).
+- Test objects: `tools/fork-standbays` (placeholder art, README), built into `tests/addons/fork-standbays-placeholder.pak`,
+  which `tests/run.sh` loads for scenarios with a line `# addons: NAME`. Scenario `standbays_pulse` (2 × 7 tiles, 21
+  stands, 17 lines in a pulse, 4 lines that wait in waiting bays, through buses, save/load and rotation while parked):
+  every bus in its own stand bay, Hold buses in waiting bays, nobody in the lane, every departure within a minute; the
+  build before parks buses on other tiles and the far side, cannot place the mixed tiles and has no stands. The
+  layover and platforms scenarios are byte-identical.
+
 ## Departure board (fork feature, savegames 122.13 and 122.14)
 
 The stop window's departure tab (`gui/departure_board.*`, `gui_departure_board_view_t`) has a board per
