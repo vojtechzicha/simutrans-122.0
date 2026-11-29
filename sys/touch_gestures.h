@@ -18,7 +18,8 @@
  * One finger: a tap is a left click, a drag a left drag (building, moving windows; with the query tool the
  * game pans), holding still for LONG_PRESS_MS a right click. Two fingers on the map: dragging pans it under
  * the fingers (a right drag, as with the mouse) and pinching zooms (wheel steps at the middle of the
- * fingers); on a window, dragging up or down scrolls it (wheel steps). A two-finger tap is a right click.
+ * fingers, only once their distance changed clearly more than their middle moved); on a window, dragging up
+ * or down scrolls it (wheel steps). A two-finger tap is a right click.
  * The press of a single finger waits until it is clear that no second finger comes (it moves, lifts, or
  * a second finger arrives), so a pinch never builds or clicks anything.
  */
@@ -45,6 +46,9 @@ public:
 	void touch_move(uintptr_t id, float x, float y, uint32 now);
 	void touch_up(uintptr_t id, float x, float y, uint32 now, bool cancelled);
 
+	/// after the touches of one system event: two-finger gestures move once all fingers have their new places
+	void touches_done(uint32 now);
+
 	/// no finger is on the screen any more (the system lost track of some): ends the gesture
 	void all_up();
 
@@ -66,6 +70,7 @@ public:
 	static const int TAP_SLOP = 10;         // a finger that moved less is still a tap
 	static const uint32 LONG_PRESS_MS = 550; // held still that long: right click
 	static const uint32 TWO_TAP_MS = 350;    // both fingers of a two-finger tap up within that time
+	static const uint32 SECOND_FINGER_MS = 60; // a finger moving that soon may still get a second one: no drag yet
 	static const int SCROLL_STEP = 24;       // two-finger scrolling over a window: points per wheel step
 
 private:
@@ -102,6 +107,9 @@ private:
 	float pinch_ref;     // finger distance at the last zoom step
 	float scroll_acc;    // vertical movement not yet turned into wheel steps
 	bool two_moved;
+	bool pinching;       // the distance changed enough: zooming
+	bool two_dirty;      // two fingers moved since the last touches_done
+	float start_distance;// finger distance when the second finger came down
 
 	output_t queue[QUEUE_SIZE];
 	int queue_head, queue_count;

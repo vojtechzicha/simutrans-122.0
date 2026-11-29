@@ -51,8 +51,10 @@ cd simutrans && ./simutrans -use_workdir -objects pak
   Direct) on the window's content view: it gets every finger live, and macOS then stops emulating the mouse for
   touches (trackpad and mouse unchanged). `sys/touch_gestures.*` (portable) makes mouse events of them, read first
   in `internal_GetEvents`: tap = left click, one-finger drag = left drag (the press waits until the finger moves or
-  lifts, so a second finger never clicks), still 550 ms = right click, two-finger tap = right click; two fingers on
-  the map = right drag (pan) plus wheel steps at their middle for every 1.3x of pinch, on a window
+  lifts, and not within 60 ms, so a second finger never clicks), still 550 ms = right click, two-finger tap = right click; two fingers on
+  the map = right drag (pan) plus wheel steps at their middle for every 1.3x of pinch (only once their distance
+  changed 40 points and more than their middle moved, `PINCH_LOCK`: panning fingers close together zoomed every few
+  moves; all fingers of one system event are moved before the gesture looks at them, `touches_done`), on a window
   (`win_is_window_at`) wheel steps every 24 points. While a finger is down `move_pointer` does not warp the cursor
   but rebases the reported pointer, scaled by -1/`scroll_multi`, so the map stays under the fingers.
   `SIMUTRANS_TOUCH_LOG=1` with `-debug 3` logs the events. Tried by the owner in-game; not testable with

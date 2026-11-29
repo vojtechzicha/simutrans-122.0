@@ -14,6 +14,10 @@
 static const float ZOOM_RATIO = 1.3f;
 // two fingers that spread or close by this much are pinching, not tapping
 static const float PINCH_START = 1.12f;
+// Two fingers on the map pan it; they zoom only once the distance between them changed by this many points since
+// they came down, and more than their middle moved (a pinch, not the drift of a pan). Panning fingers close
+// together change their distance by a third easily, which zoomed every few moves.
+static const float PINCH_LOCK = 40.0f;
 
 
 touch_gestures_t::touch_gestures_t() :
@@ -28,6 +32,9 @@ touch_gestures_t::touch_gestures_t() :
 	pinch_ref(1.0f),
 	scroll_acc(0),
 	two_moved(false),
+	pinching(false),
+	two_dirty(false),
+	start_distance(1.0f),
 	queue_head(0),
 	queue_count(0)
 {
@@ -192,7 +199,8 @@ void touch_gestures_t::touch_down(uintptr_t id, float x, float y, uint32 now)
 		state = TWO_PENDING;
 		down_time = now;
 		two_moved = false;
-		pinch_ref = distance();
+		pinching = false;
+		pinch_ref = start_distance = distance();
 		scroll_acc = 0;
 	}
 }
@@ -209,7 +217,8 @@ void touch_gestures_t::touch_move(uintptr_t id, float x, float y, uint32 now)
 
 	switch(  state  ) {
 		case PENDING:
-			if(  fabsf( x - f->start_x ) > TAP_SLOP  ||  fabsf( y - f->start_y ) > TAP_SLOP  ) {
+			// a drag, once the second finger of a two-finger gesture would have come down
+			if(  (fabsf( x - f->start_x ) > TAP_SLOP  ||  fabsf( y - f->start_y ) > TAP_SLOP)  &&  now - down_time >= SECOND_FINGER_MS  ) {
 				start_left_drag();
 				follow( x, y, MOUSE_LEFTBUTTON );
 			}
@@ -222,11 +231,24 @@ void touch_gestures_t::touch_move(uintptr_t id, float x, float y, uint32 now)
 		case TWO_PENDING:
 		case PAN_MAP:
 		case SCROLL_WINDOW:
-			two_fingers_moved( now );
+			// handled in touches_done, when every finger of the event has its new place: one finger moved
+			// before the other changes their distance and middle for a moment
+			two_dirty = true;
 			break;
 
 		default:
 			break;
+	}
+}
+
+
+void touch_gestures_t::touches_done(uint32 now)
+{
+	if(  two_dirty  ) {
+		two_dirty = false;
+		if(  state == TWO_PENDING  ||  state == PAN_MAP  ||  state == SCROLL_WINDOW  ) {
+			two_fingers_moved( now );
+		}
 	}
 }
 
@@ -264,9 +286,15 @@ void touch_gestures_t::two_fingers_moved(uint32)
 	if(  state == PAN_MAP  ) {
 		follow( cx, cy, MOUSE_RIGHTBUTTON );
 
+		if(  !pinching  ) {
+			const float sx = (fingers[0].start_x + fingers[1].start_x) / 2;
+			const float sy = (fingers[0].start_y + fingers[1].start_y) / 2;
+			const float spread = fabsf( d - start_distance );
+			pinching = spread >= PINCH_LOCK  &&  spread > sqrtf( (cx - sx) * (cx - sx) + (cy - sy) * (cy - sy) );
+		}
 		// pinch: wheel steps at the middle of the fingers, so the tile there stays under them
 		const float ratio = d / pinch_ref;
-		if(  ratio >= ZOOM_RATIO  ||  ratio <= 1.0f / ZOOM_RATIO  ) {
+		if(  pinching  &&  (ratio >= ZOOM_RATIO  ||  ratio <= 1.0f / ZOOM_RATIO)  ) {
 			const bool zoom_in = ratio > 1.0f;
 			if(  !is_over_window  ||  !is_over_window( cx, cy )  ) {
 				// the game zooms around the cursor tile, which only moves without a button held
@@ -388,8 +416,18 @@ void touch_gestures_t::all_up()
 
 void touch_gestures_t::tick(uint32 now)
 {
-	if(  state == PENDING  &&  now - down_time >= LONG_PRESS_MS  ) {
-		const finger_t &f = fingers[0].used ? fingers[0] : fingers[1];
+	if(  state != PENDING  ) {
+		return;
+	}
+	const finger_t &f = fingers[0].used ? fingers[0] : fingers[1];
+	if(  (fabsf( f.x - f.start_x ) > TAP_SLOP  ||  fabsf( f.y - f.start_y ) > TAP_SLOP)  ) {
+		// moved before SECOND_FINGER_MS and then stood still: the drag starts now
+		if(  now - down_time >= SECOND_FINGER_MS  ) {
+			start_left_drag();
+			follow( f.x, f.y, MOUSE_LEFTBUTTON );
+		}
+	}
+	else if(  now - down_time >= LONG_PRESS_MS  ) {
 		click_right( f.start_x, f.start_y );
 		state = FINISHED;
 	}

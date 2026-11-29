@@ -85,6 +85,7 @@ touch_gestures_t &mac_gestures_touch()
 				break;
 		}
 	}
+	touch.touches_done( now );
 	if(  [event touchesMatchingPhase:NSTouchPhaseTouching inView:nil].count == 0  &&  touch.is_active()  ) {
 		// every finger is off, also those whose end we did not see
 		touch.all_up();
