@@ -1,0 +1,36 @@
+# addons: fork-standbays-placeholder
+# Stand bays: a bus in a stand bay pulls out in front of a bus standing in the lane beside it (2026-11-29, the owner:
+# "if a bus is in a stand, it waits and the others go around it"; Pelhřimov variant K: line 325 waited 7 minutes in its
+# bay beside a town bus loading in the lane, which left later). Layout tests/layouts/standbays.inc: P1 and P2 use the
+# southbound stand of 20,13; P1 parks in its bay and leaves at :40, P2 comes at about :35, finds the bay taken and loads
+# in the lane beside it until :50. Expect: P2 loads in the lane every hour, and both leave on time (before, P1 waited
+# in its bay until P2 had gone, ten minutes late).
+include ../layouts/standbays.inc
+busline P1
+stop 27 6 0 0 R
+timetable 60 25
+stop 20 8 0 0 R
+stop 20 13 0 0 R
+timetable 60 40
+stop 27 22 0 0 R
+endline
+busline P2
+stop 27 6 0 0 R
+timetable 60 30
+stop 20 8 0 0 R
+stop 20 13 0 0 R
+timetable 60 50
+stop 27 22 0 0 R
+endline
+baywatch on
+convoy 12 5 P1 1
+convoy 12 5 P2 1
+run 60 0
+save standbays_pullout.sve
+load standbays_pullout.sve
+run 180 0
+bays
+summary
+expect P2 lanes >= 2
+expect P1 stands >= 3
+expect_each P maxdelay <= 1

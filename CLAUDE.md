@@ -1221,7 +1221,10 @@ line (`get_bay_offset`, the pak's island kerb), waiting bays at 0.40 as before.
   with a stand bay takes the stand bay on its driving side (`get_stand_bay`, `find_place` with `BAY_STAND`), only when
   it arrives (`layover_arrived`; `plan_layover` books nothing for it, so a bus far away holds no stand), never the far
   bay or another tile. Taken, or coming in on the side without a stand bay: it loads in the lane as at any stop, and
-  the bay bus leaves after it (`leaves_before`). Only tiles with a waiting bay form waiting areas and rows
+  the bay bus leaves after it (`leaves_before`). A bus in a stand bay pulls out in front of a bus standing still in a
+  lane of its tile, also when it turns to leave across that lane (`may_leave_bay`, stand bays only; the owner: "if a
+  bus is in a stand, it waits and the others go around it"); moving traffic still keeps it in (scenario
+  `standbays_pullout`; Pelhřimov K: 325 no longer waits 7 minutes beside a town bus loading in the lane). Only tiles with a waiting bay form waiting areas and rows
   (`get_waiting_kind` in `is_in_layover_area`, `get_layover_group`, `find_other_layover`, `continues_bay_row`,
   `layover_gate`). A Hold whose next stop is a stand of the same tile waits on another tile (`next_stand_is_at`: it could
   not get across). A bus leaving a stand bay for a Hold (a set-down stand, then a waiting bay) queues for a waiting bay

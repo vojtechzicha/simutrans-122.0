@@ -8609,6 +8609,11 @@ bool convoi_t::may_leave_bay() const
 	const ribi_t::ribi dir = fahr[0]->get_direction();
 	const uint8 kind = get_layover_kind( gr );
 	const bool crosses = kind==building_desc_t::LAYOVER_ONE_SIDE  ||  (kind==building_desc_t::LAYOVER_BOTH_SIDES  &&  is_far_bay( gr, layover_bay, dir ));
+	// fork, stand bays: a bus in a stand bay pulls out in front of a bus standing still in a lane of the tile (one that
+	// came to a taken stand and loads beside it), also when it turns to leave the other way across that lane, so a
+	// later bus does not hold it in its bay ("if a bus is in a stand, it waits and the others go around it"); moving
+	// traffic still keeps it in, and the next tile is checked as for every pull-out (road_vehicle_t::can_enter_tile)
+	const bool past_standing = get_bay_role( gr, layover_bay )==BAY_STAND;
 	// every tile of the bay: a bus longer than a tile comes back into the lane on all of them
 	vector_tpl<koord3d> tiles( layover_tiles );
 	tiles.append_unique( layover_pos );
@@ -8624,6 +8629,9 @@ bool convoi_t::may_leave_bay() const
 			}
 			if(  const road_vehicle_t *rv = obj_cast<road_vehicle_t>( v )  ) {
 				if(  rv->get_convoi()==this  ) {
+					continue;
+				}
+				if(  past_standing  &&  rv->get_convoi()  &&  rv->get_convoi()->is_standing()  &&  rv->get_convoi()->get_akt_speed()==0  ) {
 					continue;
 				}
 			}

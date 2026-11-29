@@ -60,6 +60,7 @@ line per scenario, PASS or FAIL, the `FAIL`/`ERROR` lines of the failed ones, an
 | `layover_long_deadend` | A long bus at a layover of dead ends only stands in the lane and keeps running, short buses park. Passes before too. |
 | `standbays_pulse` | Stand bays (the Pelhřimov plan, 2026-11-29): 21 stands on 2 × 7 tiles, a departure on every stand within 12 minutes, terminating buses waiting in waiting bays, through buses: every bus in its own stand bay, nobody loading in the lane, every departure within a minute. Uses the test objects in `addons/`. Fails before. |
 | `standbays_setdown` | Buses set down at a stand (All off) and then wait (Hold) on one waiting tile at the same minutes: each gets a waiting bay (the gate gives a free one on another tile), none holds in the lane, every departure within a minute. Fails before the fix. |
+| `standbays_pullout` | A bus in a stand bay leaves on time past a later bus loading in the lane beside it (it pulls out in front of it). Fails before (11 min late). |
 
 Layouts shared by several scenarios are in `layouts/` and read with `include`. Test objects that are in no pakset
 (placeholders for fork features) are in `addons/` (built from `tools/fork-*`); a scenario that needs them names them in a
