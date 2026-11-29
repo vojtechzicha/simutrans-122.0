@@ -638,8 +638,9 @@ endif
 ifeq ($(BACKEND),sdl2)
   SOURCES += sys/simsys_s2.cc
   ifeq ($(OSTYPE),mac)
-    # Fork: trackpad pinch and scroll source (sys/mac_gestures.mm)
+    # Fork: trackpad pinch and scroll source, touch screen (sys/mac_gestures.mm, sys/touch_gestures.cc)
     SOURCES += sys/mac_gestures.mm
+    SOURCES += sys/touch_gestures.cc
     CFLAGS  += -DMAC_GESTURES
     LIBS    += -framework AppKit
     ifeq ($(shell expr $(AV_FOUNDATION) \>= 1), 1)

@@ -31,6 +31,11 @@ extern char **__argv;
 #include "../gui/components/gui_textinput.h"
 #ifdef MAC_GESTURES
 #include "mac_gestures.h"
+#include "touch_gestures.h"
+#include <SDL2/SDL_syswm.h>
+
+static void touch_arrived();
+static bool touch_over_window(float x, float y);
 #endif
 
 
@@ -284,7 +289,13 @@ int dr_os_open(int width, int height, int const fullscreen)
 		return 0;
 	}
 #ifdef MAC_GESTURES
-	mac_gestures_init();
+	{
+		SDL_SysWMinfo wm;
+		SDL_VERSION( &wm.version );
+		void *nswindow = SDL_GetWindowWMInfo( window, &wm ) ? (void *)wm.info.cocoa.window : NULL;
+		mac_gestures_init( nswindow, touch_arrived );
+		mac_gestures_touch().is_over_window = touch_over_window;
+	}
 #endif
 
 	if(  !internal_create_surfaces( true, w, h )  ) {
@@ -422,6 +433,12 @@ void dr_textur(int xp, int yp, int w, int h)
 // move cursor to the specified location
 void move_pointer(int x, int y)
 {
+#ifdef MAC_GESTURES
+	// a finger drags: move the pointer it reports, not the system cursor, which is elsewhere
+	if(  mac_gestures_touch().pointer_warped( (x*x_scale)/32.0f, (y*y_scale)/32.0f )  ) {
+		return;
+	}
+#endif
 	SDL_WarpMouseInWindow( window, (x*x_scale)/32, (y*y_scale)/32 );
 }
 
@@ -479,6 +496,55 @@ static int conv_mouse_buttons(Uint8 const state)
 }
 
 
+#ifdef MAC_GESTURES
+// Fork: touch screen. SDL_WaitEvent does not return for touches (they are no SDL events), so a touch while
+// waiting posts an empty SDL event to wake it.
+static bool waiting_for_event = false;
+
+static void touch_arrived()
+{
+	if(  waiting_for_event  ) {
+		SDL_Event wake;
+		memset( &wake, 0, sizeof(wake) );
+		wake.type = SDL_USEREVENT;
+		SDL_PushEvent( &wake );
+	}
+}
+
+
+static bool touch_over_window(float x, float y)
+{
+	return win_is_window_at( (int)((x*32)/x_scale), (int)((y*32)/y_scale) );
+}
+
+
+// the next event from the fingers on a touch screen, if any
+static bool take_touch_event()
+{
+	touch_gestures_t &touch = mac_gestures_touch();
+	// the game moves the map by the pointer movement times scroll_multi: this keeps it under the fingers
+	touch.pan_gain = env_t::scroll_multi != 0 ? -1.0f / env_t::scroll_multi : 1.0f;
+	touch.tick( dr_time() );
+	touch_gestures_t::output_t out;
+	if(  !touch.take( out )  ) {
+		return false;
+	}
+	sys_event.type    = out.type;
+	sys_event.code    = out.code;
+	sys_event.mx      = (int)((out.x*32)/x_scale);
+	sys_event.my      = (int)((out.y*32)/y_scale);
+	sys_event.mb      = out.mb;
+	sys_event.key_mod = ModifierKeys();
+	// SIMUTRANS_TOUCH_LOG=1 with -debug 3 lists what the fingers became
+	static const bool log_touch = getenv( "SIMUTRANS_TOUCH_LOG" ) != NULL;
+	if(  log_touch  ) {
+		dbg->message( "touch", "type %d code %d at %d,%d buttons %d", sys_event.type, sys_event.code, sys_event.mx, sys_event.my, sys_event.mb );
+	}
+	return true;
+}
+#endif
+
+
 static void internal_GetEvents(bool const wait)
 {
 	// Apparently Cocoa SDL posts key events that meant to be used by IM...
@@ -486,6 +552,9 @@ static void internal_GetEvents(bool const wait)
 	static bool composition_is_underway = false;
 
 #ifdef MAC_GESTURES
+	if(  take_touch_event()  ) {
+		return;
+	}
 	// Fork: a pinch on the trackpad zooms like the wheel (one step per call, SDL has seen the gesture already)
 	if(  const int step = mac_gestures_take_zoom_step()  ) {
 		sys_event.type    = SIM_MOUSE_BUTTONS;
@@ -500,7 +569,13 @@ static void internal_GetEvents(bool const wait)
 	if(  wait  ) {
 		int n;
 		do {
+#ifdef MAC_GESTURES
+			waiting_for_event = true;
+#endif
 			SDL_WaitEvent( &event );
+#ifdef MAC_GESTURES
+			waiting_for_event = false;
+#endif
 			n = SDL_PollEvent( NULL );
 		} while(  n != 0  &&  event.type == SDL_MOUSEMOTION  );
 	}

@@ -45,6 +45,18 @@ cd simutrans && ./simutrans -use_workdir -objects pak
   for wheel down (a swipe to zoom in zoomed out in between); `simsys_s2.cc` sums `preciseY` instead.
   SDL2 has no pinch, so `sys/mac_gestures.mm` (SDL2 on macOS only, `MAC_GESTURES`) installs an NSEvent
   monitor: pinch becomes wheel steps, and trackpad scrolls need 1.75 per step against 1 for a mouse notch.
+- Touch screen (MacBook Pro M5 Pro, macOS 27, 2026-11-29): macOS emulates a mouse for one finger, but SDL3's view
+  gets only the press and the release of a drag, and two fingers give nothing usable (a two-finger drag comes as
+  magnify/rotate with a fixed location). `mac_gestures.mm` puts a `SimTouchRecognizer` (`allowedTouchTypes`
+  Direct) on the window's content view: it gets every finger live, and macOS then stops emulating the mouse for
+  touches (trackpad and mouse unchanged). `sys/touch_gestures.*` (portable) makes mouse events of them, read first
+  in `internal_GetEvents`: tap = left click, one-finger drag = left drag (the press waits until the finger moves or
+  lifts, so a second finger never clicks), still 550 ms = right click, two-finger tap = right click; two fingers on
+  the map = right drag (pan) plus wheel steps at their middle for every 1.3x of pinch, on a window
+  (`win_is_window_at`) wheel steps every 24 points. While a finger is down `move_pointer` does not warp the cursor
+  but rebases the reported pointer, scaled by -1/`scroll_multi`, so the map stays under the fingers.
+  `SIMUTRANS_TOUCH_LOG=1` with `-debug 3` logs the events. Tried by the owner in-game; not testable with
+  `tools/mac-test` (it can only fake mouse events).
 - pak64 for 122.0 lives in `simutrans/pak` (ignored by git). No `revision.h` is checked in; the
   build generates it.
 - Rail and road behaviour has headless tests (`tests/`, see "Tests" below); the GUI does not.

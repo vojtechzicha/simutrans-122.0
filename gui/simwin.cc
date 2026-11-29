@@ -1027,6 +1027,22 @@ void display_win(int win)
 }
 
 
+bool win_is_window_at(int x, int y)
+{
+	if(  y > display_get_height() - win_get_statusbar_height() - (show_ticker ? TICKER_HEIGHT : 0)  ) {
+		return true;
+	}
+	for(  uint32 i = wins.get_count(); i-- != 0;  ) {
+		if(  (!wins[i].rollup  &&  wins[i].gui->is_hit(x-wins[i].pos.x,y-wins[i].pos.y))  ||
+		     (wins[i].rollup  &&  x>=wins[i].pos.x  &&  x<wins[i].pos.x+wins[i].gui->get_windowsize().w  &&  y>=wins[i].pos.y  &&  y<wins[i].pos.y+D_TITLEBAR_HEIGHT)
+		) {
+			return true;
+		}
+	}
+	return false;
+}
+
+
 void display_all_win()
 {
 	// first: empty kill list

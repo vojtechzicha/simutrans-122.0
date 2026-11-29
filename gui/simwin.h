@@ -134,6 +134,9 @@ int create_win(int x, int y, gui_frame_t*, wintype, ptrdiff_t magic);
 
 bool check_pos_win(event_t*);
 
+/// Fork: a window, the status bar or the ticker is at this screen point (events there do not reach the map)
+bool win_is_window_at(int x, int y);
+
 bool win_is_open(gui_frame_t *ig );
 
 
