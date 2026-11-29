@@ -1392,7 +1392,10 @@ list lines at stops. All four phases of the plan are in (cards, numbers, boards,
   owner's save (2026-11-22) that left out 8,615 of 66,448 platforms, 239 of them layover tiles with All off arrivals. `platforms_t::build` works them out with the lines that board there (passenger
   lines with convoys; a loading entry, with the next stop after any further stands or tracks of the same stop: a bus boarding on two bays of one stop shows at both, an All off arrival stand only as arrival), grouped by the next stop where
   passengers may get off, with the departure board's line number and destination
-  (`gui_departure_board_view_t::get_departure_texts`), lines that only let people off as arrivals, rule 4 (a group
+  (`gui_departure_board_view_t::get_departure_texts`), arrivals ("arr.": lines that only let people off there, and since
+  2026-11-29 every line whose trip ends there, also where it boards again: `trip_ends_at`, the departure from the stop
+  before goes to this stop as the boards reckon destinations; tram 19 at Praha, Pankrác; 1,759 of 50,866 platforms on
+  the owner's save gained arrivals, termini mostly; a card shows them only when a cell is left), rule 4 (a group
   names its next stop only when the platform has several groups or a line of it leaves another platform for another
   stop), order by letters then number. Cached per stop (`haltestelle_t::get_platforms`, `platform_stamp` bumped in
   `rebuild_connections`, `add_grund`/`rem_grund` and on numbers; `platforms_t::epoch` on stop and line renames, schedule

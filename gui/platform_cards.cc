@@ -195,9 +195,11 @@ static void build_items(const platform_t *p, bool with_destinations, bool compac
 	items.clear();
 	vector_tpl<platform_run_t> runs;
 	uint32 cells = 0;
-	const uint32 total = p->groups.get_count() + (p->arrivals.empty() ? 0 : 1);
+	// the arrivals take a cell only when one is left: they never push a departure group out
+	const uint32 groups = p->groups.get_count();
+	const uint32 total = groups + (p->arrivals.empty() ? 0 : 1);
 	FOR( vector_tpl<platform_group_t *>, const g, p->groups ) {
-		if(  cells == MAX_CELLS - 1  &&  total > MAX_CELLS  ) {
+		if(  cells == MAX_CELLS - 1  &&  groups > MAX_CELLS  ) {
 			add( items, IT_CELL );
 			add( items, IT_CHIP, more_text( total - cells ), invalid_wt, 0, true );
 			return;
@@ -222,7 +224,7 @@ static void build_items(const platform_t *p, bool with_destinations, bool compac
 			}
 		}
 	}
-	if(  !p->arrivals.empty()  ) {
+	if(  !p->arrivals.empty()  &&  cells < MAX_CELLS  ) {
 		if(  cells  ) {
 			add( items, IT_CELL );
 		}

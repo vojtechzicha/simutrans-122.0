@@ -6,7 +6,8 @@
 # west side of the ring (shorter) and comes in eastbound: only the run puts B3 on the right stand.
 # Expect: S's tracks numbered 1, 2, 3 across (y19, y20, y21); y19 has R1 for B and R3 for A, y21 S2 for C, y20
 # nothing; B lists R1 for A (its schedule runs straight back) and R3 for S; Street has a stand per direction, each with its own line once the buses ran;
-# the bay is one stand; numbers stay through save and load, a typed number replaces the automatic one.
+# the bay is one stand; numbers stay through save and load, a typed number replaces the automatic one. Since
+# 2026-11-29 every line also shows as an arrival where its trip ends (B for R1 and R3, the buses at both ends).
 include ../layouts/platforms.inc
 line [R1]
 stop 7 20 0 0 T
@@ -51,16 +52,16 @@ expect_platform 33 21 - 3
 expect_lines 33 19 - R1>B|R3>A
 expect_lines 33 20 -
 expect_lines 33 21 - S2>C
-expect_lines 56 20 - R1>A|R3>S
+expect_lines 56 20 - R1>A|R3>S|arr:R1,R3
 # before the buses ran: B3 on the stand the guess gives
-expect_lines 20 40 W B1>Bay|B3>South
+expect_lines 20 40 W B1>Bay|B3>South|arr:B1,B3
 
 run 90 0
 platforms 20 40
 platforms 30 37
-expect_lines 20 40 E B2>West|B3>South
-expect_lines 20 40 W B1>Bay
-expect_lines 30 37 - B1>Street
+expect_lines 20 40 E B2>West|B3>South|arr:B2,B3
+expect_lines 20 40 W B1>Bay|arr:B1
+expect_lines 30 37 - B1>Street|arr:B1
 
 # a typed number wins, and numbers survive save and load
 platformnumber 33 21 - 4a
@@ -72,7 +73,7 @@ expect_platform 33 19 - 1
 expect_platform 33 21 - 4a
 expect_platform 20 40 E A
 expect_platform 20 40 W -
-expect_lines 20 40 E B2>West|B3>South
+expect_lines 20 40 E B2>West|B3>South|arr:B2,B3
 
 # rotating the map turns the numbers and learned directions with it: (x, y) becomes (51 - y, x), east becomes south
 rotate
@@ -81,5 +82,5 @@ expect_platform 32 33 - 1
 expect_platform 30 33 - 4a
 expect_platform 11 20 S A
 expect_platform 11 20 N -
-expect_lines 11 20 S B2>West|B3>South
-expect_lines 11 20 N B1>Bay
+expect_lines 11 20 S B2>West|B3>South|arr:B2,B3
+expect_lines 11 20 N B1>Bay|arr:B1

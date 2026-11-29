@@ -1,0 +1,70 @@
+# Platforms: a line whose trip ends at a platform shows there as an arrival too, also where it boards again (2026-11-29,
+# Praha, Pankrác: tram 19 ends there with a Terminal entry and leaves again from the same stand; the card showed only
+# "19 Depo Hostivař", the owner expected "arr." as well). A trip ends at a stop when the departure from the stop
+# before goes there, as the departure boards work out destinations. Layout tests/layouts/platforms.inc.
+# Lines: R1 A (Terminal) > S > B (Terminal), R3 back; B1 Street > Bay (turns at the bay, no stop types); RG a ring
+# West > South > Street; UN West > Street (Only unload) > South > Bay, back; SG West > Street > Bay (All off, a
+# siding) > Street, back to West.
+# Expect: B lists R1 and R3 as departures and both as arrivals, S (they run through) none; the bay B1 both; Street
+# B1 (it comes back from the bay) on the stand it leaves from; RG never arrives anywhere (a ring has no end); UN
+# arrives at Street without boarding as before, and at Bay where its trip ends; SG arrives at Street from West (its
+# trip ends there, the bus only goes on to the siding), not from the siding (nobody aboard), and at West, where the
+# trip back ends. The build before shows none of these but UN at Street and the All off Bay.
+include ../layouts/platforms.inc
+line [R1]
+stop 7 20 0 0 T
+stop 33 19 0 0 R
+stop 57 20 0 0 T
+endline
+line [R3]
+stop 56 20 0 0 T
+stop 34 19 0 0 R
+stop 6 20 0 0 T
+endline
+vehicles VZ-CeskeDrahy-843-najbrt2-843 VZ-CeskeDrahy-843-najbrt2-043 VZ-CeskeDrahy-843-najbrt2-843
+convoy 4 20 [R1] 1
+convoy 4 20 [R3] 1
+vehicles CZ-ODIS-SOR_BN95-Green
+busline [B1]
+stop 20 40 0 0 R
+stop 30 37 0 0 R
+endline
+busline [RG]
+stop 10 43 0 0 R
+stop 25 46 0 0 R
+stop 20 40 0 0 R
+endline
+busline [UN]
+stop 10 43 0 0 R
+stop 20 40 0 0 U
+stop 25 46 0 0 R
+stop 30 37 0 0 R
+stop 25 46 0 0 R
+endline
+busline [SG]
+stop 10 43 0 0 R
+stop 20 40 0 0 R
+stop 30 37 0 0 A
+stop 20 40 0 0 R
+endline
+convoy 11 38 [B1] 1
+convoy 11 38 [RG] 1
+convoy 11 38 [UN] 1
+convoy 11 38 [SG] 1
+
+platforms 56 20
+platforms 33 20
+expect_lines 56 20 - R1>A|R3>S|arr:R1,R3
+expect_lines 33 19 - R1>B|R3>A
+expect_lines 30 37 - B1>Street|UN>South|arr:B1,SG,UN
+
+run 90 0
+platforms 20 40
+platforms 10 43
+platforms 25 46
+expect_lines 20 40 E RG>West|arr:SG,UN
+expect_lines 20 40 W B1>Bay|SG>West|arr:B1
+expect_lines 10 43 S RG>South|SG>Street|arr:SG
+expect_lines 10 43 N UN>Street
+expect_lines 25 46 E RG>Street|UN>Bay
+expect_lines 25 46 W UN>West

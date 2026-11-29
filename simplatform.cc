@@ -268,6 +268,33 @@ static uint8 next_halt_entry(const schedule_t *schedule, uint8 i, const player_t
 }
 
 
+/**
+ * The trip that arrives at entry i ends at this stop: the departure from the stop before (the previous entry with a
+ * halt) goes to it, as the departure boards work out destinations (a Terminal or All off entry, or the turn of the
+ * schedule). Not when the entry before is another stand or track of this stop (it came in there), nor when nobody
+ * boards there (the run back from a siding).
+ */
+static bool trip_ends_at(const schedule_t *schedule, uint8 i, const player_t *owner, linehandle_t line, halthandle_t self)
+{
+	const uint8 n = schedule->get_count();
+	for(  uint8 k = 1;  k < n;  k++  ) {
+		const uint8 j = (i + n - k) % n;
+		const schedule_entry_t &e = schedule->entries[j];
+		const halthandle_t h = haltestelle_t::get_halt( e.pos, owner );
+		if(  e.stop_type == schedule_entry_t::hold  ||  !h.is_bound()  ) {
+			continue;
+		}
+		if(  h == self  ||  !e.loads()  ) {
+			return false;
+		}
+		cbuffer_t number, category, destination;
+		halthandle_t dest;
+		return gui_departure_board_view_t::get_departure_texts( schedule, j, owner, line, h, number, category, destination, dest )  &&  dest == self;
+	}
+	return false;
+}
+
+
 // ---------------------------------------------------------------------------------------------
 // directions
 
@@ -1023,7 +1050,7 @@ void platforms_t::add_lines(haltestelle_t *halt, vector_tpl<platform_t *> &list)
 	board_names_t::get_stop_town( train_town, halt->get_name(), true );
 	struct departs_t { linehandle_t line; sint32 platform; halthandle_t next; };
 	vector_tpl<departs_t> departs;
-	struct arrives_t { linehandle_t line; uint8 entry; sint32 platform; };
+	struct arrives_t { linehandle_t line; uint8 entry; sint32 platform; bool trip_ends; };
 	vector_tpl<arrives_t> arrives;
 
 	FOR( vector_tpl<linehandle_t>, const line, halt->registered_lines ) {
@@ -1064,6 +1091,19 @@ void platforms_t::add_lines(haltestelle_t *halt, vector_tpl<platform_t *> &list)
 				}
 			}
 			const bool departure = next < n;
+			// arriving here: everybody aboard gets off when the trip ends here (a terminus where the line also boards
+			// again shows both), others only when it does not board here
+			if(  e.unloads()  &&  e.plans_arrival()  ) {
+				const bool trip_ends = trip_ends_at( schedule, i, owner, line, self );
+				if(  trip_ends  ||  !departure  ) {
+					arrives_t a;
+					a.line = line;
+					a.entry = i;
+					a.platform = pi;
+					a.trip_ends = trip_ends;
+					arrives.append( a );
+				}
+			}
 			if(  departure  ) {
 				cbuffer_t number, category, destination;
 				halthandle_t dest;
@@ -1096,24 +1136,17 @@ void platforms_t::add_lines(haltestelle_t *halt, vector_tpl<platform_t *> &list)
 				d.next = next_halt;
 				departs.append( d );
 			}
-			else if(  e.unloads()  &&  e.plans_arrival()  ) {
-				arrives_t a;
-				a.line = line;
-				a.entry = i;
-				a.platform = pi;
-				arrives.append( a );
-			}
 		}
 	}
 
-	// arrivals: lines that only let passengers off at a platform
+	// arrivals: lines whose trip ends at a platform, and lines that only let passengers off there
 	FOR( vector_tpl<arrives_t>, const &a, arrives ) {
 		platform_t *p = list[a.platform];
 		bool departs_here = false;
 		FOR( vector_tpl<departs_t>, const &d, departs ) {
 			departs_here |= d.line == a.line  &&  d.platform == a.platform;
 		}
-		if(  departs_here  ) {
+		if(  departs_here  &&  !a.trip_ends  ) {
 			continue;
 		}
 		const schedule_t *schedule = a.line->get_schedule();

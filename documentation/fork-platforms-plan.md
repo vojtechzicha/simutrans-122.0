@@ -53,8 +53,11 @@ Worked out per stop when a line registers or unregisters there or a schedule cha
 4. A group names its next stop only when the platform has more than one group, or one of its lines also
    boards at another platform of this stop towards another next stop. Otherwise the chips stand alone.
 5. Each group has a direction: the first step of the way out, as one of the four screen diagonals.
-6. Arrivals only: lines that have only non-loading entries there (All off, Only unload) form an "arr."
-   group. Hold entries count for nothing.
+6. Arrivals: lines that have only non-loading entries there (All off, Only unload) form an "arr."
+   group. Hold entries count for nothing. Since 2026-11-29 a line whose trip ends at the platform is in it too,
+   also when it boards there again (a terminus, a turn): the departure from the stop before goes to this stop,
+   as the departure boards work out destinations. Not on a stand it reaches from another stand of the stop,
+   nor after a run back from a siding.
 7. Form, kept per stop and per kind (saved):
    - Tracks, default **combined**: a table with one row per next stop (arrow, name) and, beside it, every
      run of lines with the same destination (the board's destination) followed by that name. The other
