@@ -592,6 +592,20 @@ static bool near_view(const koord3d &pos)
 }
 
 
+// the stop's name on the tab above its cards: the part of the name for this kind of platform, without line lists
+static void get_tab_name(cbuffer_t &buf, halthandle_t halt, bool track)
+{
+	board_names_t::get_stop_name( buf, halt->get_name(), track, NULL );
+}
+
+static scr_coord_val tab_height() { return LINESPACE + 3; }
+
+static void draw_tab(scr_coord_val x, scr_coord_val y, scr_coord_val w, const char *name)
+{
+	display_fillbox_wh_clip_rgb( x, y, w, tab_height(), rgb( CARD_EDGE ), true );
+	display_proportional_clip_rgb( x + 4, y + 2, name, ALIGN_LEFT, rgb( 0xFFFFFF ), true );
+}
+
 static void display_halt(halthandle_t halt, bool full_zoom)
 {
 	const vector_tpl<platform_t *> &list = halt->get_platforms();
@@ -613,14 +627,24 @@ static void display_halt(halthandle_t halt, bool full_zoom)
 		if(  !near_view( p->tiles[0] )  ) {
 			continue;
 		}
-		scr_size size;
+		scr_size card;
 		if(  table  ) {
-			size = platform_cards_t::draw_table( 0, 0, p, hovered ? 560 * LINESPACE / 11 : max_w, false, true );
+			card = platform_cards_t::draw_table( 0, 0, p, hovered ? 560 * LINESPACE / 11 : max_w, false, true );
 		}
 		else {
 			build_items( p, !track  &&  (flags & haltestelle_t::PLATFORMS_STANDS_DEST), !full_zoom, items );
-			size = layout_flow( items, p->number, max_w, boxes );
+			card = layout_flow( items, p->number, max_w, boxes );
 		}
+		// the stop's name on a tab on top of the card (at the normal zoom and closer): cards of stops next to each
+		// other mix, and the stop's own name tag may be far from them
+		cbuffer_t tab_name;
+		scr_coord_val tab_w = 0, tab_h = 0;
+		if(  full_zoom  ) {
+			get_tab_name( tab_name, halt, track );
+			tab_w = proportional_string_width( tab_name ) + 8;
+			tab_h = tab_height();
+		}
+		const scr_size size( max( card.w, tab_w ), card.h + tab_h );
 
 		// where: a track at its end further left on the screen, a stand beside its kerb
 		scr_coord_val x, y;
@@ -667,11 +691,14 @@ static void display_halt(halthandle_t halt, bool full_zoom)
 		if(  has_leader  ) {
 			leader( lx0, ly0, lx1 + (down ? 0 : 0), down ? r.y : r.y + r.h - 1 );
 		}
+		if(  tab_h  ) {
+			draw_tab( r.x, r.y, tab_w, tab_name );
+		}
 		if(  table  ) {
-			platform_cards_t::draw_table( r.x, r.y, p, hovered ? 560 * LINESPACE / 11 : max_w, true, true );
+			platform_cards_t::draw_table( r.x, r.y + tab_h, p, hovered ? 560 * LINESPACE / 11 : max_w, true, true );
 		}
 		else {
-			draw_flow( r.x, r.y, size, items, p->number, boxes );
+			draw_flow( r.x, r.y + tab_h, card, items, p->number, boxes );
 		}
 		taken.append( r );
 		drawn_card_t d;
