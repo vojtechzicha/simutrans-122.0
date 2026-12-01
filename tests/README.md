@@ -154,7 +154,7 @@ line; `load` in the script does not find a bare name).
 
 Until 2026-10-30 the scenarios lived in Claude's temporary folders, and a cleanup deleted them: about
 39 that every rail change was checked against, comparing the logs of the old and the new build. They
-are described in CLAUDE.md, feature by feature; rebuild them here when the feature is next touched:
+are described in documentation/fork-features/, feature by feature; rebuild them here when the feature is next touched:
 
 - Bay platforms: trains turning back take bays, through trains do not (`bay_t1`-`bay_t9`).
 - `P`/`LT` single-track sections: claims, last free track, longest waiter first, the loop claim

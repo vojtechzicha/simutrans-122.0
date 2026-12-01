@@ -1,6 +1,6 @@
 # Stand bays: placeholder test objects
 
-Road stops whose bays are bus stands (CLAUDE.md, "Stand bays"). The real objects are drawn in the pakset repo
+Road stops whose bays are bus stands (documentation/fork-features/stand-bays.md). The real objects are drawn in the pakset repo
 (`VZ-BusStations-road`); these are only for the headless tests (`tests/scenarios/standbays_pulse.txt`).
 
 ## Dat keys (fork makeobj only)

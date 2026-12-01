@@ -1,6 +1,6 @@
 # Platforms: what leaves from where (plan)
 
-Status: implemented, all four phases (2026-11-21, see CLAUDE.md "Platforms"; objects with placeholder art, tools/fork-platforms). Mockups on the owner's Hranice na Moravě:
+Status: implemented, all four phases (2026-11-21, see documentation/fork-features/platforms.md; objects with placeholder art, tools/fork-platforms). Mockups on the owner's Hranice na Moravě:
 https://claude.ai/artifact/8tUv6ZQECFpcEDw28TJi7i (made with `tools/mockups`, see its README).
 
 ## 1. Why

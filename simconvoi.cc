@@ -6475,7 +6475,7 @@ sint64 convoi_t::get_stat_converted(int month, int cost_type) const
 
 
 /* ---------------------------------------------------------------------------------------------
- * Fork: coupling of trains (see coupled_convoi in simconvoi.h and "Coupling" in CLAUDE.md)
+ * Fork: coupling of trains (see coupled_convoi in simconvoi.h and documentation/fork-features/coupling.md)
  */
 
 // the halt of the first stop after schedule entry `from`, waypoints skipped; unbound if a depot comes first
