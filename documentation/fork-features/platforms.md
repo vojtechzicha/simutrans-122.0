@@ -16,7 +16,9 @@ list lines at stops. All four phases of the plan are in (cards, numbers, boards,
   (`gui_departure_board_view_t::get_departure_texts`), arrivals ("arr.": lines that only let people off there, and since
   2026-11-29 every line whose trip ends there, also where it boards again: `trip_ends_at`, the departure from the stop
   before goes to this stop as the boards reckon destinations; tram 19 at Praha, Pankrác; 1,759 of 50,866 platforms on
-  the owner's save gained arrivals, termini mostly; a card shows them only when a cell is left), rule 4 (a group
+  the owner's save gained arrivals, termini mostly; a card shows them only when a cell is left; an arrival carries the
+  line number in force on the way in, i.e. a board text from the entry before: one set at the arrival entry is for the
+  trips leaving from there, Praha, Skalka: 100111/329 sets 111 at stand B, where the 329 from Škvorec ends), rule 4 (a group
   names its next stop only when the platform has several groups or a line of it leaves another platform for another
   stop), order by letters then number. Cached per stop (`haltestelle_t::get_platforms`, `platform_stamp` bumped in
   `rebuild_connections`, `add_grund`/`rem_grund` and on numbers; `platforms_t::epoch` on stop and line renames, schedule

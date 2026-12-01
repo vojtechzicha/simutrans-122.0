@@ -1,0 +1,27 @@
+# An arrival shows the line number the trip came in under (2026-12-01). Praha, Skalka: line 100111/329 runs as 329 to
+# Škvorec and back, ends at the All off stand B, and there a board text sets 111 for the trip that leaves from it. The
+# arrival chip took the number set at the arrival entry itself, so stand B showed "arr. 111" for the 329 from Škvorec
+# (merged with the real 111 arrival) and 329 had no arrival anywhere. Layout tests/layouts/platforms.inc. Line SK, like
+# Skalka (arrive All off, then board again): West All off (sets 111), West, Street, South All off (sets 329), South,
+# Street, back to West. Expect the 329 trip's arrival at West as 329 and the 111 trip's at South as 111, each beside
+# the departures from there; the build before shows the arrivals swapped.
+include ../layouts/platforms.inc
+vehicles CZ-ODIS-SOR_BN95-Green
+busline SK
+stop 10 43 0 0 A
+boardline 111
+stop 10 43 0 0 R
+stop 20 40 0 0 R
+stop 25 46 0 0 A
+boardline 329
+stop 25 46 0 0 R
+stop 20 40 0 0 R
+endline
+convoy 11 38 SK 1
+run 60 0
+platforms 10 43
+platforms 25 46
+platforms 20 40
+expect_lines 10 43 S 111>Street|arr:329
+expect_lines 25 46 E 329>Street|arr:111
+expect_lines 20 40 E 111>South|329>West

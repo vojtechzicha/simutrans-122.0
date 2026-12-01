@@ -1224,7 +1224,9 @@ void platforms_t::add_lines(haltestelle_t *halt, vector_tpl<platform_t *> &list)
 		const schedule_t *schedule = a.line->get_schedule();
 		cbuffer_t number, category, destination;
 		board_names_t::get_line_number( number, a.line->get_name() );
-		if(  const char *t = schedule->get_board_text( a.entry, schedule_entry_t::BOARD_LINE )  ) {
+		// the number the vehicle shows on its way in: a board text set at the arrival entry is for the trips that
+		// leave from there (Praha, Skalka: the 329 from Škvorec ends at the All off stand where 111 is set)
+		if(  const char *t = schedule->get_board_text( a.entry, schedule_entry_t::BOARD_LINE, NULL, true )  ) {
 			number.clear();
 			number.append( t );
 		}
