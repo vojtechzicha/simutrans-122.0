@@ -42,6 +42,10 @@
 #include "../obj/wayobj.h"
 #include "../simcity.h"
 #include "../dataobj/regions.h"
+#include "../boden/wege/weg.h"
+#include "../obj/label.h"
+#include "../dataobj/station_reach.h"
+#include "../dataobj/villages.h"
 #include "../gui/simwin.h"
 #include "../gui/city_info.h"
 #include "../gui/map_frame.h"
@@ -2742,6 +2746,169 @@ static void cmd_framesnap(const char *what, const char *file)
 	logf("framesnap %s -> %s\n", what ? what : "?", file);
 }
 
+// --- villages (documentation/fork-features/villages.md) ----------------------------------------
+
+// placeholder X Y NAME...: the owner's village centre: a road piece with no connection and a public service marker
+static void cmd_placeholder(int x, int y, const std::string &name)
+{
+	// the nearest free flat tile to x,y that touches no road (a placeholder has no connection)
+	grund_t *gr = NULL;
+	for(  int r = 0;  r <= 12  &&  !gr;  r++  ) {
+		for(  int dy = -r;  dy <= r  &&  !gr;  dy++  ) {
+			for(  int dx = -r;  dx <= r  &&  !gr;  dx++  ) {
+				if(  max( abs(dx), abs(dy) ) != r  ) continue;
+				grund_t *g = W->lookup_kartenboden( koord(x + dx, y + dy) );
+				if(  !g  ||  g->hat_wege()  ||  g->obj_count()  ||  g->get_grund_hang()  ||  !g->ist_natur()  ||  g->is_water()  ) continue;
+				gr = g;
+			}
+		}
+	}
+	if(  !gr  ) { logf("ERROR placeholder near %d,%d: no free tile\n", x, y); failures++; return; }
+	x = gr->get_pos().x;
+	y = gr->get_pos().y;
+	weg_t *w = weg_t::alloc( road_wt );
+	w->set_desc( W->get_city_road() ? W->get_city_road() : way_builder_t::weg_search( road_wt, 50, 0, type_flat ) );
+	gr->neuen_weg_bauen( w, ribi_t::none, W->get_public_player() );
+	gr->obj_add( new label_t( gr->get_pos(), W->get_public_player(), name.c_str() ) );
+	logf("placeholder %d,%d %s\n", x, y, name.c_str());
+}
+
+// the town building on a tile (any level)
+static gebaeude_t *building_at(int x, int y)
+{
+	const grund_t *gr = W->lookup_kartenboden( koord(x, y) );
+	return gr ? gr->find<gebaeude_t>() : NULL;
+}
+
+// expect_village X Y NAME...: the building on the tile belongs to the village NAME (or its town's core: the town)
+static void cmd_expect_village(int x, int y, const std::string &name)
+{
+	gebaeude_t *gb = building_at( x, y );
+	const char *have = gb  &&  gb->get_stadt() ? gb->get_stadt()->get_village_name( gb->get_village() ) : "(no town building)";
+	const bool ok = name == have;
+	logf("%s expect_village %d,%d %s: %s\n", ok ? "ok  " : "FAIL", x, y, name.c_str(), have);
+	if(  !ok  ) failures++;
+}
+
+// expect_villages TOWN N: the town has N villages
+static void cmd_expect_villages(const char *town, int n)
+{
+	stadt_t *s = find_town( town );
+	if(  !s  ) return;
+	const int have = s->get_villages().get_count();
+	logf("%s expect_villages %s %d: %d\n", have == n ? "ok  " : "FAIL", town, n, have);
+	if(  have != n  ) failures++;
+}
+
+// villageinfo TOWN: its villages with their halls, buildings and the hall's level; the town's limits
+static void cmd_villageinfo(const char *town)
+{
+	stadt_t *s = find_town( town );
+	if(  !s  ) return;
+	// koord::get_str uses one static buffer: one call per printf
+	const std::string lo = s->get_linksoben().get_str(), ur = s->get_rechtsunten().get_str();
+	logf("villageinfo %s: %d buildings, %d citizens, limits %s-%s, core %u buildings, hall level %d\n", town, (int)s->get_buildings(),
+		(int)s->get_einwohner(), lo.c_str(), ur.c_str(), s->count_village_buildings( 0 ), (int)s->get_village_hall_level());
+	FOR( vector_tpl<stadt_t::village_t>, const &v, s->get_villages() ) {
+		gebaeude_t *gb = building_at( v.hall.x, v.hall.y );
+		logf("  village %u %s at %s: %u buildings, hall %s level %d layout %d\n", v.id, v.name.c_str(), v.hall.get_str(), s->count_village_buildings( v.id ),
+			gb ? gb->get_tile()->get_desc()->get_name() : "MISSING", gb ? (int)stadt_t::get_building_level( gb ) : -1, gb ? (int)gb->get_tile()->get_layout() : -1);
+	}
+}
+
+// expect_hall X Y: a village hall stands there, counts half its town hall (passengers and weight) and is a customer of
+// the station far reach
+static void cmd_expect_hall(int x, int y)
+{
+	gebaeude_t *gb = building_at( x, y );
+	stadt_t *s = gb ? gb->get_stadt() : NULL;
+	bool ok = gb  &&  gb->is_village_hall()  &&  s;
+	sint32 level = -1, want = -1;
+	if(  ok  ) {
+		level = stadt_t::get_building_level( gb );
+		const grund_t *th = W->lookup_kartenboden( s->get_pos() );
+		const gebaeude_t *tgb = th ? th->find<gebaeude_t>() : NULL;
+		want = tgb  &&  tgb->is_townhall() ? max( tgb->get_tile()->get_desc()->get_level() / 2, 1 ) : 1;
+		ok = level == want  &&  station_reach_t::is_customer( koord(x, y) );
+	}
+	logf("%s expect_hall %d,%d: %s, level %d (half the town hall: %d), customer %d\n", ok ? "ok  " : "FAIL", x, y,
+		gb ? gb->get_tile()->get_desc()->get_name() : "nothing", (int)level, (int)want, (int)station_reach_t::is_customer( koord(x, y) ));
+	if(  !ok  ) failures++;
+}
+
+// the village of that name in any town
+static const stadt_t::village_t *village_named(const std::string &name, stadt_t **town)
+{
+	FOR(weighted_vector_tpl<stadt_t*>, const st, W->get_cities()) {
+		FOR( vector_tpl<stadt_t::village_t>, const &v, st->get_villages() ) {
+			if(  name == v.name.c_str()  ) { if(  town  ) *town = st; return &v; }
+		}
+	}
+	return NULL;
+}
+
+// expect_hallnamed NAME...: the village exists and its hall stands at its place (expect_hall there)
+static void cmd_expect_hallnamed(const std::string &name)
+{
+	const stadt_t::village_t *v = village_named( name, NULL );
+	if(  !v  ) { logf("FAIL expect_hallnamed %s: no such village\n", name.c_str()); failures++; return; }
+	logf("     hall of %s at %s\n", name.c_str(), v->hall.get_str());
+	cmd_expect_hall( v->hall.x, v->hall.y );
+}
+
+// expect_nearest TOWN: every building of the town belongs to the village whose hall is nearest (halls to their own)
+static void cmd_expect_nearest(const char *town)
+{
+	stadt_t *s = find_town( town );
+	if(  !s  ) return;
+	int bad = 0, n = 0;
+	std::string first;
+	for(  int y = 0;  y < W->get_size().y;  y++  ) for(  int x = 0;  x < W->get_size().x;  x++  ) {
+		gebaeude_t *gb = building_at( x, y );
+		if(  !gb  ||  gb->get_stadt() != s  ||  gb->get_tile()->get_offset() != koord(0, 0)  ) continue;
+		n++;
+		const uint16 want = gb->is_village_hall() ? gb->get_village() : s->nearest_village( koord(x, y) );
+		if(  gb->get_village() != want  ) { if(  bad++ == 0  ) first = koord(x, y).get_str(); }
+	}
+	logf("%s expect_nearest %s: %d of %d buildings with another village%s%s\n", bad ? "FAIL" : "ok  ", town, bad, n, bad ? ", first " : "", first.c_str());
+	if(  bad  ) failures++;
+}
+
+// marklimits TOWN / expect_limits TOWN: the town's limits are what they were at marklimits
+static koord marked_lo, marked_ur;
+static void cmd_expect_limits(const char *town, bool mark)
+{
+	stadt_t *s = find_town( town );
+	if(  !s  ) return;
+	const std::string lo = s->get_linksoben().get_str(), ur = s->get_rechtsunten().get_str();
+	if(  mark  ) { marked_lo = s->get_linksoben(); marked_ur = s->get_rechtsunten(); logf("marklimits %s: %s-%s\n", town, lo.c_str(), ur.c_str()); return; }
+	const bool ok = s->get_linksoben() == marked_lo  &&  s->get_rechtsunten() == marked_ur;
+	const std::string mlo = marked_lo.get_str(), mur = marked_ur.get_str();
+	logf("%s expect_limits %s: %s-%s (marked %s-%s)\n", ok ? "ok  " : "FAIL", town, lo.c_str(), ur.c_str(), mlo.c_str(), mur.c_str());
+	if(  !ok  ) failures++;
+}
+
+// expect_placeholders N: N placeholders on the map
+static void cmd_expect_placeholders(int n)
+{
+	int have = 0;
+	FOR( slist_tpl<koord>, const &k, W->get_label_list() ) {
+		const char *why;
+		if(  village_tools_t::is_placeholder( W, W->lookup_kartenboden( k ), &why )  ) have++;
+	}
+	logf("%s expect_placeholders %d: %d\n", have == n ? "ok  " : "FAIL", n, have);
+	if(  have != n  ) failures++;
+}
+
+// expect_placeholder X Y 0|1: a placeholder (road piece and public marker) is there
+static void cmd_expect_placeholder(int x, int y, int want)
+{
+	const char *why;
+	const bool have = village_tools_t::is_placeholder( W, W->lookup_kartenboden( koord(x, y) ), &why );
+	logf("%s expect_placeholder %d,%d %d: %d\n", have == (want != 0) ? "ok  " : "FAIL", x, y, want, have);
+	if(  have != (want != 0)  ) failures++;
+}
+
 // expect_townregion NAME REGION|none: the town's region, and the tile of its town hall lies in it
 static void cmd_expect_townregion(const char *name, const char *region)
 {
@@ -2857,6 +3024,35 @@ static void run_command(std::vector<char *> &a)
 	else if(  c=="dump"  ) cmd_dump( I(1), I(2), I(3), I(4) );
 	else if(  c=="signs"  ) cmd_signs();
 	else if(  c=="town"  ) cmd_town( S(1), I(2), I(3), I(4) );
+	else if(  c=="placeholder"  ) { std::string n; for(size_t i=3;i<a.size();i++) n += std::string(i>3?" ":"")+a[i]; cmd_placeholder( I(1), I(2), n ); }
+	else if(  c=="villages"  ) {   // villages convert|dry|revert
+		if(  S(1)  &&  !strcmp( S(1), "revert" )  ) logf("villages revert: %u\n", village_tools_t::revert( W ));
+		else logf("villages %s: %u\n", S(1) ? S(1) : "?", village_tools_t::convert( W, "villages.tsv", S(1)  &&  !strcmp( S(1), "dry" ) ));
+	}
+	else if(  c=="expect_village"  ) { std::string n; for(size_t i=3;i<a.size();i++) n += std::string(i>3?" ":"")+a[i]; cmd_expect_village( I(1), I(2), n ); }
+	else if(  c=="expect_villages"  ) cmd_expect_villages( S(1), I(2) );
+	else if(  c=="villageinfo"  ) cmd_villageinfo( S(1) );
+	else if(  c=="expect_hall"  ) cmd_expect_hall( I(1), I(2) );
+	else if(  c=="expect_placeholder"  ) cmd_expect_placeholder( I(1), I(2), I(3) );
+	else if(  c=="expect_hallnamed"  ) { std::string n; for(size_t i=1;i<a.size();i++) n += std::string(i>1?" ":"")+a[i]; cmd_expect_hallnamed( n ); }
+	else if(  c=="expect_nearest"  ) cmd_expect_nearest( S(1) );
+	else if(  c=="marklimits"  ) cmd_expect_limits( S(1), true );
+	else if(  c=="expect_limits"  ) cmd_expect_limits( S(1), false );
+	else if(  c=="expect_placeholders"  ) cmd_expect_placeholders( I(1) );
+	else if(  c=="removehallnamed"  ) {   // removehallnamed NAME...: tear the village's hall down
+		std::string n; for(size_t i=1;i<a.size();i++) n += std::string(i>1?" ":"")+a[i];
+		const stadt_t::village_t *v = village_named( n, NULL );
+		gebaeude_t *gb = v ? building_at( v->hall.x, v->hall.y ) : NULL;
+		if(  gb  &&  gb->is_village_hall()  ) { hausbauer_t::remove( W->get_public_player(), gb ); logf("removed the hall of %s\n", n.c_str()); }
+		else { logf("ERROR no hall of %s\n", n.c_str()); failures++; }
+	}
+
+	else if(  c=="removehall"  ) {   // removehall X Y: tear the hall down (as the public service)
+		gebaeude_t *gb = building_at( I(1), I(2) );
+		if(  gb  &&  gb->is_village_hall()  ) { hausbauer_t::remove( W->get_public_player(), gb ); logf("removed the hall at %d,%d\n", I(1), I(2)); }
+		else { logf("ERROR no hall at %d,%d\n", I(1), I(2)); failures++; }
+	}
+
 	else if(  c=="regions"  ) {   // regions FILE: import a regions file (path from the work dir, e.g. layouts/x.tsv)
 		const char *err = region_manager_t::import_file( W, S(1), NULL );
 		if(  err  ) { logf("ERROR regions %s: %s\n", S(1), err); failures++; }

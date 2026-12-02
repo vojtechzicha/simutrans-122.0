@@ -77,6 +77,7 @@ bool building_desc_t::is_connected_with_town() const
 		case monument:     // monuments
 		case townhall:     // townhalls
 		case headquarters: // headquarters
+		case village_hall: // fork: the centre of a village
 			return true;
 		default:
 			return false;

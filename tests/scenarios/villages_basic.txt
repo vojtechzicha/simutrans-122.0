@@ -1,0 +1,52 @@
+# addons: fork-villages-placeholder
+# Villages (documentation/fork-features/villages.md, the owner's go-ahead 2 Dec): the owner's placeholder village
+# centres (a road piece with no connection and a public service marker) become village halls on the same tile, named
+# from the marker, of the town of the nearest town building. Every building of the town goes to its nearest hall (the
+# town hall stands for the core). A hall counts half its town hall (passengers, mail, inhabitants) and is a customer
+# of the station far reach; it does not stretch the town's limits (the real villages lie far out). A marker that is
+# not a plain name stays a placeholder. Save/load and rotation keep villages, halls and the buildings' villages;
+# tearing a hall down gives its buildings to the nearest other hall; revert gives the placeholders back (for a save
+# in a version without villages). Before: no villages (the placeholders stayed road pieces with markers).
+newworld 160 160
+town Alpha 40 40 3000
+placeholder 30 30 Hořejší Lhota
+placeholder 52 52 Dolní Ves
+placeholder 130 130 Daleká
+placeholder 52 28 jih: směr Alpha
+expect_placeholders 4
+list villagehalls
+villageinfo Alpha
+marklimits Alpha
+villages dry
+expect_placeholders 4
+expect_villages Alpha 0
+villages convert
+expect_villages Alpha 3
+expect_placeholders 1
+expect_hallnamed Hořejší Lhota
+expect_hallnamed Dolní Ves
+expect_hallnamed Daleká
+expect_nearest Alpha
+# the far hall (90 tiles out) leaves the limits as they were
+expect_limits Alpha
+villageinfo Alpha
+save villages_a
+load villages_a
+expect_villages Alpha 3
+expect_hallnamed Hořejší Lhota
+expect_hallnamed Daleká
+expect_nearest Alpha
+expect_placeholders 1
+rotate
+expect_hallnamed Dolní Ves
+expect_nearest Alpha
+rotate
+rotate
+rotate
+removehallnamed Dolní Ves
+expect_villages Alpha 2
+expect_nearest Alpha
+villageinfo Alpha
+villages revert
+expect_villages Alpha 0
+expect_placeholders 3

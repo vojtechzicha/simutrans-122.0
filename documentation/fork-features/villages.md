@@ -1,0 +1,58 @@
+# Villages (fork feature, savegame 122.21)
+
+Design and the owner's decisions: `documentation/fork-regions-plan.md` section 4 (owner, 2 Dec: villages reassignable by
+hand, a hall generates citizens at half the town hall, real art from the pakset session). A village is a named part of
+a town around a village hall; it does not change where passengers go (it counts as its town).
+
+## Model
+- `stadt_t::village_t` {id, hall tile, name} in `stadt_t::villages`; `next_village_id` keeps ids stable (a removed
+  village's id is not reused). Saved in `stadt_t::rdwr` (122.21), the hall tiles rotate with the town.
+- Every building of a town has `gebaeude_t::village` (0 = the core, named after the town; saved in `gebaeude_t::rdwr`,
+  122.21). A building added to a town (`add_gebaeude_to_stadt`, not while loading) takes `nearest_village`: the
+  village whose hall is nearest (Chebyshev distance), the town hall standing for the core. A hall keeps its own id.
+  `assign_villages_by_distance` redoes the whole town (after placing many halls); `remove_village` (from the hall's
+  destructor) gives its buildings to the nearest other hall. A building of several tiles goes by its first tile.
+- The hall's name is the ground text of its tile, as a town's name on its town hall, so the map shows it like the
+  placeholder marker did; renaming or removing a village changes it.
+
+## The hall
+- `building_desc_t::village_hall` (40, makeobj `type=villagehall`, 1x1; `hausbauer_t::village_halls`). The pakset's
+  `VZ-VillageHalls-city.pak` (2 Dec): Stary and Venkovsky from 1800, Povalecny from 1950, Renovovany from 1995 (4
+  layouts, front 0 south, 1 east, 2 north, 3 west; Venkovsky has no snow images). `hausbauer_t::get_village_hall` picks
+  among those available that year and climate by a hash of the tile, so a village keeps its look.
+- A town building (`is_connected_with_town`): it is in the town's `buildings`, its town is restored at load. It counts
+  at `stadt_t::get_village_hall_level()`, half the town hall's level (at least 1; level 25 in the owner's game, so 12):
+  the weight in `buildings` (so the inhabitants, 6 per weight), the passengers and the mail of `step_passagiere`,
+  `get_passagier_level` and `get_mail_level`. `check_bau_townhall` refreshes the halls' weights after the town hall
+  changes. A customer of the station far reach like any town building (`add_gebaeude_to_stadt` updates its tile).
+- It does not stretch the town's limits (`pruefe_grenzen` and `recalc_city_size` leave halls out, like headquarters):
+  the real villages often lie far out (232 of the owner's 1,476 placeholders outside their town's limits, 88 over 50
+  tiles), and the limits are where the town grows and what `find_nearest_city` looks at.
+
+## Converting the placeholders (`dataobj/villages.*`, `village_tools_t`)
+- A placeholder: a public service marker on a road piece with no connection (`road_ribi` 0). Kept (with the reason
+  in the report): text with a colon or comma, a bridge or tunnel, more than the road and the marker on the tile, a
+  stop tile.
+- `convert`: first every placeholder's town (`town_for`: the town of the nearest town building within 64 tiles, not a
+  hall, else `find_nearest_city`), then each marker and road piece goes and the hall is built facing the first
+  neighbour with a road (south, east, north, west), then every building of those towns goes to its nearest hall and
+  every town rebuilds its destination rings (inhabitants changed).
+- `revert`: every hall back to a road piece with a public service marker of its name. `-saveas` with a
+  `-saveversion` before 0.122.21 reverts first, so a save for an exe without villages keeps the placeholders.
+- `-villages convert|revert` batch mode (`-villages-report FILE`, default villages.tsv; without `-saveas` a dry run),
+  harness `villages convert|dry|revert`.
+- Owner's save (2 Dec, a copy, with the regions imported first): 1,474 villages, 2 kept (not plain names), 73 s with
+  the import and the save. Benešov: 11 villages of 31-228 buildings, 601 in the core; Tábor (4 buildings): 9 halls.
+  Shares after the conversion: Benešov in town 55 %, okres 22 %, kraj 11 %, rest 11 % (unchanged), Kolín 63/18/10/10,
+  Louny 19/11/35/35, Pelhřimov 10/0/45/45.
+- Export: `villages` per city (id, name, hall, buildings).
+
+## Tests
+`tests/scenarios/villages_basic.txt` (addon `fork-villages-placeholder`): four placeholders around a town (two in it,
+one 90 tiles out, one "jih: směr Alpha"); a dry run changes nothing; the conversion gives three villages (halls at
+half the town hall, customers of the far reach), the fourth stays; every building with its nearest hall; the far hall
+leaves the limits alone; save/load and rotation; tearing a hall down; revert gives the placeholders back. Harness:
+`placeholder X Y NAME` (the nearest free flat tile without a road beside it), `villages`, `expect_village X Y NAME`,
+`expect_villages TOWN N`, `villageinfo TOWN`, `expect_hall X Y`, `expect_hallnamed NAME`, `expect_nearest TOWN`,
+`marklimits`/`expect_limits TOWN`, `expect_placeholder X Y 0|1`, `expect_placeholders N`, `removehall X Y`,
+`removehallnamed NAME`. (`koord::get_str` returns one static buffer: one call per printf.)

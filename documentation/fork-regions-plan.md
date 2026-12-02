@@ -1,5 +1,8 @@
 # Regions and villages: design (2026-12-02)
 
+Implemented: `documentation/fork-features/regions.md` (savegame 122.19/122.20) and `villages.md` (122.21); those
+files describe the code, this one the design as decided.
+
 What the owner asked for: villages, which are places with a 1x1 village hall (a new object). A village belongs to its
 city, names a part of it, and names may repeat. Above the cities, a tree of regions; in the owner's game
 Country › Region › Area › City (› Village), which is Česko › kraj › okres › city. Regions change where passengers go;

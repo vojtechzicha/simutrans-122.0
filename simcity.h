@@ -562,6 +562,44 @@ private:
 	void recalc_rings();
 
 public:
+	/**
+	 * Fork, villages (documentation/fork-regions-plan.md section 4): a named part of the town around a village hall.
+	 * Each building of the town belongs to one (gebaeude_t::village) or to the core (0), named after the town.
+	 */
+	struct village_t {
+		uint16 id;          ///< stable within the town; buildings keep it
+		koord hall;         ///< the hall's tile
+		plainstring name;
+	};
+
+private:
+	vector_tpl<village_t> villages;
+	uint16 next_village_id;
+
+public:
+	const vector_tpl<village_t> &get_villages() const { return villages; }
+	const village_t *get_village( uint16 id ) const;
+	/// the village's name, the town's for the core (0) or an unknown id
+	const char *get_village_name( uint16 id ) const;
+	/// the village whose hall is nearest to k (the town hall stands for the core, 0)
+	uint16 nearest_village( koord k ) const;
+	/// a hall counts as half its town hall (at least 1)
+	sint32 get_village_hall_level() const;
+	/// the level a building of a town counts with: its own, a village hall's from its town hall
+	static sint32 get_building_level( const gebaeude_t *gb );
+	/// builds a hall on the tile and starts a village there; returns the hall
+	gebaeude_t *add_village( koord k, const char *name, const building_desc_t *desc, uint8 layout );
+	/// the hall is gone: its buildings go to the nearest other hall
+	void remove_village( uint16 id );
+	void rename_village( uint16 id, const char *name );
+	/// every building to its nearest hall (after placing many halls at once)
+	void assign_villages_by_distance();
+	/// the buildings of a village (0: the core)
+	uint32 count_village_buildings( uint16 id ) const;
+	/// the halls' weight follows the town hall (after it changed)
+	void refresh_village_hall_weights();
+
+public:
 	/// fork, regions: the region of this city (0 = none) and where it came from (region_manager_t::source_t)
 	uint16 get_region() const { return region; }
 	uint8 get_region_source() const { return region_source; }

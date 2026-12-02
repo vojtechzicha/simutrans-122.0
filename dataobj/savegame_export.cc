@@ -1369,6 +1369,17 @@ static void export_cities( json_writer_t &w, karte_t *welt )
 		w.kv_bool( "region_by_hand", city->is_region_by_hand() );
 		static const char *const source[] = { "map", "file", "user" };
 		w.kv_string( "region_source", source[ min( (int)city->get_region_source(), 2 ) ] );
+		// fork, villages (savegame 122.21)
+		w.array_key( "villages" );
+		FOR( vector_tpl<stadt_t::village_t>, const &v, city->get_villages() ) {
+			w.start_object();
+			w.kv_int( "id", v.id );
+			w.kv_string( "name", v.name.c_str() );
+			w.kv_koord( "hall", v.hall );
+			w.kv_int( "buildings", city->count_village_buildings( v.id ) );
+			w.end_object();
+		}
+		w.end_array();
 		// passengers and mail of this month and the last one: generated, could start their journey, walked
 		const sint64 *hist = city->get_city_history_month();
 		static const char *const month_key[2] = { "this_month", "last_month" };

@@ -287,6 +287,7 @@ SOURCES += dataobj/schedule.cc
 SOURCES += dataobj/settings.cc
 SOURCES += dataobj/regions.cc
 SOURCES += dataobj/station_reach.cc
+SOURCES += dataobj/villages.cc
 SOURCES += dataobj/tabfile.cc
 SOURCES += dataobj/translator.cc
 SOURCES += descriptor/bridge_desc.cc

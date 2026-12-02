@@ -51,6 +51,9 @@ private:
 
 	uint8 anim_frame;
 
+	/// fork, villages: the village of its town this building belongs to (stadt_t::village_t::id), 0 the core
+	uint16 village;
+
 	/**
 	 * Zeitpunkt an dem das Gebaeude Gebaut wurde
 	 */
@@ -118,6 +121,11 @@ public:
 
 	bool is_townhall() const;
 
+	/// fork, villages: the centre of a village
+	bool is_village_hall() const;
+	uint16 get_village() const { return village; }
+	void set_village( uint16 v ) { village = v; }
+
 	bool is_headquarter() const;
 
 	bool is_monument() const;
@@ -147,7 +155,7 @@ public:
 	const building_tile_desc_t *get_tile() const { return tile; }
 
 	bool is_within_players_network(const player_t* player) const;
-		
+
 	void show_info() OVERRIDE;
 
 	void cleanup(player_t *player) OVERRIDE;

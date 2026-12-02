@@ -64,6 +64,7 @@ void gebaeude_t::init()
 	background_animated = false;
 	remove_ground = true;
 	anim_frame = 0;
+	village = 0;
 //	insta_zeit = 0; // init in set_tile()
 	ptr.fab = NULL;
 }
@@ -119,6 +120,10 @@ gebaeude_t::~gebaeude_t()
 	}
 
 	if(get_stadt()) {
+		// fork, villages: a hall that goes takes its village with it (its buildings go to the nearest other hall)
+		if(  is_village_hall()  ) {
+			ptr.stadt->remove_village( village );
+		}
 		ptr.stadt->remove_gebaeude_from_stadt(this);
 	}
 
@@ -453,6 +458,8 @@ int gebaeude_t::get_passagier_level() const
 	koord dim = tile->get_desc()->get_size();
 	sint32 pax = tile->get_desc()->get_level();
 	if(  !is_factory  &&  ptr.stadt != NULL  ) {
+		// fork, villages: a hall counts half its town hall
+		pax = stadt_t::get_building_level( this );
 		// belongs to a city ...
 		return ((pax + 6) >> 2) * welt->get_settings().get_passenger_factor_16() / 256;
 	}
@@ -465,6 +472,9 @@ int gebaeude_t::get_mail_level() const
 	koord dim = tile->get_desc()->get_size();
 	sint32 mail = tile->get_desc()->get_mail_level();
 	if(  !is_factory  &&  ptr.stadt != NULL  ) {
+		if(  is_village_hall()  ) {
+			mail = stadt_t::get_building_level( this );
+		}
 		return ((mail + 5) >> 2) * welt->get_settings().get_passenger_factor_16() / 256;
 	}
 	return mail*dim.x*dim.y;
@@ -509,6 +519,12 @@ waytype_t gebaeude_t::get_waytype() const
 bool gebaeude_t::is_townhall() const
 {
 	return tile->get_desc()->is_townhall();
+}
+
+
+bool gebaeude_t::is_village_hall() const
+{
+	return tile  &&  tile->get_desc()->is_village_hall();
 }
 
 
@@ -926,6 +942,10 @@ void gebaeude_t::rdwr(loadsave_t *file)
 		if(  file->is_loading()  &&  city_index!=-1  &&  (tile==NULL  ||  tile->get_desc()==NULL  ||  tile->get_desc()->is_connected_with_town())  ) {
 			ptr.stadt = welt->get_cities()[city_index];
 		}
+	}
+	// fork, villages (savegame 122.21)
+	if(  file->is_version_atleast(122, 21)  ) {
+		file->rdwr_short( village );
 	}
 
 	if(file->is_loading()) {

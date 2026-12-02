@@ -23,7 +23,7 @@
 
 // Beware: SAVEGAME minor is often ahead of version minor when there were patches.
 // ==> These have no direct connection at all!
-#define SIM_SAVE_MINOR      20
+#define SIM_SAVE_MINOR      21
 // fork: network resyncs (nwc_sync_t) save and load at this version; at 0 they dropped every fork field
 #define SIM_SERVER_MINOR    SIM_SAVE_MINOR
 // NOTE: increment before next release to enable save/load of new features

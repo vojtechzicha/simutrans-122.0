@@ -69,6 +69,7 @@
 #include "dataobj/savegame_export.h"
 #include "dataobj/savegame_rename.h"
 #include "dataobj/regions.h"
+#include "dataobj/villages.h"
 #include "dataobj/savegame_strip_parking.h"
 #include "dataobj/savegame_platform_markers.h"
 #include "tests/fork_test_harness.h"
@@ -574,6 +575,10 @@ int simu_main(int argc, char** argv)
 			" -regions FILE       replaces the regions (tree and territory) with FILE and assigns the\n"
 			"                     towns; -regions-report FILE (default regions-report.tsv); only with\n"
 			"                     -saveas, else a dry run (dataobj/regions.h, tools/regions)\n"
+			" -villages MODE      convert: the placeholder village centres (public service markers\n"
+			"                     on a road piece with no connection) become village halls; revert:\n"
+			"                     back to placeholders; -villages-report FILE (default villages.tsv);\n"
+			"                     only with -saveas, else a dry run (dataobj/villages.h)\n"
 			" -forktest SCRIPT    runs the test script (on -load NAME or a world it builds), log in\n"
 			"                     SCRIPT.log, quits with exit code 1 on a failure (tests/README.md)\n"
 			" -freeplay           play with endless money\n"
@@ -633,7 +638,8 @@ int simu_main(int argc, char** argv)
 	const char *platform_markers_mode = gimme_arg(argc, argv, "-platform-markers", 1);
 	const char *forktest_filename = gimme_arg(argc, argv, "-forktest", 1);
 	const char *regions_filename = gimme_arg(argc, argv, "-regions", 1);
-	const bool batch_mode = export_filename != NULL  ||  saveas_filename != NULL  ||  rename_filename != NULL  ||  strip_parking_mode != NULL  ||  platform_markers_mode != NULL  ||  forktest_filename != NULL  ||  regions_filename != NULL;
+	const char *villages_mode = gimme_arg(argc, argv, "-villages", 1);
+	const bool batch_mode = export_filename != NULL  ||  saveas_filename != NULL  ||  rename_filename != NULL  ||  strip_parking_mode != NULL  ||  platform_markers_mode != NULL  ||  forktest_filename != NULL  ||  regions_filename != NULL  ||  villages_mode != NULL;
 	int exit_code = 0;
 
 #ifdef __BEOS__
@@ -1561,6 +1567,22 @@ DBG_MESSAGE("simmain","loadgame file found at %s",path.c_str());
 					may_save = false;
 				}
 			}
+			if(  villages_mode  ) {
+				// fork, villages: without -saveas this is a dry run: the report tells what would become a village
+				const char *report = gimme_arg(argc, argv, "-villages-report", 1);
+				if(  !strcmp( villages_mode, "convert" )  ) {
+					village_tools_t::convert( welt, report ? report : "villages.tsv", saveas_filename == NULL );
+				}
+				else if(  !strcmp( villages_mode, "revert" )  ) {
+					if(  saveas_filename  ) {
+						dbg->message( "simmain()", "%u villages back to placeholders", village_tools_t::revert( welt ) );
+					}
+				}
+				else {
+					dbg->error( "simmain()", "-villages %s: convert or revert", villages_mode );
+					may_save = false;
+				}
+			}
 			if(  export_filename  ) {
 				const char *save_name = gimme_arg(argc, argv, "-load", 1);
 				savegame_export_t::write_json( welt, save_name ? save_name : loadgame.c_str(), export_filename );
@@ -1573,6 +1595,13 @@ DBG_MESSAGE("simmain","loadgame file found at %s",path.c_str());
 				const char *version = gimme_arg(argc, argv, "-saveversion", 1);
 				if(  version == NULL  ) {
 					version = env_t::savegame_version_str;
+				}
+				else if(  loadsave_t::int_version( version, NULL ) < loadsave_t::int_version( "0.122.21", NULL )  ) {
+					// fork, villages: a version without villages gets the placeholders back (its exe has no halls)
+					const uint32 n = village_tools_t::revert( welt );
+					if(  n  ) {
+						dbg->message( "simmain()", "%u villages back to placeholders for version %s", n, version );
+					}
 				}
 				dbg->message( "simmain()", "saving game as '%s' with version %s", saveas_filename, version );
 				welt->save( saveas_filename, false, version, true );

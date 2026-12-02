@@ -130,6 +130,8 @@ Regions (fork, savegame 122.19): every city has `region_id` (0: none) and `regio
 polygons are not exported. The settings carry `region_share`. `labels` lists every marker: `pos`, `owner_id`, `text`,
 `road_ribi` (the road under it: -1 none, 0 a road piece with no connection, as the village placeholders) and `objects`
 (how many objects the tile holds).
+Villages (fork, savegame 122.21): every city has `villages`, each with `id` (kept by its buildings), `name`, `hall` (the
+hall's tile) and `buildings` (how many belong to it; the core keeps the rest).
 
 Every table is filtered and sorted in the browser and rows are added in chunks, so a save with
 thousands of stops still scrolls. Links between lines, stops and convoys go through the URL hash

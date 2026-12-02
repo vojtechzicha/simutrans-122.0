@@ -582,6 +582,10 @@ void stadt_t::add_gebaeude_to_stadt(const gebaeude_t* gb, bool ordered)
 		koord size = tile->get_desc()->get_size(tile->get_layout());
 		const koord pos = gb->get_pos().get_2d() - tile->get_offset();
 		koord k;
+		// fork, villages: a hall keeps its village; a building added now (not loaded) joins the nearest hall
+		const bool hall = tile->get_desc()->is_village_hall();
+		const uint16 village = hall  ||  ordered ? gb->get_village() : nearest_village( pos );
+		const sint32 level = hall ? get_village_hall_level() : tile->get_desc()->get_level();
 
 		// add all tiles
 		for (k.y = 0; k.y < size.y; k.y++) {
@@ -590,13 +594,14 @@ void stadt_t::add_gebaeude_to_stadt(const gebaeude_t* gb, bool ordered)
 					if (gb->is_same_building(add_gb)) {
 
 						if(  ordered  ) {
-							buildings.insert_ordered(add_gb, tile->get_desc()->get_level() + 1, compare_gebaeude_pos);
+							buildings.insert_ordered(add_gb, level + 1, compare_gebaeude_pos);
 						}
 						else {
-							buildings.append(add_gb, tile->get_desc()->get_level() + 1);
+							buildings.append(add_gb, level + 1);
 						}
 
 						add_gb->set_stadt(this);
+						add_gb->set_village( village );
 						if(  this == shown_city  ) {
 							shown_tiles.append( pos + k );
 							set_tile_framed( pos + k, true );
@@ -617,7 +622,8 @@ void stadt_t::add_gebaeude_to_stadt(const gebaeude_t* gb, bool ordered)
 		}
 		// no update of city limits
 		// as has_low_density may depend on the order the buildings list is filled
-		if (!ordered) {
+		// fork, villages: halls stand where the real villages are, often far out: they do not stretch the limits
+		if (!ordered  &&  !hall) {
 			// check borders
 			pruefe_grenzen(pos);
 			if(size!=koord(1,1)) {
@@ -648,7 +654,154 @@ void stadt_t::remove_gebaeude_from_stadt(gebaeude_t* gb)
 void stadt_t::update_gebaeude_from_stadt(gebaeude_t* gb)
 {
 	buildings.remove(gb);
-	buildings.append(gb, gb->get_tile()->get_desc()->get_level() + 1);
+	buildings.append(gb, get_building_level( gb ) + 1);
+}
+
+
+// --- fork, villages ----------------------------------------------------------------------------------
+
+const stadt_t::village_t *stadt_t::get_village( uint16 id ) const
+{
+	FOR( vector_tpl<village_t>, const &v, villages ) {
+		if(  v.id == id  ) {
+			return &v;
+		}
+	}
+	return NULL;
+}
+
+
+const char *stadt_t::get_village_name( uint16 id ) const
+{
+	const village_t *v = id ? get_village( id ) : NULL;
+	return v  &&  v->name.c_str() ? v->name.c_str() : get_name();
+}
+
+
+uint16 stadt_t::nearest_village( koord k ) const
+{
+	uint16 best = 0;
+	uint32 best_d = koord_distance( k, pos );
+	FOR( vector_tpl<village_t>, const &v, villages ) {
+		const uint32 d = koord_distance( k, v.hall );
+		if(  d < best_d  ) {
+			best_d = d;
+			best = v.id;
+		}
+	}
+	return best;
+}
+
+
+sint32 stadt_t::get_village_hall_level() const
+{
+	const grund_t *gr = welt->lookup_kartenboden( pos );
+	const gebaeude_t *th = gr ? gr->find<gebaeude_t>() : NULL;
+	const sint32 level = th  &&  th->is_townhall() ? th->get_tile()->get_desc()->get_level() : 0;
+	return level / 2 > 1 ? level / 2 : 1;
+}
+
+
+sint32 stadt_t::get_building_level( const gebaeude_t *gb )
+{
+	const building_desc_t *desc = gb->get_tile()->get_desc();
+	if(  desc->is_village_hall()  &&  gb->get_stadt()  ) {
+		return gb->get_stadt()->get_village_hall_level();
+	}
+	return desc->get_level();
+}
+
+
+gebaeude_t *stadt_t::add_village( koord k, const char *name, const building_desc_t *desc, uint8 layout )
+{
+	grund_t *gr = welt->lookup_kartenboden( k );
+	if(  !gr  ||  !desc  ) {
+		return NULL;
+	}
+	gebaeude_t *gb = hausbauer_t::build( welt->get_public_player(), gr->get_pos(), layout, desc );
+	if(  !gb  ) {
+		return NULL;
+	}
+	village_t v;
+	v.id = ++next_village_id;
+	v.hall = k;
+	v.name = name;
+	villages.append( v );
+	gb->set_village( v.id );
+	add_gebaeude_to_stadt( gb );
+	// the name on the map, as a town's on its town hall
+	welt->lookup_kartenboden( k )->set_text( name );
+	return gb;
+}
+
+
+void stadt_t::remove_village( uint16 id )
+{
+	for(  uint32 i = 0;  i < villages.get_count();  i++  ) {
+		if(  villages[i].id == id  ) {
+			if(  grund_t *gr = welt->lookup_kartenboden( villages[i].hall )  ) {
+				gr->set_text( NULL );
+			}
+			villages.remove_at( i );
+			break;
+		}
+	}
+	FOR( weighted_vector_tpl<gebaeude_t*>, const gb, buildings ) {
+		if(  gb->get_village() == id  &&  !gb->is_village_hall()  ) {
+			gb->set_village( nearest_village( gb->get_pos().get_2d() ) );
+		}
+	}
+}
+
+
+void stadt_t::rename_village( uint16 id, const char *name )
+{
+	FOR( vector_tpl<village_t>, &v, villages ) {
+		if(  v.id == id  ) {
+			v.name = name;
+			if(  grund_t *gr = welt->lookup_kartenboden( v.hall )  ) {
+				gr->set_text( name );
+			}
+		}
+	}
+}
+
+
+void stadt_t::assign_villages_by_distance()
+{
+	FOR( weighted_vector_tpl<gebaeude_t*>, const gb, buildings ) {
+		if(  !gb->is_village_hall()  ) {
+			// a building of several tiles goes by its first tile, on every tile
+			const koord first = gb->get_pos().get_2d() - gb->get_tile()->get_offset();
+			gb->set_village( nearest_village( first ) );
+		}
+	}
+}
+
+
+uint32 stadt_t::count_village_buildings( uint16 id ) const
+{
+	uint32 n = 0;
+	FOR( weighted_vector_tpl<gebaeude_t*>, const gb, buildings ) {
+		if(  gb->get_village() == id  &&  gb->get_tile()->get_offset() == koord(0, 0)  ) {
+			n++;
+		}
+	}
+	return n;
+}
+
+
+void stadt_t::refresh_village_hall_weights()
+{
+	vector_tpl<gebaeude_t*> halls;
+	FOR( weighted_vector_tpl<gebaeude_t*>, const gb, buildings ) {
+		if(  gb->is_village_hall()  ) {
+			halls.append( gb );
+		}
+	}
+	FOR( vector_tpl<gebaeude_t*>, const gb, halls ) {
+		update_gebaeude_from_stadt( gb );
+	}
 }
 
 
@@ -787,7 +940,8 @@ void stadt_t::recalc_city_size()
 	lo = pos;
 	ur = pos;
 	FOR(weighted_vector_tpl<gebaeude_t*>, const i, buildings) {
-		if (i->get_tile()->get_desc()->get_type() != building_desc_t::headquarters) {
+		// fork, villages: nor do the halls
+		if (i->get_tile()->get_desc()->get_type() != building_desc_t::headquarters  &&  !i->get_tile()->get_desc()->is_village_hall()) {
 			koord const& gb_pos = i->get_pos().get_2d();
 			lo.clip_max(gb_pos);
 			ur.clip_min(gb_pos);
@@ -1103,6 +1257,7 @@ stadt_t::stadt_t(player_t* player, koord pos, sint32 citizens) :
 	assert(welt->is_within_limits(pos));
 
 	// fork, regions: a new town belongs to the region of its tile
+	next_village_id = 0;
 	ring_count = 0;
 	region = region_manager_t::get_at( pos );
 	region_source = region_manager_t::FROM_MAP;
@@ -1222,6 +1377,7 @@ stadt_t::stadt_t(loadsave_t* file) :
 	ring_count = 0;
 	region = 0;
 	region_source = region_manager_t::FROM_MAP;
+	next_village_id = 0;
 
 	rdwr(file);
 }
@@ -1411,6 +1567,22 @@ void stadt_t::rdwr(loadsave_t* file)
 		region_source = region_manager_t::FROM_MAP;
 	}
 
+	// fork, villages (savegame 122.21)
+	if(  file->is_version_atleast(122, 21)  ) {
+		uint16 count = villages.get_count();
+		file->rdwr_short( count );
+		file->rdwr_short( next_village_id );
+		for(  uint16 i = 0;  i < count;  i++  ) {
+			if(  file->is_loading()  ) {
+				villages.append( village_t() );
+			}
+			village_t &v = villages[i];
+			file->rdwr_short( v.id );
+			v.hall.rdwr( file );
+			file->rdwr_str( v.name );
+		}
+	}
+
 	if(file->is_loading()) {
 		// Due to some bugs in the special buildings/town hall
 		// placement code, li,re,ob,un could've gotten irregular values
@@ -1491,6 +1663,9 @@ void stadt_t::rotate90( const sint16 y_size )
 	// rotate town origin
 	pos.rotate90( y_size );
 	townhall_road.rotate90( y_size );
+	FOR( vector_tpl<village_t>, &v, villages ) {
+		v.hall.rotate90( y_size );
+	}
 	if(  this == shown_city  ) {
 		FOR( vector_tpl<koord>, &k, shown_tiles ) {
 			k.rotate90( y_size );
@@ -1974,10 +2149,12 @@ void stadt_t::step_passagiere()
 	const gebaeude_t* gb = buildings[step_count];
 
 	// since now backtravels occur, we damp the numbers a little
+	// fork, villages: a hall sends passengers and mail as half its town hall
+	const bool hall = gb->get_tile()->get_desc()->is_village_hall();
 	const uint32 num_pax =
 		(ispass) ?
-			(gb->get_tile()->get_desc()->get_level()      + 6) >> 2 :
-			(gb->get_tile()->get_desc()->get_mail_level() + 8) >> 3 ;
+			(get_building_level( gb )                                                   + 6) >> 2 :
+			((hall ? get_building_level( gb ) : gb->get_tile()->get_desc()->get_mail_level()) + 8) >> 3 ;
 
 	// create pedestrians in the near area?
 	if (welt->get_settings().get_random_pedestrians()  &&  ispass) {
@@ -2955,6 +3132,8 @@ void stadt_t::check_bau_townhall(bool new_town)
 			welt->lookup_kartenboden(pos)->set_text( name );
 		}
 	}
+	// fork, villages: the halls count half the (new) town hall
+	refresh_village_hall_weights();
 }
 
 
