@@ -219,6 +219,11 @@ static void cmd_list(const char *what)
 			}
 		}
 	}
+	else if(  !strcmp(what, "villagehalls")  ) {
+		FOR(vector_tpl<const building_desc_t*>, d, hausbauer_t::get_village_halls()) {
+			logf("villagehall %-40s intro %d layouts %d\n", d->get_name(), d->get_intro_year_month() / 12, d->get_all_layouts());
+		}
+	}
 	else if(  !strcmp(what, "depots")  ) {
 		FOR(vector_tpl<const building_desc_t*>, d, *hausbauer_t::get_list(building_desc_t::depot)) {
 			if(  d->get_extra()==track_wt  ) {

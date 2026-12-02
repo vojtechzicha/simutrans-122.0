@@ -34,6 +34,7 @@ private:
 	static vector_tpl<const building_desc_t*> attractions_land;  ///< Sights outside of cities
 	static vector_tpl<const building_desc_t*> attractions_city;  ///< Sights within cities
 	static vector_tpl<const building_desc_t*> townhalls;         ///< Town halls
+	static vector_tpl<const building_desc_t*> village_halls;     ///< fork: village halls
 	static vector_tpl<const building_desc_t*> monuments;         ///< All monuments
 	static vector_tpl<const building_desc_t*> unbuilt_monuments; ///< All unbuilt monuments
 	static vector_tpl<const building_desc_t*> headquarters;       ///< Company headquarters
@@ -116,6 +117,16 @@ public:
 
 	/// Tells the house builder a monument has been built.
 	static void monument_erected(const building_desc_t* desc) { unbuilt_monuments.remove(desc); }
+
+	/**
+	 * Fork: a village hall available at @p time in climate @p cl, picked by @p seed (the hall's position, so a
+	 * village keeps its look when built again). With @p skip > 0 the next ones in the list of available halls
+	 * (cycling the look by hand). NULL if the pakset has none.
+	 */
+	static const building_desc_t* get_village_hall(uint16 time, climate cl, uint32 seed, uint32 skip = 0);
+
+	/// Fork: every village hall of the pakset.
+	static const vector_tpl<const building_desc_t*>& get_village_halls() { return village_halls; }
 
 	/// Called for a city attraction or a town hall with a certain number of inhabitants (bev).
 	static const building_desc_t* get_special(uint32 bev, building_desc_t::btype utype, uint16 time, bool ignore_retire, climate cl);

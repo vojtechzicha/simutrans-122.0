@@ -156,6 +156,10 @@ void building_writer_t::write_obj(FILE* fp, obj_node_t& parent, tabfileobj_t& ob
 		extra_data = obj.get_int("build_time", 0);
 		type = building_desc_t::townhall;
 	}
+	else if (!STRICMP(type_name, "villagehall")) {
+		// fork: the centre of a village; its passenger level follows the town hall (stadt_t::get_village_hall_level)
+		type = building_desc_t::village_hall;
+	}
 	else if (!STRICMP(type_name, "hq")) {
 		level      = obj.get_int("passengers",  level);
 		extra_data = obj.get_int("hq_level", 0);

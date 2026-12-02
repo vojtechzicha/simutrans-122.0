@@ -133,6 +133,7 @@ public:
 			city_res          = 37, ///< residential city buildings
 			city_com          = 38, ///< commercial  city buildings
 			city_ind          = 39, ///< industrial  city buildings
+			village_hall      = 40  ///< fork: centre of a village (makeobj type villagehall; 8-32 are old station types)
 		};
 
 
@@ -287,6 +288,7 @@ public:
 	building_desc_t::btype get_type() const { return type; }
 
 	bool is_townhall()      const { return is_type(townhall); }
+	bool is_village_hall()  const { return is_type(village_hall); }
 	bool is_headquarters()   const { return is_type(headquarters); }
 	bool is_attraction() const { return is_type(attraction_land) || is_type(attraction_city); }
 	bool is_factory()       const { return is_type(factory); }

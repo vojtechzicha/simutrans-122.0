@@ -48,6 +48,7 @@ static vector_tpl<const building_desc_t*> city_industry;   ///< industrial build
 vector_tpl<const building_desc_t *> hausbauer_t::attractions_land;
 vector_tpl<const building_desc_t *> hausbauer_t::attractions_city;
 vector_tpl<const building_desc_t *> hausbauer_t::townhalls;
+vector_tpl<const building_desc_t *> hausbauer_t::village_halls;
 vector_tpl<const building_desc_t *> hausbauer_t::monuments;
 vector_tpl<const building_desc_t *> hausbauer_t::unbuilt_monuments;
 
@@ -183,6 +184,13 @@ bool hausbauer_t::successfully_loaded()
 					break;
 				case building_desc_t::townhall:
 					townhalls.insert_ordered(desc,compare_building_desc);
+					break;
+				case building_desc_t::village_hall:
+					if(  desc->get_x()!=1  ||  desc->get_y()!=1  ) {
+						dbg->error( "hausbauer_t::successfully_loaded()", "village hall %s must be 1x1, ignored", desc->get_name() );
+						break;
+					}
+					village_halls.insert_ordered(desc,compare_building_desc);
 					break;
 				case building_desc_t::attraction_city:
 					attractions_city.insert_ordered(desc,compare_building_desc);
@@ -805,6 +813,30 @@ const building_desc_t* hausbauer_t::get_random_station(const building_desc_t::bt
 }
 
 
+const building_desc_t* hausbauer_t::get_village_hall(uint16 time, climate cl, uint32 seed, uint32 skip)
+{
+	vector_tpl<const building_desc_t *> available;
+	FOR(vector_tpl<building_desc_t const*>, const desc, village_halls) {
+		if(  (cl==MAX_CLIMATES  ||  desc->is_allowed_climate(cl))  &&  (time==0  ||  desc->get_intro_year_month()<=time)  ) {
+			available.append(desc);
+		}
+	}
+	if(  available.empty()  ) {
+		// none for this climate or year yet: any hall rather than none
+		FOR(vector_tpl<building_desc_t const*>, const desc, village_halls) {
+			available.append(desc);
+		}
+	}
+	if(  available.empty()  ) {
+		return NULL;
+	}
+	// a fixed hash of the seed, so that the same hall gets the same look on every machine
+	uint32 h = seed * 2654435761u;
+	h ^= h >> 15;
+	return available[ (h + skip) % available.get_count() ];
+}
+
+
 const building_desc_t* hausbauer_t::get_special(uint32 bev, building_desc_t::btype type, uint16 time, bool ignore_retire, climate cl)
 {
 	weighted_vector_tpl<const building_desc_t *> auswahl(16);
@@ -976,6 +1008,7 @@ const vector_tpl<const building_desc_t*>* hausbauer_t::get_list(const building_d
 		case building_desc_t::attraction_land: return &attractions_land;
 		case building_desc_t::headquarters:      return &headquarters;
 		case building_desc_t::townhall:         return &townhalls;
+		case building_desc_t::village_hall:     return &village_halls;
 		case building_desc_t::attraction_city: return &attractions_city;
 		case building_desc_t::dock:
 		case building_desc_t::flat_dock:
