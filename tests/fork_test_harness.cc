@@ -3375,6 +3375,13 @@ static void run_command(std::vector<char *> &a)
 		region_manager_t::after_change( W );
 		logf("renameregion %s %s\n", S(1), S(2));
 	}
+	else if(  c=="expect_haslabel"  ) {   // expect_haslabel NAME: the region has a name point inside its land
+		const uint16 id = region_arg( S(1) );
+		const region_t *r = region_manager_t::get( id );
+		const bool ok = r  &&  r->label != koord::invalid  &&  region_manager_t::get_at( r->label, r->depth ) == id;
+		logf("%s expect_haslabel %s: %d,%d\n", ok ? "ok  " : "FAIL", S(1), r ? r->label.x : -1, r ? r->label.y : -1);
+		if(  !ok  ) failures++;
+	}
 	else if(  c=="expect_parent"  ) {   // expect_parent NAME PARENT|-
 		const uint16 id = region_arg( S(1) );
 		const uint16 p = region_manager_t::get_parent( id );
@@ -3414,14 +3421,22 @@ static void run_command(std::vector<char *> &a)
 		tool_t *t = W->get_tool( W->get_active_player_nr() );
 		const uint8 f = S(5)  &&  !strcmp( S(5), "shift" ) ? tool_t::WFL_SHIFT : 0;
 		tool_at( t, I(1), I(2), f, 0 );
-		// the mouse moves in jumps of up to 5 tiles (a fast drag)
+		sys_event.mb = 1;
+		// the mouse moves in jumps of up to 5 tiles (a fast drag); as siminteraction, the first move checks the new
+		// tile, then the press tile again (the drag starts), then moves
 		int x = I(1), y = I(2);
+		bool first = true;
 		while(  x != I(3)  ||  y != I(4)  ) {
 			x += max( -5, min( 5, I(3) - x ) );
 			y += max( -5, min( 5, I(4) - y ) );
 			tool_at( t, x, y, f, 0 );
+			if(  first  ) {
+				tool_at( t, I(1), I(2), f, 0 );
+				first = false;
+			}
 			tool_at( t, x, y, f, 1 );
 		}
+		sys_event.mb = 0;
 		tool_at( t, x, y, f, 2 );
 		logf("tooldrag %d,%d-%d,%d %s\n", I(1), I(2), I(3), I(4), S(5) ? S(5) : "");
 	}

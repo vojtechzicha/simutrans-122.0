@@ -77,6 +77,7 @@ private:
 	static uint8 make_index( uint16 id );       ///< the land index of the region, a new one if needed (0: full)
 	static void rasterize( const vector_tpl<ring_t*> &rings, sint16 w, sint16 h );
 	static void ensure_raster();               ///< land of no region for the map, if there is none yet
+	static void place_missing_labels();        ///< a name point for every region with land and none yet
 
 public:
 	/// no regions at all: a new or older game

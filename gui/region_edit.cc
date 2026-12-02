@@ -18,6 +18,7 @@
 #include "messagebox.h"
 #include "minimap.h"
 #include "../display/simgraph.h"
+#include "../sys/simsys.h"
 
 
 void gui_region_swatch_t::draw( scr_coord offset )
@@ -131,12 +132,15 @@ bool tool_edit_region_t::exit( player_t * )
 const char *tool_edit_region_t::check_pos( player_t *player, koord3d pos )
 {
 	const koord k = pos.get_2d();
+	if(  stroking  &&  !(sys_event.mb & 1)  ) {
+		// the button was let go over a window: the stroke ends there
+		stroking = false;
+		region_manager_t::after_change( welt );
+	}
 	if(  k != hover  ) {
 		prev_hover = hover;
 		hover = k;
-		if(  mode != BRUSH  ) {
-			welt->set_dirty();   // the tint follows the mouse
-		}
+		welt->set_dirty();   // the tint and the hint follow the mouse
 	}
 	return tool_t::check_pos( player, pos );
 }
@@ -204,6 +208,7 @@ stadt_t *tool_edit_region_t::town_at( koord k )
 const char *tool_edit_region_t::move( player_t *, uint16 buttonstate, koord3d pos )
 {
 	if(  mode != BRUSH  ||  !buttonstate  ||  is_ctrl_pressed()  ) {
+		// pick, towns and outline work by clicks
 		return NULL;
 	}
 	if(  !region_manager_t::is_bottom( region )  ) {
@@ -211,11 +216,13 @@ const char *tool_edit_region_t::move( player_t *, uint16 buttonstate, koord3d po
 	}
 	const koord k = pos.get_2d();
 	if(  !stroking  ) {
-		// the drag starts where the mouse was before it moved
+		// the drag starts where the mouse was pressed: the tile hovered before this one (the interaction checks the
+		// press tile again when a drag starts, which swaps the two)
+		const koord start = hover != k  &&  hover != koord::invalid ? hover : prev_hover;
 		region_manager_t::begin_stroke();
 		stroking = true;
 		stroke_tiles = 0;
-		paint_line( prev_hover != koord::invalid ? prev_hover : k, k, is_shift_pressed() );
+		paint_line( start != koord::invalid ? start : k, k, is_shift_pressed() );
 	}
 	else {
 		paint_line( prev_hover, k, is_shift_pressed() );

@@ -72,6 +72,8 @@ regiontool brush AreaA1b 5
 tooldrag 5 5 15 5
 expect_regionat 10 5 AreaA1b
 expect_regionat 10 8 AreaA1a
+# a region made in the game gets a name point once it has land
+expect_haslabel AreaA1b
 querytool
 # refused: a cycle, under a region with land, a parent into a region with land, land into a parent, into its own sub-region
 moveregion! RegionR1 AreaA1a
@@ -83,13 +85,24 @@ mergeregion! RegionR1 AreaA1b
 mergeregion AreaA1b AreaA1a
 expect_regionat 10 5 AreaA1a
 expect_regiontiles AreaA1 = 0
+# Shift over land whose old owner (AreaA1) has sub-regions now leaves it as it is
+regiontool brush AreaA2 1
+tooldrag 66 20 70 20
+expect_regionat 66 20 AreaA2
+tooldrag 50 20 52 20 shift
+expect_regionat 51 20 AreaA1a
+querytool
 # a middle region: a new RegionR2 with AreaA2 moved under it, merged into RegionR1
 addregion RegionR2 CountryC
 moveregion AreaA2 RegionR2
 expect_parent AreaA2 RegionR2
+# the towns' rings follow the tree at once (T2's kraj ring is empty now), not only at the next month
+expect_destrule T2
+expect_destrule T1
 mergeregion RegionR2 RegionR1
 expect_parent AreaA2 RegionR1
 expect_townregion T2 AreaA2
+expect_destrule T2
 # at most 8 levels: AreaA1a is level 4
 addregion L5 AreaA1a
 addregion L6 L5

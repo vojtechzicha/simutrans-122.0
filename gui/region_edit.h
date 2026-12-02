@@ -100,7 +100,8 @@ public:
 	const char *check_pos( player_t *, koord3d ) OVERRIDE;
 	const char *move( player_t *, uint16 buttonstate, koord3d ) OVERRIDE;
 	const char *work( player_t *, koord3d ) OVERRIDE;
-	bool move_has_effects() const OVERRIDE { return mode == BRUSH; }
+	/// every mode: the interaction then calls check_pos on each hover, which the tint and the hint follow
+	bool move_has_effects() const OVERRIDE { return true; }
 	bool is_init_network_safe() const OVERRIDE { return true; }
 	bool is_move_network_save( player_t * ) const OVERRIDE { return false; }
 	bool is_work_network_safe() const OVERRIDE { return true; }

@@ -165,9 +165,11 @@ Timetables and passengers:
   marker conversion, platform display and track sign objects.
 - `station-far-reach.md`: houses with no stop in the Reach use their nearest stop (`dataobj/station_reach.cc`).
 - `passenger-factor.md`: `passenger_factor_override`, single `locality_factor`.
-- `regions.md`: region tree with territory (`dataobj/regions.*`, real okres/kraj borders laid onto the map by
-  `tools/regions/make_regions.py`, `-regions FILE`), out-of-town passengers by ring (`stadt_t::recalc_rings`,
-  `region_share`). Plan with villages: `fork-regions-plan.md`.
+- `regions.md`: region tree with land per tile (`dataobj/regions.*`; a town is in its town hall's tile's region,
+  moving it moves its ground), seeded once from real okres/kraj borders (`tools/regions/make_regions.py`,
+  `-regions FILE`) and edited in the game (Regions window `gui/regions_frame.*`, map tool `gui/region_edit.*`: brush,
+  outline, towns, pick; badges in the town window and city list), out-of-town passengers by ring
+  (`stadt_t::recalc_rings`, `region_share`, the town window's Destinations tab). Plan: `fork-regions-plan.md`.
 - `villages.md`: village halls (`building_desc_t::village_hall`, half the town hall), buildings by nearest hall
   (`gebaeude_t::village`), the placeholder conversion (`dataobj/villages.*`, `-villages convert|revert`).
 - `stop-names.md`: names stay on the first tile, "Move name" tool.

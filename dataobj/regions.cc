@@ -17,6 +17,9 @@
 #include "../utils/cbuffer_t.h"
 #include "loadsave.h"
 #include "translator.h"
+#include "../simmesg.h"
+#include "../simcolor.h"
+#include "../display/simgraph.h"
 
 
 vector_tpl<region_t> region_manager_t::regions;
@@ -483,9 +486,11 @@ void region_manager_t::give_back( const vector_tpl<koord> &tiles, uint32 *change
 			}
 			const uint32 off = k.x + (uint32)k.y * raster_w;
 			const uint16 was = snapshot_ids[ snapshot[off] ];
-			// the old owner, if it still owns land (it may have been merged or split since)
-			const uint8 idx = was  &&  is_bottom( was ) ? make_index( was ) : 0;
-			if(  raster[off] == idx  ) {
+			if(  was  &&  !is_bottom( was )  ) {
+				continue;   // its old owner was merged or got sub-regions since: the tile stays as it is
+			}
+			const uint8 idx = was ? make_index( was ) : 0;
+			if(  raster[off] == idx  ||  (was  &&  !idx)  ) {
 				continue;
 			}
 			change_t c = { off, raster[off] };
@@ -601,9 +606,97 @@ void region_manager_t::refresh_cities( karte_t *welt )
 }
 
 
+void region_manager_t::place_missing_labels()
+{
+	if(  !raster  ) {
+		return;
+	}
+	bool any = false;
+	for(  uint32 i = 1;  i < regions.get_count();  i++  ) {
+		any |= !regions[i].removed  &&  regions[i].label == koord::invalid;
+	}
+	if(  !any  ) {
+		return;
+	}
+	// the centre of each land index's tiles, summed up the tree
+	sint64 sx[256] = { 0 }, sy[256] = { 0 }, n[256] = { 0 };
+	koord first[256];
+	for(  int i = 0;  i < 256;  i++  ) {
+		first[i] = koord::invalid;
+	}
+	for(  sint32 y = 0;  y < raster_h;  y++  ) {
+		const uint8 *row = raster + y * (sint32)raster_w;
+		for(  sint32 x = 0;  x < raster_w;  x++  ) {
+			const uint8 idx = row[x];
+			if(  idx  ) {
+				sx[idx] += x;
+				sy[idx] += y;
+				if(  n[idx]++ == 0  ) {
+					first[idx] = koord( (sint16)x, (sint16)y );
+				}
+			}
+		}
+	}
+	for(  uint32 id = 1;  id < regions.get_count();  id++  ) {
+		region_t &r = regions[id];
+		if(  r.removed  ||  r.label != koord::invalid  ) {
+			continue;
+		}
+		sint64 tx = 0, ty = 0, tn = 0;
+		koord any_tile = koord::invalid;
+		for(  int i = 1;  i < 256;  i++  ) {
+			uint16 a = leaf_ids[i];
+			while(  a  &&  a != id  ) {
+				a = get_parent( a );
+			}
+			if(  a == id  &&  n[i]  ) {
+				tx += sx[i];
+				ty += sy[i];
+				tn += n[i];
+				any_tile = first[i];
+			}
+		}
+		if(  tn == 0  ) {
+			continue;
+		}
+		// the centre if it lies in the region, else the nearest tile of it around the centre, else any of its tiles
+		const koord c( (sint16)(tx / tn), (sint16)(ty / tn) );
+		koord found = koord::invalid;
+		for(  sint16 rad = 0;  rad <= 64  &&  found == koord::invalid;  rad++  ) {
+			for(  sint16 dy = -rad;  dy <= rad  &&  found == koord::invalid;  dy++  ) {
+				for(  sint16 dx = -rad;  dx <= rad;  dx++  ) {
+					if(  max( abs( dx ), abs( dy ) ) == rad  &&  get_at( c + koord( dx, dy ), r.depth ) == id  ) {
+						found = c + koord( dx, dy );
+						break;
+					}
+				}
+			}
+		}
+		r.label = found != koord::invalid ? found : any_tile;
+	}
+}
+
+
 void region_manager_t::after_change( karte_t *welt )
 {
-	assign_cities( welt );
+	// the towns follow their town hall's tile; a town that changed region says so (a stroke may cross a town hall)
+	FOR( weighted_vector_tpl<stadt_t*>, const s, welt->get_cities() ) {
+		const uint16 r = get_at( s->get_pos() );
+		if(  r != s->get_region()  ) {
+			s->set_region( r );
+			cbuffer_t buf;
+			if(  r  ) {
+				buf.printf( translator::translate( "%s now belongs to %s." ), s->get_name(), get_name( r ) );
+			}
+			else {
+				buf.printf( translator::translate( "%s now belongs to no region." ), s->get_name() );
+			}
+			welt->get_message()->add_message( buf, s->get_pos(), message_t::city, color_idx_to_rgb( COL_ORANGE ) );
+		}
+	}
+	// every town's rings: the tree may have changed too (a region moved or merged), not only a town's region
+	refresh_cities( welt );
+	place_missing_labels();
 	stadt_t::refresh_village_texts();
 	change_count++;
 	land_count++;

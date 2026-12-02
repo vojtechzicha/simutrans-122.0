@@ -101,7 +101,17 @@ the towns (the owner's game: Česko › kraj › okres), with territory, decides
   level's borders are drawn, the region painted (or the one under the mouse when picking) is tinted in its colour, an
   outline in progress is drawn, and a box by the mouse says what a click does ("Praha-západ - Ctrl+click: Roztoky
   moves to Benešov - Shift: give back"). `land_count` changes with the land (minimap, overlay), `change_count` with
-  the tree and the towns (windows).
+  the tree and the towns (windows). The tool is a move tool in every mode (`move_has_effects`), so the
+  interaction checks each hovered tile and the tint and hint follow the mouse; a drag starts at the press tile
+  (the interaction checks it again when the drag starts); a button let go over a window ends the stroke at the next
+  hover.
+- After every edit (`after_change`): each town takes its town hall's tile's region and says so in a message when
+  it changed ("Roztoky now belongs to Praha-západ." — a brush stroke may cross a town hall), every town rebuilds its
+  rings (a moved or merged region changes them without any town changing region), regions with land and no name
+  point get one (`place_missing_labels`: the centre of their land if it lies in it, else the nearest tile of it),
+  the villages' okres codes are redone. Shift leaves tiles whose old owner was merged or got sub-regions since.
+- Not verified live with the mouse on the Mac (the harness drives the tool's check_pos/move/work as the
+  interaction does); editing is single player only, not through network tools.
 - City window (`gui/city_info.*`): "Region:" a badge in the region's colour (`gui_region_swatch_t`) with its name; a
   click picks a bottom region on the map or the minimap (the window is a `region_pick_listener_t`), and the town moves
   there with its ground (`TOOL_CHANGE_CITY` `rX,Y,ID`, one undoable stroke). The Destinations tab: a table of where
