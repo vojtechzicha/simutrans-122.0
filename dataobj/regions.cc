@@ -102,6 +102,31 @@ uint16 region_manager_t::find( const char *name, uint16 parent )
 }
 
 
+uint16 region_manager_t::find_path( const char *path )
+{
+	// names from the top, separated by tabs
+	uint16 parent = 0;
+	const char *p = path;
+	while(  *p  ) {
+		const char *end = strchr( p, '\t' );
+		const size_t len = end ? (size_t)(end - p) : strlen( p );
+		uint16 found = 0;
+		for(  uint32 i = 1;  i < regions.get_count()  &&  !found;  i++  ) {
+			const char *n = regions[i].name.c_str();
+			if(  regions[i].parent == parent  &&  n  &&  strlen( n ) == len  &&  !strncmp( n, p, len )  ) {
+				found = (uint16)i;
+			}
+		}
+		if(  !found  ) {
+			return 0;
+		}
+		parent = found;
+		p = end ? end + 1 : p + len;
+	}
+	return parent;
+}
+
+
 void region_manager_t::rename( uint16 id, const char *name )
 {
 	if(  id > 0  &&  id < regions.get_count()  ) {
@@ -424,6 +449,18 @@ const char *region_manager_t::import_file( karte_t *welt, const char *path, cons
 		return error;
 	}
 
+	// the regions the owner chose in town windows, by their path, to find them in the new tree
+	vector_tpl<stadt_t*> user_towns;
+	vector_tpl<plainstring> user_paths;
+	FOR( weighted_vector_tpl<stadt_t*>, const s, welt->get_cities() ) {
+		if(  s->get_region_source() == FROM_USER  &&  s->get_region()  ) {
+			cbuffer_t buf;
+			append_path( buf, s->get_region(), "\t" );
+			user_towns.append( s );
+			user_paths.append( plainstring( buf.get_str() ) );
+		}
+	}
+
 	regions.clear();
 	FOR( vector_tpl<region_t>, const &r, new_regions ) {
 		regions.append( r );
@@ -439,30 +476,37 @@ const char *region_manager_t::import_file( karte_t *welt, const char *path, cons
 	compute_depths();
 	rasterize( welt->get_size().x, welt->get_size().y );
 
-	// cities set by hand in the file, then everybody else by the town hall's tile
+	// the file's city lines, then everybody else by the town hall's tile; the owner's own choices stay
 	FOR( weighted_vector_tpl<stadt_t*>, const s, welt->get_cities() ) {
-		s->set_region( s->is_region_by_hand() ? s->get_region() : 0, s->is_region_by_hand() );
-		if(  s->get_region() >= regions.get_count()  ) {
-			s->set_region( 0, false );
-		}
+		s->set_region( 0, FROM_MAP );
 	}
 	FOR( vector_tpl<city_entry_t>, const &c, by_hand ) {
 		FOR( weighted_vector_tpl<stadt_t*>, const s, welt->get_cities() ) {
-			if(  s->get_pos() == c.pos  ) {
-				s->set_region( c.id < regions.get_count() ? c.id : 0, true );
+			if(  s->get_pos() == c.pos  &&  c.id < regions.get_count()  ) {
+				s->set_region( c.id, FROM_FILE );
 			}
+		}
+	}
+	for(  uint32 i = 0;  i < user_towns.get_count();  i++  ) {
+		const uint16 id = find_path( user_paths[i].c_str() );
+		if(  id  ) {
+			user_towns[i]->set_region( id, FROM_USER );
+		}
+		else {
+			dbg->warning( "region_manager_t::import_file()", "%s: its region %s is gone, it takes the region of its tile", user_towns[i]->get_name(), user_paths[i].c_str() );
 		}
 	}
 	assign_cities( welt );
 
 	if(  report_path  ) {
 		if(  FILE *r = fopen( report_path, "w" )  ) {
-			fprintf( r, "city\tx\ty\tby_hand\tregion\ttile_region\n" );
+			fprintf( r, "city\tx\ty\tsource\tregion\ttile_region\n" );
 			FOR( weighted_vector_tpl<stadt_t*>, const s, welt->get_cities() ) {
 				cbuffer_t buf, tile;
 				append_path( buf, s->get_region(), "/" );
 				append_path( tile, get_at( s->get_pos() ), "/" );
-				fprintf( r, "%s\t%d\t%d\t%d\t%s\t%s\n", s->get_name(), s->get_pos().x, s->get_pos().y, s->is_region_by_hand() ? 1 : 0, buf.get_str(), tile.get_str() );
+				static const char *const source[] = { "map", "file", "town window" };
+				fprintf( r, "%s\t%d\t%d\t%s\t%s\t%s\n", s->get_name(), s->get_pos().x, s->get_pos().y, source[ min( (int)s->get_region_source(), 2 ) ], buf.get_str(), tile.get_str() );
 			}
 			fclose( r );
 		}
@@ -476,8 +520,8 @@ const char *region_manager_t::import_file( karte_t *welt, const char *path, cons
 void region_manager_t::assign_cities( karte_t *welt )
 {
 	FOR( weighted_vector_tpl<stadt_t*>, const s, welt->get_cities() ) {
-		if(  !s->is_region_by_hand()  ) {
-			s->set_region( get_at( s->get_pos() ), false );
+		if(  s->get_region_source() == FROM_MAP  ) {
+			s->set_region( get_at( s->get_pos() ), FROM_MAP );
 		}
 	}
 	refresh_cities( welt );

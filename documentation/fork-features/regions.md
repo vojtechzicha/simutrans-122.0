@@ -14,8 +14,10 @@ the towns (the owner's game: Česko › kraj › okres), with territory, decides
   `enlarge_map` (new tiles: no region).
 - Saved after the static states in `karte_t::save`/`load` (`region_manager_t::rdwr`, 122.19): levels, regions,
   rings. Cleared in `karte_t::destroy`. Older saves load with no regions.
-- `stadt_t::region` and `region_by_hand` (saved in `stadt_t::rdwr`, 122.19). A new town takes the region of its
-  tile (constructor). The import sets the others from the town hall's tile (`stadt_t::get_pos`) unless set by hand.
+- `stadt_t::region` and `region_source` (`FROM_MAP` its town hall's tile, `FROM_FILE` a city line of the import,
+  `FROM_USER` the town window; saved in `stadt_t::rdwr`, 122.20; 122.19 saved a bool, read as FROM_FILE). A new
+  town takes the region of its tile (constructor). An import resets map and file choices and keeps the owner's own,
+  found again by their path (`find_path`), else the tile's.
 
 ## Where passengers go (`stadt_t::recalc_rings`, `find_destination`)
 - Stock: one weighted pick over `target_cities` (all towns, itself included, `weight_by_distance`). That pick still
@@ -29,8 +31,8 @@ the towns (the owner's game: Česko › kraj › okres), with territory, decides
   trip; none without regions.
 - Stock path (no `ring_count`): no regions, no region for the town, or `region_share` 0. Factory and tourist branches
   are unchanged; mail follows the same rule.
-- Rebuilt in `recalc_target_cities` (load, every month, new town), `remove_target_city`, and for every town after an
-  import (`region_manager_t::refresh_cities`). `get_destination_shares` gives in town and per ring (for windows).
+- Rebuilt in `recalc_target_cities` (load, every month), `add_target_city` (a new or reassigned town, for every other
+  town), `remove_target_city`, and for every town after an import or a region change (`region_manager_t::refresh_cities`). `get_destination_shares` gives in town and per ring (for windows).
 - `region_share` (simuconf.tab, Settings > Economy next to tourist_percentage, saved 122.19, default 50); a value in
   simuconf.tab wins at load (`env_t::region_share_override`), as `station_far_reach`.
 
@@ -87,7 +89,7 @@ in the region of their town hall, the shares against a second implementation of 
 (`expect_destrule`), the full half for a small town, the cap for a big one, the empty middle ring (inward), a town
 alone in its country (outward), 20,000 drawn destinations per town within 15 per mille (`destsample`), save/load,
 rotation, `region_share 0` = stock. Harness commands: `town NAME X Y CITIZENS`, `regions FILE`, `regionshare N`,
-`destshares`, `destsample`, `expect_destrule`, `expect_destring NAME RING OP PERMILLE` (ring -1: the number of
+`destshares`, `destsample`, `expect_destrule`, `settownregion NAME REGION|auto` (the town window's drop-down), `expect_destring NAME RING OP PERMILLE` (ring -1: the number of
 rings), `expect_regionat X Y NAME|none`, `expect_townregion NAME REGION|none`, `expect_nogaps X0 Y0 X1 Y1 [HOLE]`
 (the V-shaped border between AreaA1 and AreaA2: 16 tiles fell between them before edges were stored from their upper
 end), `regiongaps [BOX]`, `regionborders DEPTH`, and screenshots `citysnap NAME FILE`, `mapsnap FILE`, `framesnap

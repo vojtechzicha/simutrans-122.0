@@ -2867,6 +2867,18 @@ static void run_command(std::vector<char *> &a)
 		W->set_dirty();
 		logf("region_borders %d\n", I(1));
 	}
+	else if(  c=="settownregion"  ) {   // settownregion NAME REGION|auto: as the town window's Region drop-down (the tool)
+		stadt_t *st = find_town( S(1) );
+		if(  st  ) {
+			const uint16 id = S(2)  &&  strcmp( S(2), "auto" ) ? region_manager_t::find( S(2) ) : 0;
+			static char param[64];
+			sprintf( param, "r%hi,%hi,%u", st->get_pos().x, st->get_pos().y, (unsigned)id );
+			tool_t *t = tool_t::simple_tool[TOOL_CHANGE_CITY];
+			t->set_default_param( param );
+			t->init( W->get_public_player() );
+			logf("settownregion %s %s: %s\n", S(1), S(2), region_manager_t::get_name( st->get_region() ));
+		}
+	}
 	else if(  c=="regionshare"  ) {   // regionshare PERCENT: the setting, then every town rebuilds its rings
 		W->get_settings().set_region_share( (uint8)I(1) );
 		region_manager_t::refresh_cities( W );

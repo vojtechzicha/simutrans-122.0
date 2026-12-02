@@ -1105,7 +1105,7 @@ stadt_t::stadt_t(player_t* player, koord pos, sint32 citizens) :
 	// fork, regions: a new town belongs to the region of its tile
 	ring_count = 0;
 	region = region_manager_t::get_at( pos );
-	region_by_hand = false;
+	region_source = region_manager_t::FROM_MAP;
 
 	step_count = 0;
 	pax_destinations_new_change = 0;
@@ -1221,7 +1221,7 @@ stadt_t::stadt_t(loadsave_t* file) :
 
 	ring_count = 0;
 	region = 0;
-	region_by_hand = false;
+	region_source = region_manager_t::FROM_MAP;
 
 	rdwr(file);
 }
@@ -1395,13 +1395,20 @@ void stadt_t::rdwr(loadsave_t* file)
 	target_factories_mail.rdwr( file );
 
 	// fork, regions (savegame 122.19)
-	if(  file->is_version_atleast(122, 19)  ) {
+	if(  file->is_version_atleast(122, 20)  ) {
 		file->rdwr_short( region );
-		file->rdwr_bool( region_by_hand );
+		file->rdwr_byte( region_source );
+	}
+	else if(  file->is_version_atleast(122, 19)  ) {
+		// 122.19 only knew "by hand", which meant the import file
+		bool by_hand = region_source != region_manager_t::FROM_MAP;
+		file->rdwr_short( region );
+		file->rdwr_bool( by_hand );
+		region_source = by_hand ? region_manager_t::FROM_FILE : region_manager_t::FROM_MAP;
 	}
 	else if(  file->is_loading()  ) {
 		region = 0;
-		region_by_hand = false;
+		region_source = region_manager_t::FROM_MAP;
 	}
 
 	if(file->is_loading()) {
@@ -2323,6 +2330,8 @@ void stadt_t::add_target_city(stadt_t *const city)
 		city,
 		weight_by_distance( city->get_einwohner()+1, shortest_distance( get_center(), city->get_center() ) )
 	);
+	// fork, regions: a new or reassigned town joins its ring at once
+	recalc_rings();
 }
 
 

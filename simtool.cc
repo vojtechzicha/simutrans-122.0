@@ -8506,10 +8506,13 @@ bool tool_change_city_t::init( player_t *player )
 		FOR( weighted_vector_tpl<stadt_t*>, const st, welt->get_cities() ) {
 			if(  st->get_pos() == k  ) {
 				if(  region == 0  ||  region >= region_manager_t::get_count()  ) {
-					st->set_region( region_manager_t::get_at( k ), false );
+					// automatic again: the import file's choice stays, the owner's own goes back to the tile's
+					if(  st->get_region_source() == region_manager_t::FROM_USER  ) {
+						st->set_region( region_manager_t::get_at( k ), region_manager_t::FROM_MAP );
+					}
 				}
 				else {
-					st->set_region( (uint16)region, true );
+					st->set_region( (uint16)region, region_manager_t::FROM_USER );
 				}
 				region_manager_t::refresh_cities( welt );
 				if(  city_info_t *stinfo = dynamic_cast<city_info_t*>( win_get_magic( (ptrdiff_t)st ) )  ) {

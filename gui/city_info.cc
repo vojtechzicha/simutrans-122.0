@@ -409,8 +409,8 @@ void city_info_t::fill_region_box()
 	region_ids.clear();
 	// the texts first, so the items can point to them
 	cbuffer_t buf;
-	buf.printf( "%s", translator::translate( "(from the map)" ) );
-	if(  city->get_region()  &&  !city->is_region_by_hand()  ) {
+	buf.printf( "%s", translator::translate( "(automatic)" ) );
+	if(  city->get_region()  &&  city->get_region_source() != region_manager_t::FROM_USER  ) {
 		buf.append( ": " );
 		region_manager_t::append_path( buf, city->get_region(), " > " );
 	}
@@ -428,7 +428,7 @@ void city_info_t::fill_region_box()
 	int selected = 0;
 	for(  uint32 i = 0;  i < region_texts.get_count();  i++  ) {
 		region_box.new_component<gui_scrolled_list_t::const_text_scrollitem_t>( region_texts[i].c_str(), SYSCOL_TEXT );
-		if(  city->is_region_by_hand()  &&  region_ids[i] == city->get_region()  ) {
+		if(  city->get_region_source() == region_manager_t::FROM_USER  &&  region_ids[i] == city->get_region()  ) {
 			selected = i;
 		}
 	}

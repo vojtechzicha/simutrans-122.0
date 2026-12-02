@@ -42,6 +42,9 @@ class region_manager_t
 public:
 	enum { MAX_DEPTH = 8 };
 
+	/// where a town's region came from: its town hall's tile, a city line of the import file, the town window
+	enum source_t { FROM_MAP = 0, FROM_FILE = 1, FROM_USER = 2 };
+
 	struct ring_t {
 		uint16 region;
 		vector_tpl<koord> points;    ///< tile corners (0..size), closed implicitly
@@ -93,6 +96,9 @@ public:
 	/// first region with this name (and this parent if not 0xFFFF), 0 if none
 	static uint16 find( const char *name, uint16 parent = 0xFFFF );
 
+	/// the region with this path (names from the top, separated by tabs), 0 if none
+	static uint16 find_path( const char *path );
+
 	/// sets the name of a region (the Regions window); bumps the change count
 	static void rename( uint16 id, const char *name );
 	static void set_code( uint16 id, const char *code );
@@ -113,7 +119,9 @@ public:
 	 *   level DEPTH NAME
 	 *   region ID PARENT CODE LABEL_X LABEL_Y NAME     (ids from 1, parents before children, - for no code or label)
 	 *   ring ID X,Y X,Y ...                            (tile corners; rings of one region combine even-odd)
-	 *   city X Y ID                                    (optional: the city whose town hall is at X,Y, set by hand)
+	 *   city X Y ID                                    (optional: the city whose town hall is at X,Y)
+	 * A region chosen in a town window (FROM_USER) stays: it is found again by its path (names from the top) in
+	 * the new tree, else the town goes back to its tile's region.
 	 * Fields are separated by tabs; lines starting with # are comments.
 	 */
 	static const char *import_file( karte_t *welt, const char *path, const char *report_path );

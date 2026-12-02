@@ -9,7 +9,9 @@
 # hall, the computed shares equal the rule (a second implementation in the harness), a small town gets the full halves,
 # a big town's small okres ring is capped, Pair1's empty kraj ring adds to its okres ring, Lone (alone in its country)
 # sends everything out of town to the rest of the map, Outside has no rings; 20,000 drawn destinations follow the shares
-# within 15 per mille (100,000 for the big town, whose trips mostly stay at home); save/load and a rotation keep all of it; region_share 0 is the stock rule. Before: no regions.
+# within 10 per mille (15 for the big town, whose trips mostly stay at home); a town founded later joins the rings
+# at once (it waited for the next month before); a region chosen in the town window survives a new import; save/load
+# and a rotation keep all of it; region_share 0 is the stock rule. Before: no regions.
 newworld 256 128
 town Big1 20 20 3000
 town Small1 60 25 400
@@ -64,9 +66,23 @@ expect_destring Pair1 1 = 0
 # Lone is alone in CountryB: everything out of town to the rest of the map
 expect_destring Lone 3 = 1000
 expect_destring Outside -1 = 0
-destsample Small1 20000 15
-destsample Pair1 20000 15
+destsample Small1 100000 10
+destsample Pair1 100000 10
 destsample Big1 100000 15
+# a town founded now (AreaA2, Small2's okres) is in the other towns' rings at once, not only next month
+town Late 40 115 500
+expect_townregion Late AreaA2
+expect_destrule Small2
+expect_destrule Big1
+expect_destring Small2 0 > 0
+# a region chosen in the town window survives importing the regions again; "auto" gives the tile's back
+settownregion Small3 AreaA1
+expect_townregion Small3 AreaA1
+regions layouts/regions_share.tsv
+expect_townregion Small3 AreaA1
+expect_destrule Small3
+settownregion Small3 auto
+expect_townregion Small3 AreaA3
 save regions_share_a
 load regions_share_a
 expect_townregion Big1 AreaA1

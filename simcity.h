@@ -556,16 +556,18 @@ private:
 	uint32 ring_threshold[region_manager_t::MAX_DEPTH + 1];
 	uint8 ring_count;
 	uint16 region;
-	bool region_by_hand;
+	uint8 region_source;   ///< region_manager_t::source_t: where the region came from
 
 	/// rebuilds ring_cities and ring_threshold (from recalc_target_cities)
 	void recalc_rings();
 
 public:
-	/// fork, regions: the region of this city (0 = none) and whether it was set by hand (an import keeps it)
+	/// fork, regions: the region of this city (0 = none) and where it came from (region_manager_t::source_t)
 	uint16 get_region() const { return region; }
-	bool is_region_by_hand() const { return region_by_hand; }
-	void set_region( uint16 r, bool by_hand ) { region = r; region_by_hand = by_hand; }
+	uint8 get_region_source() const { return region_source; }
+	/// not from the town hall's tile: the import file or the town window chose it
+	bool is_region_by_hand() const { return region_source != region_manager_t::FROM_MAP; }
+	void set_region( uint16 r, uint8 source ) { region = r; region_source = source; }
 
 	/**
 	 * Fork, regions: where this city's passengers go, in 1/65536: shares[0] in town, shares[1 + r] ring r (as in
