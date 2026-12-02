@@ -1,0 +1,95 @@
+# Goods ramps beside a station's passenger tracks are no free track for a passenger train
+# (tests/layouts/freight_ramps.inc, Hradčovice and Uherský Brod on line 341, 2026-12-02). The last free
+# track rule and the lock checks counted every track with nothing reserved, so C, whose two ramps are
+# always free, never looked full. In the owner's game a westbound train took the last passenger track
+# of C (Uherský Brod) while B (Hradčovice) was full of eastbound trains waiting for C; here, with C full
+# of westbound trains waiting for B, an eastbound train takes the last track of B (the same mistake from
+# the other side: the trains at B were thought able to go on to C's ramps). Lines W, V and E with
+# timetables at C, D and B (three trains westbound, two eastbound). Expect: E#1 waits at A with "Keeping
+# the last track at B free" until a train has left C, every train moving. Before the fix (2026-12-02)
+# B and C locked for good after 140 minutes (3 trains stuck, 30 stops instead of 52).
+include ../layouts/freight_ramps.inc
+waits on
+stops on
+line W
+stop 77 20 0 0 R
+timetable 60 40
+stop 46 20 0 0 R
+stop 12 20 0 0 R
+stop 46 20 0 0 R
+endline
+line V
+stop 108 20 0 0 R
+timetable 60 10
+stop 77 20 0 0 R
+stop 46 20 0 0 R
+stop 12 20 0 0 R
+stop 46 20 0 0 R
+stop 77 20 0 0 R
+endline
+line E
+stop 46 20 0 0 R
+timetable 60 20
+stop 77 20 0 0 R
+stop 108 20 0 0 R
+stop 77 20 0 0 R
+stop 46 20 0 0 R
+stop 12 20 0 0 R
+endline
+vehicles VZ-CeskeDrahy-843-najbrt2-843 VZ-CeskeDrahy-843-najbrt2-043 VZ-CeskeDrahy-843-najbrt2-843
+expect_tracks 77 20 == 5
+convoy 21 23 W 2
+convoy 21 23 V 1
+convoy 21 23 E 2
+stuck
+run 10 0
+stuck
+run 10 0
+stuck
+run 10 0
+stuck
+run 10 0
+stuck
+run 10 0
+stuck
+run 10 0
+stuck
+run 10 0
+stuck
+run 10 0
+stuck
+run 10 0
+stuck
+run 10 0
+stuck
+run 10 0
+stuck
+run 10 0
+stuck
+run 10 0
+stuck
+run 10 0
+stuck
+run 10 0
+stuck
+run 10 0
+stuck
+run 10 0
+stuck
+run 10 0
+stuck
+run 10 0
+stuck
+run 10 0
+stuck
+run 10 0
+stuck
+run 10 0
+stuck
+run 10 0
+stuck
+run 10 0
+stuck
+summary
+expect * stops >= 45
+expect_stuck <= 0

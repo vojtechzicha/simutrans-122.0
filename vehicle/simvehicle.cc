@@ -2958,6 +2958,7 @@ rail_vehicle_t::rail_vehicle_t(loadsave_t *file, bool is_first, bool is_last) : 
 	couple_in_station = false;
 	section_after_pos = koord3d::invalid;
 	section_after_stop = 0;
+	section_after_entry = 0xFF;
 	section_after_found = false;
 	section_after_tick = 0;
 	keep_check_tick = 0;
@@ -3023,6 +3024,7 @@ rail_vehicle_t::rail_vehicle_t(koord3d pos, const vehicle_desc_t* desc, player_t
 	couple_in_station = false;
 	section_after_pos = koord3d::invalid;
 	section_after_stop = 0;
+	section_after_entry = 0xFF;
 	section_after_found = false;
 	section_after_tick = 0;
 	keep_check_tick = 0;
@@ -5076,7 +5078,7 @@ bool rail_vehicle_t::is_platform_signal_clear(signal_t *sig, uint16 next_block, 
 				// behind our partner we take no track of its own
 				grund_t const* const track_gr = welt->lookup( path.at(track_start) );
 				const halthandle_t track_halt = track_gr ? track_gr->get_halt() : halthandle_t();
-				if(  !to_partner  &&  keeps_last_track( track_halt, path.at(track_start), next_block )  ) {
+				if(  !to_partner  &&  keeps_last_track( track_halt, path.at(track_start), next_block, track_halt==halt ? needs : 0 )  ) {
 					sig->set_state( roadsign_t::rot );
 					cnv->set_section_wait( convoi_t::SECTION_WAIT_LAST_TRACK, track_halt );
 					restart_speed = 0;
@@ -5373,9 +5375,13 @@ void rail_vehicle_t::get_station_occupants(halthandle_t halt, waytype_t wt, wayt
 }
 
 
+static uint8 get_platform_enables(const grund_t *gr);
+
 // tracks of the station with no tile reserved, not counting the one with tile except;
-// bays count only with bays set, or when the station has nothing else (a terminus)
-static uint16 count_free_tracks(const station_tracks_t &st, waytype_t wt, koord3d except, bool bays)
+// bays count only with bays set, or when the station has nothing else (a terminus); with needs (platform
+// types, haltestelle_t::PAX|POST|WARE) only tracks with at least length platform tiles that offer them:
+// goods ramps beside the passenger tracks are no free track for a passenger train (Uherský Brod, 2026-12-02)
+static uint16 count_free_tracks(const station_tracks_t &st, waytype_t wt, koord3d except, bool bays, uint8 needs = 0, uint16 length = 1)
 {
 	vector_tpl<bool> busy( st.count );
 	for(  uint16 t=0;  t<st.count;  t++  ) {
@@ -5390,6 +5396,21 @@ static uint16 count_free_tracks(const station_tracks_t &st, waytype_t wt, koord3
 		schiene_t const* const sch = gr ? (schiene_t const*)gr->get_weg( wt ) : NULL;
 		if(  sch  &&  sch->is_reserved()  ) {
 			busy[ st.track[i] ] = true;
+		}
+	}
+	if(  needs  ) {
+		vector_tpl<uint16> suitable( st.count );
+		for(  uint16 t=0;  t<st.count;  t++  ) {
+			suitable.append( 0 );
+		}
+		for(  uint32 i=0;  i<st.tiles.get_count();  i++  ) {
+			grund_t const* const gr = world()->lookup( st.tiles[i] );
+			if(  gr  &&  gr->is_halt()  &&  (get_platform_enables( gr ) & needs)  ) {
+				suitable[ st.track[i] ] ++;
+			}
+		}
+		for(  uint16 t=0;  t<st.count;  t++  ) {
+			busy[t] = busy[t]  ||  suitable[t] < max( length, 1 );
 		}
 	}
 	uint16 free_tracks = 0;
@@ -5515,9 +5536,12 @@ bool rail_vehicle_t::yields_to_waiting(koord3d from, bool follows, const vector_
 }
 
 
-bool rail_vehicle_t::get_section_after(convoi_t *c, halthandle_t at, halthandle_t &next)
+bool rail_vehicle_t::get_section_after(convoi_t *c, halthandle_t at, halthandle_t &next, uint8 *stop_entry)
 {
 	next = halthandle_t();
+	if(  stop_entry  ) {
+		*stop_entry = 0xFF;
+	}
 	schedule_t const* const schedule = c->get_schedule();
 	if(  c->get_vehicle_count()==0  ||  schedule==NULL  ||  schedule->empty()  ||  c->front()->get_waytype()!=get_waytype()  ) {
 		return false;
@@ -5528,6 +5552,9 @@ bool rail_vehicle_t::get_section_after(convoi_t *c, halthandle_t at, halthandle_
 	if(  f->section_after_tick!=0  &&  f->section_after_at==at  &&  f->section_after_pos==f->get_pos()  &&  f->section_after_stop==schedule->get_current_stop()
 		&&  (uint32)(now - f->section_after_tick) < (welt->ticks_per_world_month >> 4)  ) {
 		next = f->section_after_next;
+		if(  stop_entry  ) {
+			*stop_entry = f->section_after_entry;
+		}
 		return f->section_after_found;
 	}
 
@@ -5551,6 +5578,11 @@ bool rail_vehicle_t::get_section_after(convoi_t *c, halthandle_t at, halthandle_
 		ahead.append( f->get_pos() );
 	}
 	uint8 entry = schedule->get_current_stop();
+	// the parts of ahead: where each ends and the schedule entry it leads to
+	vector_tpl<uint32> part_end;
+	vector_tpl<uint8> part_entry;
+	part_end.append( ahead.get_count()-1 );
+	part_entry.append( entry );
 	{
 		// the route leads to the current entry; a train standing there goes on to the next one
 		const koord3d goal = schedule->entries[entry].pos;
@@ -5564,6 +5596,7 @@ bool rail_vehicle_t::get_section_after(convoi_t *c, halthandle_t at, halthandle_
 	const uint8 old_search = f->track_search;
 	uint8 phase = is_there ? 1 : 0; // 0 on the way in, 1 in the station, 2 on the single-track line after it
 	bool found = false;
+	uint8 stops_at = 0xFF;
 	uint8 legs = 0;
 	for(  uint32 i=0;  ;  i++  ) {
 		if(  i+1 >= ahead.get_count()  ) {
@@ -5576,6 +5609,7 @@ bool rail_vehicle_t::get_section_after(convoi_t *c, halthandle_t at, halthandle_
 			f->track_search = 3;
 			const bool ok = leg.calc_route( welt, ahead.back(), schedule->entries[entry].pos, f, speed, 8888 )!=route_t::no_route;
 			f->track_search = old_search;
+			const uint8 leg_entry = entry;
 			entry = (entry+1) % schedule->get_count();
 			if(  !ok  ||  leg.get_count()<2  ) {
 				break;
@@ -5583,6 +5617,8 @@ bool rail_vehicle_t::get_section_after(convoi_t *c, halthandle_t at, halthandle_
 			for(  uint32 k=1;  k<leg.get_count();  k++  ) {
 				ahead.append( leg.at(k) );
 			}
+			part_end.append( ahead.get_count()-1 );
+			part_entry.append( leg_entry );
 		}
 		grund_t const* const gr = welt->lookup( ahead[i] );
 		if(  gr==NULL  ) {
@@ -5617,6 +5653,15 @@ bool rail_vehicle_t::get_section_after(convoi_t *c, halthandle_t at, halthandle_
 					}
 				}
 				found = next.is_bound();
+				// does the part of the way through this boundary end at a stop there?
+				for(  uint32 p=0;  found  &&  p<part_end.get_count();  p++  ) {
+					if(  part_end[p] >= i  ) {
+						if(  haltestelle_t::get_halt( schedule->entries[ part_entry[p] ].pos, c->get_owner() )==next  ) {
+							stops_at = part_entry[p];
+						}
+						break;
+					}
+				}
 				break;
 			}
 		}
@@ -5629,9 +5674,13 @@ bool rail_vehicle_t::get_section_after(convoi_t *c, halthandle_t at, halthandle_
 	f->section_after_at = at;
 	f->section_after_pos = f->get_pos();
 	f->section_after_stop = schedule->get_current_stop();
+	f->section_after_entry = stops_at;
 	f->section_after_tick = now ? now : 1;
 	f->section_after_found = found;
 	f->section_after_next = next;
+	if(  stop_entry  ) {
+		*stop_entry = stops_at;
+	}
 	return found;
 }
 
@@ -5703,7 +5752,8 @@ bool rail_vehicle_t::station_can_release(halthandle_t s, int depth, section_chec
 			}
 		}
 		halthandle_t next;
-		const bool found = get_section_after( c.get_rep(), s, next );
+		uint8 stop_entry;
+		const bool found = get_section_after( c.get_rep(), s, next, &stop_entry );
 		if(  !found  ||  next==s  ||  next==ck.freed  ) {
 			// leaves without a single-track section (or we cannot tell), or to where a track gets free
 			return true;
@@ -5711,12 +5761,15 @@ bool rail_vehicle_t::station_can_release(halthandle_t s, int depth, section_chec
 		if(  next!=ck.full  ) {
 			station_tracks_t nt;
 			get_station_tracks( next, get_waytype(), desc->get_waytype(), nt );
-			if(  count_free_tracks( nt, get_waytype(), koord3d::invalid, false )>0  ) {
+			// only tracks it can use: stopping there, platforms for what it carries
+			const uint8 needs = stop_entry!=0xFF ? get_platform_needs( c.get_rep(), get_waytype(), c->get_schedule()->entries[stop_entry], next ) : 0;
+			const uint16 length = c->get_tile_length();
+			if(  count_free_tracks( nt, get_waytype(), koord3d::invalid, false, needs, length )>0  ) {
 				return true;
 			}
 			// only bays free there: of use to it only if it turns back there (to come back here)
 			halthandle_t after;
-			if(  count_free_tracks( nt, get_waytype(), koord3d::invalid, true )>0  &&  get_section_after( c.get_rep(), next, after )  &&  after==s  ) {
+			if(  count_free_tracks( nt, get_waytype(), koord3d::invalid, true, needs, length )>0  &&  get_section_after( c.get_rep(), next, after )  &&  after==s  ) {
 				return true;
 			}
 		}
@@ -5747,15 +5800,16 @@ halthandle_t rail_vehicle_t::get_section_origin(uint16 next_block) const
 }
 
 
-bool rail_vehicle_t::keeps_last_track(halthandle_t x, koord3d claimed_tile, uint16 next_block)
+bool rail_vehicle_t::keeps_last_track(halthandle_t x, koord3d claimed_tile, uint16 next_block, uint8 needs)
 {
 	if(  !x.is_bound()  ) {
 		return false;
 	}
 	station_tracks_t st;
 	get_station_tracks( x, get_waytype(), desc->get_waytype(), st );
-	// a free bay is of no use to a train that runs through, so only other tracks count here
-	if(  count_free_tracks( st, get_waytype(), claimed_tile, false )>0  ) {
+	// a free bay is of no use to a train that runs through, so only other tracks count here; nor are
+	// tracks without platforms for what we carry (goods ramps for a passenger train)
+	if(  count_free_tracks( st, get_waytype(), claimed_tile, false, needs, cnv->get_tile_length() )>0  ) {
 		return false;
 	}
 	section_check_t ck;
@@ -6172,14 +6226,20 @@ static uint8 get_platform_enables(const grund_t *gr)
 
 uint8 rail_vehicle_t::get_platform_needs(const schedule_entry_t &entry, halthandle_t halt) const
 {
+	return get_platform_needs( cnv, get_waytype(), entry, halt );
+}
+
+
+uint8 rail_vehicle_t::get_platform_needs(const convoi_t *c, waytype_t wt, const schedule_entry_t &entry, halthandle_t halt)
+{
 	if(  entry.stop_type == schedule_entry_t::hold  ||  !halt.is_bound()  ) {
 		// nothing is loaded here: any platform will do
 		return 0;
 	}
 	// passengers and mail need a passenger platform, everything else a freight platform
 	uint8 needs = 0;
-	for(  uint8 i=0;  i<cnv->get_vehicle_count();  i++  ) {
-		const vehicle_t *v = cnv->get_vehikel(i);
+	for(  uint8 i=0;  i<c->get_vehicle_count();  i++  ) {
+		const vehicle_t *v = c->get_vehikel(i);
 		if(  v->get_cargo_max() > 0  ) {
 			const goods_desc_t *cargo = v->get_cargo_type();
 			needs |= (cargo == goods_manager_t::passengers  ||  cargo == goods_manager_t::mail) ? (haltestelle_t::PAX | haltestelle_t::POST) : haltestelle_t::WARE;
@@ -6187,9 +6247,9 @@ uint8 rail_vehicle_t::get_platform_needs(const schedule_entry_t &entry, halthand
 	}
 	if(  needs  ) {
 		// a station without such a platform long enough for us: take any rather than wait forever
-		const uint16 length = cnv->get_tile_length();
+		const uint16 length = c->get_tile_length();
 		FOR( slist_tpl<haltestelle_t::tile_t>, const &tile, halt->get_tiles() ) {
-			weg_t const* const way = tile.grund->get_weg( get_waytype() );
+			weg_t const* const way = tile.grund->get_weg( wt );
 			if(  way==NULL  ||  (get_platform_enables( tile.grund ) & needs)==0  ) {
 				continue;
 			}
@@ -6201,7 +6261,7 @@ uint8 rail_vehicle_t::get_platform_needs(const schedule_entry_t &entry, halthand
 				}
 				const grund_t *gr = tile.grund;
 				grund_t *to;
-				while(  run<length  &&  gr->get_neighbour( to, get_waytype(), ribi_t::nsew[r] )  &&  to->get_halt()==halt  &&  (get_platform_enables( to ) & needs)  ) {
+				while(  run<length  &&  gr->get_neighbour( to, wt, ribi_t::nsew[r] )  &&  to->get_halt()==halt  &&  (get_platform_enables( to ) & needs)  ) {
 					run ++;
 					gr = to;
 				}

@@ -630,6 +630,8 @@ private:
 
 	// platform types this train needs at the stop of this schedule entry in this halt, 0 = any
 	uint8 get_platform_needs(const schedule_entry_t &entry, halthandle_t halt) const;
+	// the same for train c
+	static uint8 get_platform_needs(const convoi_t *c, waytype_t wt, const schedule_entry_t &entry, halthandle_t halt);
 
 	// the platform at this tile offers what platform_needs asks for
 	bool is_platform_suitable(const grund_t *gr) const;
@@ -844,14 +846,16 @@ private:
 		vector_tpl<halthandle_t> visited;
 	};
 	// the next station c goes to from station at over a single-track section (entered through a
-	// station boundary); false when it leaves at without one, or it is not known
-	bool get_section_after(convoi_t *c, halthandle_t at, halthandle_t &next);
+	// station boundary); false when it leaves at without one, or it is not known. stop_entry: the
+	// schedule entry at which c stops there, 0xFF when it runs through
+	bool get_section_after(convoi_t *c, halthandle_t at, halthandle_t &next, uint8 *stop_entry = NULL);
 	// some train at station s can leave it, looking depth stations further on
 	bool station_can_release(halthandle_t s, int depth, section_check_t &ck);
 	// the station of the train before its platform signal (the tracks behind it), if any
 	halthandle_t get_section_origin(uint16 next_block) const;
-	// taking the last free track of halt x (claimed_tile on it) could lock the stations up
-	bool keeps_last_track(halthandle_t x, koord3d claimed_tile, uint16 next_block);
+	// taking the last free track of halt x (claimed_tile on it) could lock the stations up; needs: the
+	// platform types this train needs there (0 any), so that tracks it cannot use do not count as free
+	bool keeps_last_track(halthandle_t x, koord3d claimed_tile, uint16 next_block, uint8 needs);
 	// the train has waited long for a track at x: tell the player once if the stations are locked
 	void check_section_lock(halthandle_t x, uint16 next_block);
 	// fork, choose signals: whether the last free track of halt may be taken (KEEP_TAKE), is kept
@@ -876,6 +880,7 @@ private:
 	halthandle_t section_after_at, section_after_next;
 	koord3d section_after_pos;
 	uint8 section_after_stop;
+	uint8 section_after_entry;
 	bool section_after_found;
 	uint32 section_after_tick;
 

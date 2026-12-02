@@ -155,6 +155,17 @@ is the blocked one), so an `LT` that looks right is right; its art keeps the sig
   free when no tile is reserved, and a train counts as leaving only if it is alone on a track (short
   trains share platforms). After 30 calendar minutes at the `P` (1/8 month without the calendar)
   the look goes through all stations, so the rule never holds everyone up by itself.
+  Only tracks the train in question can use count as free (`count_free_tracks` with platform needs and
+  length, since 2026-12-02): stopping there, at least its length in platform tiles of the type it needs
+  (`get_platform_needs`, so goods ramps are no track for a passenger train); passing, any track. The
+  newcomer's own needs at X decide whether X has a track left, each train's needs at its next station
+  (`get_section_after` now also gives the schedule entry it stops at there, or none) whether it can go
+  on. Uherský Brod (line 341): three passenger tracks and two goods ramps (`Asfaltova_nakladaci_rampa`),
+  Hradčovice two tracks; the ramps made Uherský Brod look free for good, so R 890 took its last passenger
+  track while Hradčovice held two eastbound trains waiting for it, and 9 trains stood for good (the
+  "Trains are locked up" check asks the same count, so it could not see the lock either). Kunovice has two ramps as well.
+  Replayed from the owner's autosave of 1 Dec, the old build locked the line within two hours, the new
+  one ran 320 minutes with no train stuck there.
 - Bay platforms (plan 3.10, no save change): a platform whose track ends in a buffer stop (or a
   depot) before any switch or station boundary (`is_bay_tile`) is used only by trains that turn back
   there (`reverses_at_stop`: the way on to the next stop starts back the way the train came, judged
