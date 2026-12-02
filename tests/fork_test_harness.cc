@@ -48,6 +48,7 @@
 #include "../dataobj/villages.h"
 #include "../gui/simwin.h"
 #include "../gui/city_info.h"
+#include "../gui/village_info.h"
 #include "../gui/map_frame.h"
 #include "../gui/citylist_frame_t.h"
 #include "../gui/regions_frame.h"
@@ -2695,15 +2696,20 @@ static void cmd_regiongaps(int x0, int y0, int x1, int y1)
 	logf("regiongaps: %d tiles%s\n", gaps, first.c_str());
 }
 
-// citysnap NAME FILE: the town's window over the map at its town hall, screenshot of the whole display
-static void cmd_citysnap(const char *name, const char *file)
+// citysnap NAME FILE [TAB]: the town's window (on that tab of its charts: 2 the villages) over the map at its town
+// hall, screenshot of the whole display
+static void cmd_citysnap(const char *name, const char *file, int tab)
 {
 	stadt_t *s = find_town( name );
 	if(  !s  ) return;
 	destroy_all_win( true );
 	grund_t *gr = W->lookup_kartenboden( s->get_pos() );
 	W->get_viewport()->change_world_position( gr ? gr->get_pos() : koord3d( s->get_pos(), 0 ) );
-	create_win( 20, 40, new city_info_t( s ), w_info, (ptrdiff_t)s );
+	city_info_t *ci = new city_info_t( s );
+	create_win( 20, 40, ci, w_info, (ptrdiff_t)s );
+	if(  tab > 0  ) {
+		ci->show_tab( tab );
+	}
 	for(  int i = 0;  i < 3;  i++  ) {
 		W->get_view()->display( true );
 		win_display_flush( 0.0 );
@@ -2900,6 +2906,135 @@ static void cmd_expect_placeholders(int n)
 	if(  have != n  ) failures++;
 }
 
+// the nearest free flat tile to x,y (none: invalid)
+static koord free_tile_near(int x, int y)
+{
+	for(  int r = 0;  r <= 12;  r++  ) {
+		for(  int dy = -r;  dy <= r;  dy++  ) for(  int dx = -r;  dx <= r;  dx++  ) {
+			if(  max( abs(dx), abs(dy) ) != r  ) continue;
+			grund_t *g = W->lookup_kartenboden( koord(x + dx, y + dy) );
+			if(  g  &&  !g->hat_wege()  &&  !g->obj_count()  &&  !g->get_grund_hang()  &&  g->ist_natur()  &&  !g->is_water()  ) return koord(x + dx, y + dy);
+		}
+	}
+	return koord::invalid;
+}
+
+// villagereassign TOWN VILLAGE...|core X0 Y0 X1 Y1: the reassign tool of the village window (the core: of the town in
+// the village mode with id 0) dragged over the box; townreassign TOWN X0 Y0 X1 Y1: the town window's
+static void cmd_villagereassign(const char *town, const std::string &village, int x0, int y0, int x1, int y1)
+{
+	stadt_t *s = find_town( town );
+	if(  !s  ) return;
+	char param[32];
+	if(  village.empty()  ) {
+		sprintf( param, "%u", W->get_cities().index_of( s ) );
+	}
+	else {
+		uint16 id = 0;
+		if(  village != "core"  ) {
+			const stadt_t::village_t *v = village_named( village, NULL );
+			if(  !v  ) { logf("ERROR no village %s\n", village.c_str()); failures++; return; }
+			id = v->id;
+		}
+		sprintf( param, "%u,%u", W->get_cities().index_of( s ), (unsigned)id );
+	}
+	const char *err = use_tool( TOOL_REASSIGN_CITY, param, ground( x0, y0 )->get_pos(), ground( x1, y1 )->get_pos() );
+	logf("reassign %s %s %d,%d-%d,%d: %s\n", town, village.empty() ? "(town)" : village.c_str(), x0, y0, x1, y1, err && *err ? err : "done");
+}
+
+// newvillage TOWN X Y: the town window's New village tool on the nearest free flat tile; its name is "New village"
+static void cmd_newvillage(const char *town, int x, int y)
+{
+	stadt_t *s = find_town( town );
+	if(  !s  ) return;
+	const koord k = free_tile_near( x, y );
+	if(  k == koord::invalid  ) { logf("ERROR newvillage: no free tile near %d,%d\n", x, y); failures++; return; }
+	char param[16];
+	sprintf( param, "%u", W->get_cities().index_of( s ) );
+	const char *err = use_tool( TOOL_BUILD_VILLAGE_HALL, param, ground( k.x, k.y )->get_pos() );
+	logf("newvillage %s at %s: %s\n", town, k.get_str(), err && *err ? err : "done");
+	if(  err  &&  *err  ) failures++;
+}
+
+// villagetool L|X|N VILLAGE... [= NEWNAME...]: the village window's Other look, Remove village, rename (the tool)
+static void cmd_villagetool(char what, const std::string &village, const std::string &newname)
+{
+	const stadt_t::village_t *v = village_named( village, NULL );
+	if(  !v  ) { logf("ERROR no village %s\n", village.c_str()); failures++; return; }
+	char param[300];
+	if(  what == 'N'  ) sprintf( param, "N%hi,%hi,%s", v->hall.x, v->hall.y, newname.c_str() );
+	else sprintf( param, "%c%hi,%hi", what, v->hall.x, v->hall.y );
+	const koord hall = v->hall;
+	const gebaeude_t *before = building_at( hall.x, hall.y );
+	const char *old_desc = before ? before->get_tile()->get_desc()->get_name() : "-";
+	tool_t *t = tool_t::simple_tool[TOOL_CHANGE_CITY];
+	t->set_default_param( keepstr( param ) );
+	t->init( W->get_public_player() );
+	const gebaeude_t *after = building_at( hall.x, hall.y );
+	logf("villagetool %c %s: hall %s -> %s\n", what, village.c_str(), old_desc, after ? after->get_tile()->get_desc()->get_name() : "-");
+	if(  what == 'L'  &&  (!after  ||  !strcmp( old_desc, after->get_tile()->get_desc()->get_name() ))  ) {
+		logf("FAIL villagetool L: the look did not change\n");
+		failures++;
+	}
+}
+
+// expect_shown VILLAGE... = TEXT...: the village's shown name (and the text on its hall's tile) is TEXT
+static void cmd_expect_shown(const std::string &village, const std::string &text)
+{
+	stadt_t *town = NULL;
+	const stadt_t::village_t *v = village_named( village, &town );
+	const char *have = v ? town->get_village_display_name( v->id ) : "(no village)";
+	const grund_t *gr = v ? W->lookup_kartenboden( v->hall ) : NULL;
+	const char *ground_text = gr  &&  gr->get_text() ? gr->get_text() : "";
+	const bool ok = text == have  &&  text == ground_text;
+	logf("%s expect_shown %s = %s: %s (tile %s)\n", ok ? "ok  " : "FAIL", village.c_str(), text.c_str(), have, ground_text);
+	if(  !ok  ) failures++;
+}
+
+// stopin X0 Y0 X1 Y1 STOPDESC: a stop on the first road tile in the box (from its centre out) that takes one; logs the
+// stop's default name
+static std::string last_stop_name;
+static void cmd_stopin(int x0, int y0, int x1, int y1, const std::string &desc)
+{
+	const koord centre( (x0 + x1) / 2, (y0 + y1) / 2 );
+	const std::string village = std::string( "box " ) + centre.get_str();
+	for(  int r = 0;  r <= max( x1 - x0, y1 - y0 );  r++  ) {
+		for(  int dy = -r;  dy <= r;  dy++  ) for(  int dx = -r;  dx <= r;  dx++  ) {
+			if(  max( abs(dx), abs(dy) ) != r  ) continue;
+			const koord k = centre + koord(dx, dy);
+			if(  k.x < x0  ||  k.x > x1  ||  k.y < y0  ||  k.y > y1  ) continue;
+			grund_t *g = W->lookup_kartenboden( k );
+			if(  !g  ||  !g->get_weg( road_wt )  ||  g->is_halt()  ||  g->get_weg( road_wt )->get_ribi_unmasked() == 0  ) continue;
+			const char *err = use_tool( TOOL_BUILD_STATION, desc.c_str(), g->get_pos() );
+			halthandle_t h = g->get_halt();
+			if(  !h.is_bound()  ) continue;   // not a tile for a stop (a junction): the next one
+			last_stop_name = h->get_name();
+			logf("stopin %s at %d,%d: %s, name %s\n", village.c_str(), g->get_pos().x, g->get_pos().y, err && *err ? err : "built", last_stop_name.c_str());
+			return;
+		}
+	}
+	logf("ERROR stopin %s: no road takes a stop\n", village.c_str());
+	failures++;
+}
+
+// expect_boxvillage X0 Y0 X1 Y1 VILLAGE...: every town building in the box (not town or village halls) belongs to the
+// village of that name (or "core TOWN": to that town's core)
+static void cmd_expect_boxvillage(int x0, int y0, int x1, int y1, const std::string &village)
+{
+	int n = 0, bad = 0;
+	std::string first;
+	for(  int y = y0;  y <= y1;  y++  ) for(  int x = x0;  x <= x1;  x++  ) {
+		gebaeude_t *gb = building_at( x, y );
+		if(  !gb  ||  !gb->get_stadt()  ||  gb->is_townhall()  ||  gb->is_village_hall()  ) continue;
+		n++;
+		const std::string have = gb->get_village() ? gb->get_stadt()->get_village_name( gb->get_village() ) : std::string( "core " ) + gb->get_stadt()->get_name();
+		if(  have != village  ) { if(  bad++ == 0  ) first = std::string( koord(x, y).get_str() ) + " " + have; }
+	}
+	const bool ok = n > 0  &&  bad == 0;
+	logf("%s expect_boxvillage %d,%d-%d,%d %s: %d of %d elsewhere%s%s\n", ok ? "ok  " : "FAIL", x0, y0, x1, y1, village.c_str(), bad, n, bad ? ", first " : "", first.c_str());
+	if(  !ok  ) failures++;
+}
+
 // expect_placeholder X Y 0|1: a placeholder (road piece and public marker) is there
 static void cmd_expect_placeholder(int x, int y, int want)
 {
@@ -3034,6 +3169,32 @@ static void run_command(std::vector<char *> &a)
 	else if(  c=="villageinfo"  ) cmd_villageinfo( S(1) );
 	else if(  c=="expect_hall"  ) cmd_expect_hall( I(1), I(2) );
 	else if(  c=="expect_placeholder"  ) cmd_expect_placeholder( I(1), I(2), I(3) );
+	else if(  c=="villagereassign"  ||  c=="townreassign"  ) {
+		// villagereassign TOWN VILLAGE... X0 Y0 X1 Y1 (the last four are numbers)
+		std::string v;
+		const size_t last = a.size() - 4;
+		if(  c=="villagereassign"  ) for(size_t i=2;i<last;i++) v += std::string(i>2?" ":"")+a[i];
+		cmd_villagereassign( S(1), v, atoi(a[last]), atoi(a[last+1]), atoi(a[last+2]), atoi(a[last+3]) );
+	}
+	else if(  c=="newvillage"  ) cmd_newvillage( S(1), I(2), I(3) );
+	else if(  c=="villagetool"  ) {
+		std::string v, n; bool second = false;
+		for(size_t i=2;i<a.size();i++) { if(  !strcmp(a[i], "=")  ) { second = true; continue; } std::string &t = second ? n : v; t += std::string(t.empty()?"":" ")+a[i]; }
+		cmd_villagetool( S(1) ? S(1)[0] : '?', v, n );
+	}
+	else if(  c=="expect_shown"  ) {
+		std::string v, n; bool second = false;
+		for(size_t i=1;i<a.size();i++) { if(  !strcmp(a[i], "=")  ) { second = true; continue; } std::string &t = second ? n : v; t += std::string(t.empty()?"":" ")+a[i]; }
+		cmd_expect_shown( v, n );
+	}
+	else if(  c=="stopin"  ) cmd_stopin( I(1), I(2), I(3), I(4), S(5) ? S(5) : "" );
+	else if(  c=="expect_boxvillage"  ) { std::string n; for(size_t i=5;i<a.size();i++) n += std::string(i>5?" ":"")+a[i]; cmd_expect_boxvillage( I(1), I(2), I(3), I(4), n ); }
+	else if(  c=="expect_stopname"  ) {   // expect_stopname TEXT...: the last stopnear's name starts with TEXT
+		std::string n; for(size_t i=1;i<a.size();i++) n += std::string(i>1?" ":"")+a[i];
+		const bool ok = last_stop_name.compare( 0, n.size(), n ) == 0;
+		logf("%s expect_stopname %s: %s\n", ok ? "ok  " : "FAIL", n.c_str(), last_stop_name.c_str());
+		if(  !ok  ) failures++;
+	}
 	else if(  c=="expect_hallnamed"  ) { std::string n; for(size_t i=1;i<a.size();i++) n += std::string(i>1?" ":"")+a[i]; cmd_expect_hallnamed( n ); }
 	else if(  c=="expect_nearest"  ) cmd_expect_nearest( S(1) );
 	else if(  c=="marklimits"  ) cmd_expect_limits( S(1), true );
@@ -3086,7 +3247,21 @@ static void run_command(std::vector<char *> &a)
 	else if(  c=="expect_destring"  ) cmd_expect_destring( S(1), I(2), S(3), I(4) );
 	else if(  c=="expect_regionat"  ) cmd_expect_regionat( I(1), I(2), S(3) );
 	else if(  c=="expect_townregion"  ) cmd_expect_townregion( S(1), S(2) );
-	else if(  c=="citysnap"  ) cmd_citysnap( S(1), S(2) );
+	else if(  c=="citysnap"  ) cmd_citysnap( S(1), S(2), I(3) );
+	else if(  c=="villagesnap"  ) {   // villagesnap FILE VILLAGE...: the village's window over its hall
+		std::string n; for(size_t i=2;i<a.size();i++) n += std::string(i>2?" ":"")+a[i];
+		stadt_t *town = NULL;
+		const stadt_t::village_t *v = village_named( n, &town );
+		if(  !v  ) { logf("ERROR no village %s\n", n.c_str()); failures++; }
+		else {
+			destroy_all_win( true );
+			W->get_viewport()->change_world_position( ground( v->hall.x, v->hall.y )->get_pos() );
+			village_info_t::open( town, v->id );
+			for(  int i = 0;  i < 3;  i++  ) { W->get_view()->display( true ); win_display_flush( 0.0 ); }
+			dr_screenshot( S(1), 0, 0, display_get_width(), display_get_height() );
+			logf("villagesnap %s -> %s\n", n.c_str(), S(1));
+		}
+	}
 	else if(  c=="mapsnap"  ) cmd_mapsnap( S(1) );
 	else if(  c=="framesnap"  ) cmd_framesnap( S(1), S(2) );
 	else if(  c=="regiongaps"  ) cmd_regiongaps( I(1), I(2), I(3), I(4) );   // regiongaps [X0 Y0 X1 Y1]

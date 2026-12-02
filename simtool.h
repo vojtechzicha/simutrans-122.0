@@ -183,6 +183,18 @@ public:
 	waytype_t get_waytype() const OVERRIDE { return powerline_wt; }
 };
 
+/**
+ * Fork, villages: a village hall on the clicked tile starts a village of the town default_param names (its index);
+ * the new village's window opens on the client that built it. Public service only in network games.
+ */
+class tool_build_village_hall_t : public kartenboden_tool_t {
+public:
+	tool_build_village_hall_t() : kartenboden_tool_t(TOOL_BUILD_VILLAGE_HALL | GENERAL_TOOL) {}
+	char const* get_tooltip(player_t const*) const OVERRIDE;
+	char const* work(player_t*, koord3d) OVERRIDE;
+	bool is_init_network_safe() const OVERRIDE { return true; }
+};
+
 class tool_add_city_t : public kartenboden_tool_t {
 public:
 	tool_add_city_t() : kartenboden_tool_t(TOOL_ADD_CITY | GENERAL_TOOL) {}
@@ -248,8 +260,11 @@ public:
 	/// the town this tool works for, NULL if default_param names none
 	stadt_t *get_target_city() const;
 
-	/// is it the city window's tool working for this town?
-	static bool is_working_for( const stadt_t *city );
+	/// fork, villages: the village of that town ("TOWN,VILLAGE" in default_param), 0xFFFF for the whole town
+	uint16 get_target_village() const;
+
+	/// is it the city window's tool working for this town (the village window's: for this village)?
+	static bool is_working_for( const stadt_t *city, uint16 village = 0xFFFF );
 
 private:
 	/// tiles framed as preview while dragging (this client only)

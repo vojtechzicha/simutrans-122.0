@@ -1,0 +1,8 @@
+# Two okresy for tests/scenarios/villages_tools.txt on a 160 x 160 map: AreaA (west, code AA), AreaB (east, BB)
+level	1	Country
+level	2	Area
+region	1	0	-	-	-	Country
+region	2	1	AA	40	80	AreaA
+region	3	1	BB	120	80	AreaB
+ring	2	0,0 80,0 80,160 0,160
+ring	3	80,0 160,0 160,160 80,160

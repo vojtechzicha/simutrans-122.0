@@ -71,6 +71,7 @@
 #include "dataobj/settings.h"
 #include "dataobj/environment.h"
 #include "dataobj/regions.h"
+#include "dataobj/villages.h"
 #include "gui/region_overlay.h"
 #include "dataobj/schedule.h"
 #include "dataobj/route.h"
@@ -1675,6 +1676,46 @@ const char *tool_transformer_t::work( player_t *player, koord3d pos )
 /**
  * found a new city
  */
+const char *tool_build_village_hall_t::get_tooltip( const player_t * ) const
+{
+	const uint32 index = default_param ? atoi( default_param ) : 0xFFFFFFFFu;
+	const stadt_t *city = default_param  &&  index < welt->get_cities().get_count() ? welt->get_cities()[index] : NULL;
+	sprintf( toolstr, translator::translate( "New village of %s" ), city ? city->get_name() : "-" );
+	return toolstr;
+}
+
+
+const char *tool_build_village_hall_t::work( player_t *player, koord3d pos )
+{
+	const uint32 index = default_param ? atoi( default_param ) : 0xFFFFFFFFu;
+	stadt_t *city = default_param  &&  index < welt->get_cities().get_count() ? welt->get_cities()[index] : NULL;
+	if(  !city  ) {
+		return "";
+	}
+	if(  env_t::networkmode  &&  (player == NULL  ||  !player->is_public_service())  ) {
+		return "Only the public service can build village halls.";
+	}
+	const koord k = pos.get_2d();
+	grund_t *gr = welt->lookup_kartenboden( k );
+	if(  !gr  ||  gr->is_water()  ||  !gr->ist_natur()  ||  gr->hat_wege()  ||  gr->obj_count() > 0  ||  gr->get_grund_hang() != slope_t::flat  ) {
+		return NOTICE_UNSUITABLE_GROUND;
+	}
+	const building_desc_t *desc = hausbauer_t::get_village_hall( welt->get_timeline_year_month(), welt->get_climate( k ), (uint32)k.x * 7919u + (uint32)k.y * 104729u );
+	if(  !desc  ) {
+		return "The pakset has no village hall.";
+	}
+	gebaeude_t *gb = city->add_village( k, translator::translate( "New village" ), desc, village_tools_t::layout_facing_road( welt, k ) );
+	if(  !gb  ) {
+		return NOTICE_UNSUITABLE_GROUND;
+	}
+	region_manager_t::refresh_cities( welt );
+	if(  player == welt->get_active_player()  ) {
+		gb->show_info();
+	}
+	return NULL;
+}
+
+
 const char *tool_add_city_t::work( player_t *player, koord3d pos )
 {
 	// check funds
@@ -1922,18 +1963,22 @@ const char *tool_set_climate_t::do_work( player_t *player, const koord3d &start,
  * fork: make city buildings part of another town
  */
 
-// first tiles of the city buildings in k1..k2 that would join city; town halls of other towns stay
-static void find_buildings_to_reassign( const stadt_t *city, koord k1, koord k2, vector_tpl<gebaeude_t *> &found, bool &townhall )
+// first tiles of the city buildings in k1..k2 that would join city (fork, villages: or its village, 0xFFFF the whole
+// town); town halls stay, and in a village other villages' halls (a hall goes with its village to another town)
+static void find_buildings_to_reassign( const stadt_t *city, uint16 village, koord k1, koord k2, vector_tpl<gebaeude_t *> &found, bool &townhall )
 {
 	koord k;
 	for(  k.y = k1.y;  k.y <= k2.y;  k.y++  ) {
 		for(  k.x = k1.x;  k.x <= k2.x;  k.x++  ) {
 			const grund_t *gr = world()->lookup_kartenboden( k );
 			gebaeude_t *gb = gr ? gr->find<gebaeude_t>() : NULL;
-			if(  gb == NULL  ||  gb->get_fabrik()  ||  !gb->get_tile()->get_desc()->is_connected_with_town()  ||  gb->get_stadt() == city  ) {
+			if(  gb == NULL  ||  gb->get_fabrik()  ||  !gb->get_tile()->get_desc()->is_connected_with_town()  ) {
 				continue;
 			}
-			if(  gb->is_townhall()  ) {
+			if(  gb->get_stadt() == city  &&  (village == 0xFFFF  ||  gb->get_village() == village)  ) {
+				continue;
+			}
+			if(  gb->is_townhall()  ||  (village != 0xFFFF  &&  gb->is_village_hall())  ) {
 				townhall = true;
 				continue;
 			}
@@ -1973,10 +2018,23 @@ stadt_t *tool_reassign_city_t::get_target_city() const
 }
 
 
-bool tool_reassign_city_t::is_working_for( const stadt_t *city )
+uint16 tool_reassign_city_t::get_target_village() const
+{
+	const char *comma = default_param ? strchr( default_param, ',' ) : NULL;
+	if(  comma == NULL  ) {
+		return 0xFFFF;
+	}
+	const stadt_t *city = get_target_city();
+	const uint16 id = (uint16)atoi( comma + 1 );
+	// the core (0) or an existing village
+	return city  &&  (id == 0  ||  city->get_village( id )) ? id : 0xFFFF;
+}
+
+
+bool tool_reassign_city_t::is_working_for( const stadt_t *city, uint16 village )
 {
 	const tool_reassign_city_t *tool = static_cast<const tool_reassign_city_t *>( tool_t::general_tool[TOOL_REASSIGN_CITY] );
-	return city  &&  welt->get_tool( welt->get_active_player_nr() ) == tool  &&  tool->get_target_city() == city;
+	return city  &&  welt->get_tool( welt->get_active_player_nr() ) == tool  &&  tool->get_target_city() == city  &&  tool->get_target_village() == village;
 }
 
 
@@ -1990,7 +2048,8 @@ bool tool_reassign_city_t::shows_frames() const
 const char *tool_reassign_city_t::get_tooltip( const player_t * ) const
 {
 	const stadt_t *city = get_target_city();
-	sprintf( toolstr, translator::translate( "Reassign buildings to %s" ), city ? city->get_name() : "-" );
+	const uint16 village = get_target_village();
+	sprintf( toolstr, translator::translate( "Reassign buildings to %s" ), city ? (village != 0xFFFF ? city->get_village_display_name( village ) : city->get_name()) : "-" );
 	return toolstr;
 }
 
@@ -2020,8 +2079,8 @@ bool tool_reassign_city_t::init( player_t *player )
 	}
 	if(  shows_frames()  ) {
 		clear_preview();
-		if(  city != stadt_t::get_shown_city()  ) {
-			stadt_t::show_buildings_of( city );
+		if(  city != stadt_t::get_shown_city()  ||  get_target_village() != stadt_t::get_shown_village()  ) {
+			stadt_t::show_buildings_of( city, get_target_village() );
 		}
 	}
 	return true;
@@ -2056,7 +2115,7 @@ uint8 tool_reassign_city_t::is_valid_pos( player_t *player, const koord3d &pos, 
 		// a click on a building that can join moves it at once, anywhere else starts an area
 		vector_tpl<gebaeude_t *> found;
 		bool townhall = false;
-		find_buildings_to_reassign( city, pos.get_2d(), pos.get_2d(), found, townhall );
+		find_buildings_to_reassign( city, get_target_village(), pos.get_2d(), pos.get_2d(), found, townhall );
 		return found.empty() ? 2 : 3;
 	}
 	return 2;
@@ -2074,7 +2133,8 @@ void tool_reassign_city_t::mark_tiles( player_t *, const koord3d &start, const k
 	koord k2( max( start.x, end.x ), max( start.y, end.y ) );
 	vector_tpl<gebaeude_t *> found;
 	bool townhall = false;
-	find_buildings_to_reassign( city, k1, k2, found, townhall );
+	const uint16 village = get_target_village();
+	find_buildings_to_reassign( city, village, k1, k2, found, townhall );
 
 	// frame what would join, count it per town it leaves
 	vector_tpl<const stadt_t *> towns;
@@ -2094,8 +2154,8 @@ void tool_reassign_city_t::mark_tiles( player_t *, const koord3d &start, const k
 		vector_tpl<gebaeude_t *> tiles;
 		get_building_tiles( gb, tiles );
 		FOR( vector_tpl<gebaeude_t *>, const t, tiles ) {
-			// the town's own weight of a tile, as get_einwohner() counts it
-			citizens += ( t->get_tile()->get_desc()->get_level() + 1 ) * 6;
+			// the town's own weight of a tile, as get_einwohner() counts it (a hall: half the target's town hall)
+			citizens += ( (t->is_village_hall() ? city->get_village_hall_level() : t->get_tile()->get_desc()->get_level()) + 1 ) * 6;
 			if(  shows_frames()  ) {
 				const koord k = t->get_pos().get_2d();
 				preview_tiles.append( k );
@@ -2109,20 +2169,20 @@ void tool_reassign_city_t::mark_tiles( player_t *, const koord3d &start, const k
 		buf.append( translator::translate( "No buildings of other towns here" ) );
 	}
 	else {
-		buf.printf( translator::translate( "To %s: %u buildings, about %d citizens" ), city->get_name(), found.get_count(), citizens );
+		buf.printf( translator::translate( "To %s: %u buildings, about %d citizens" ), village != 0xFFFF ? city->get_village_display_name( village ) : city->get_name(), found.get_count(), citizens );
 		buf.append( " (" );
 		for(  uint32 i = 0;  i < towns.get_count();  i++  ) {
 			if(  i == 3  ) {
 				buf.printf( translator::translate( "%u more" ), towns.get_count() - 3 );
 				break;
 			}
-			buf.printf( "%s%s %u", i > 0 ? ", " : "", towns[i] ? towns[i]->get_name() : translator::translate( "no town" ), counts[i] );
+			buf.printf( "%s%s %u", i > 0 ? ", " : "", towns[i] ? (towns[i] == city ? translator::translate( "this town" ) : towns[i]->get_name()) : translator::translate( "no town" ), counts[i] );
 		}
 		buf.append( ")" );
 	}
 	if(  townhall  ) {
 		buf.append( ", " );
-		buf.append( translator::translate( "town halls stay" ) );
+		buf.append( translator::translate( village != 0xFFFF ? "town and village halls stay" : "town halls stay" ) );
 	}
 	tstrncpy( toolstr, buf, sizeof( toolstr ) );
 	win_set_static_tooltip( toolstr );
@@ -2140,7 +2200,8 @@ const char *tool_reassign_city_t::do_work( player_t *player, const koord3d &star
 	koord k2( max( start.x, last.x ), max( start.y, last.y ) );
 	vector_tpl<gebaeude_t *> found;
 	bool townhall = false;
-	find_buildings_to_reassign( city, k1, k2, found, townhall );
+	const uint16 village = get_target_village();
+	find_buildings_to_reassign( city, village, k1, k2, found, townhall );
 	if(  found.empty()  ) {
 		return NULL;
 	}
@@ -2148,18 +2209,40 @@ const char *tool_reassign_city_t::do_work( player_t *player, const koord3d &star
 	vector_tpl<stadt_t *> changed;
 	changed.append( city );
 	FOR( vector_tpl<gebaeude_t *>, const gb, found ) {
-		if(  stadt_t *from = gb->get_stadt()  ) {
+		stadt_t *from = gb->get_stadt();
+		if(  from  &&  from != city  &&  gb->is_village_hall()  ) {
+			// fork, villages: a hall moves with its whole village
 			changed.append_unique( from );
-			// every tile is a member of its own
+			from->move_village_to( gb->get_village(), city );
+			continue;
+		}
+		if(  from != city  ) {
+			if(  from  ) {
+				changed.append_unique( from );
+				// every tile is a member of its own
+				vector_tpl<gebaeude_t *> tiles;
+				get_building_tiles( gb, tiles );
+				FOR( vector_tpl<gebaeude_t *>, const t, tiles ) {
+					from->remove_gebaeude_from_stadt( t );
+				}
+			}
+			city->add_gebaeude_to_stadt( gb );
+		}
+		if(  village != 0xFFFF  ) {
+			// fork, villages: every tile into the chosen village
 			vector_tpl<gebaeude_t *> tiles;
 			get_building_tiles( gb, tiles );
 			FOR( vector_tpl<gebaeude_t *>, const t, tiles ) {
-				from->remove_gebaeude_from_stadt( t );
+				t->set_village( village );
 			}
 		}
-		city->add_gebaeude_to_stadt( gb );
 	}
-	stadt_t::update_targets_after_reassign( changed );
+	if(  changed.get_count() > 1  ) {
+		stadt_t::update_targets_after_reassign( changed );
+	}
+	if(  shows_frames()  &&  village != 0xFFFF  ) {
+		stadt_t::show_buildings_of( city, village );
+	}
 	DBG_MESSAGE( "tool_reassign_city_t::do_work()", "%u buildings to %s", found.get_count(), city->get_name() );
 	return NULL;
 }
@@ -8520,6 +8603,43 @@ bool tool_change_city_t::init( player_t *player )
 				}
 			}
 		}
+		return false;
+	}
+	if(  default_param  &&  (*default_param == 'L'  ||  *default_param == 'X'  ||  *default_param == 'N')  &&  2 <= sscanf( default_param + 1, "%hi,%hi", &k.x, &k.y )  ) {
+		// fork, villages: change the look of (L), remove (X) or rename (N: "NX,Y,name") the village of the hall at k
+		grund_t *gr = welt->lookup_kartenboden( k );
+		gebaeude_t *gb = gr ? gr->find<gebaeude_t>() : NULL;
+		stadt_t *st = gb  &&  gb->is_village_hall() ? gb->get_stadt() : NULL;
+		if(  !st  ) {
+			return false;
+		}
+		if(  *default_param == 'X'  ) {
+			hausbauer_t::remove( welt->get_public_player(), gb );
+			region_manager_t::refresh_cities( welt );
+		}
+		else if(  *default_param == 'N'  ) {
+			const char *name = strchr( default_param, ',' );
+			name = name ? strchr( name + 1, ',' ) : NULL;
+			if(  name  &&  name[1]  ) {
+				st->rename_village( gb->get_village(), name + 1 );
+			}
+		}
+		else {
+			// the next hall of those available here, as hausbauer_t::get_village_hall orders them
+			const building_desc_t *now = gb->get_tile()->get_desc();
+			const uint32 seed = (uint32)k.x * 7919u + (uint32)k.y * 104729u;
+			for(  uint32 skip = 0;  skip < 16;  skip++  ) {
+				if(  hausbauer_t::get_village_hall( welt->get_timeline_year_month(), welt->get_climate( k ), seed, skip ) == now  ) {
+					const building_desc_t *next = hausbauer_t::get_village_hall( welt->get_timeline_year_month(), welt->get_climate( k ), seed, skip + 1 );
+					if(  next  &&  next != now  ) {
+						gb->set_tile( next->get_tile( gb->get_tile()->get_layout(), 0, 0 ), false );
+						gr->calc_image();
+					}
+					break;
+				}
+			}
+		}
+		stadt_t::refresh_village_texts();
 		return false;
 	}
 	if(  3!=sscanf( default_param, "g%hi,%hi,%hi", &k.x, &k.y, &allow_growth )  ) {

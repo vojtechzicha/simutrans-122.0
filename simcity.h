@@ -136,6 +136,7 @@ private:
 
 	// fork: town whose buildings are framed, and the framed tiles (see show_buildings_of)
 	static stadt_t *shown_city;
+	static uint16 shown_village;
 	static vector_tpl<koord> shown_tiles;
 
 	koord pos;             // Gruendungsplanquadrat der City
@@ -439,7 +440,9 @@ public:
 	 * (this client only, nothing in the game depends on it); NULL removes them.
 	 * Kept up to date as buildings join or leave that town, rotated with the map.
 	 */
-	static void show_buildings_of( stadt_t *city );
+	static void show_buildings_of( stadt_t *city, uint16 village = 0xFFFF );
+	/// fork, villages: the village whose buildings are framed (0xFFFF: the whole town)
+	static uint16 get_shown_village() { return shown_village; }
 	static const stadt_t *get_shown_city() { return shown_city; }
 	/// fork: frame one ground tile or take its frame off (display only)
 	static void set_tile_framed( koord k, bool framed );
@@ -570,6 +573,7 @@ public:
 		uint16 id;          ///< stable within the town; buildings keep it
 		koord hall;         ///< the hall's tile
 		plainstring name;
+		plainstring display;   ///< the name, with the code of its okres when the name occurs more than once (not saved)
 	};
 
 private:
@@ -583,6 +587,9 @@ public:
 	const char *get_village_name( uint16 id ) const;
 	/// the village whose hall is nearest to k (the town hall stands for the core, 0)
 	uint16 nearest_village( koord k ) const;
+	/// the village of the place k: of the nearest building of this town within 4 tiles (so buildings moved by hand
+	/// count), else the one with the nearest hall
+	uint16 village_at( koord k ) const;
 	/// a hall counts as half its town hall (at least 1)
 	sint32 get_village_hall_level() const;
 	/// the level a building of a town counts with: its own, a village hall's from its town hall
@@ -598,6 +605,21 @@ public:
 	uint32 count_village_buildings( uint16 id ) const;
 	/// the halls' weight follows the town hall (after it changed)
 	void refresh_village_hall_weights();
+
+	/// the name to show: "Chrášťany [KO]" where several places on the map share the name, the town's for the core
+	const char *get_village_display_name( uint16 id ) const;
+
+	/**
+	 * Every village's shown name (with its okres code where the name occurs more than once among the villages and
+	 * towns of the map) and the text on its hall's tile; after loading, importing regions and any village change.
+	 */
+	static void refresh_village_texts();
+
+	/// bumped on every change of villages anywhere (windows that list them)
+	static uint32 village_change_count;
+
+	/// the village (hall and buildings) moves to another town, under a new id there; returns the new id
+	uint16 move_village_to( uint16 id, stadt_t *to );
 
 public:
 	/// fork, regions: the region of this city (0 = none) and where it came from (region_manager_t::source_t)

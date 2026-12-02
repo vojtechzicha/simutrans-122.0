@@ -497,6 +497,8 @@ const char *region_manager_t::import_file( karte_t *welt, const char *path, cons
 		}
 	}
 	assign_cities( welt );
+	// the okres codes of repeated village names
+	stadt_t::refresh_village_texts();
 
 	if(  report_path  ) {
 		if(  FILE *r = fopen( report_path, "w" )  ) {

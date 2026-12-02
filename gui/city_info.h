@@ -52,6 +52,14 @@ private:
 
 	gui_tab_panel_t year_month_tabs;
 	gui_aligned_container_t container_year, container_month;
+
+	/// fork, villages: the town's villages (a tab beside the charts) and a button for a new one
+	gui_aligned_container_t container_villages;
+	button_t new_village;
+	uint32 village_change_count;
+	vector_tpl<button_t*> village_buttons;
+	vector_tpl<uint16> village_ids;
+	void fill_villages();
 	gui_chart_t chart, mchart;                ///< Year and month history charts
 
 	gui_city_minimap_t *pax_map;
@@ -92,6 +100,9 @@ public:
 	bool infowin_event(event_t const*) OVERRIDE;
 
 	void update_data();
+
+	/// fork: shows that tab of the charts (2: the villages), for tests
+	void show_tab( int i ) { year_month_tabs.set_active_tab_index( i ); }
 
 	/**
 	 * Does this window need a min size button in the title bar?

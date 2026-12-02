@@ -152,6 +152,7 @@ uint32 village_tools_t::convert( karte_t *welt, const char *report_path, bool dr
 	FOR( vector_tpl<stadt_t*>, const s, towns ) {
 		s->assign_villages_by_distance();
 	}
+	stadt_t::refresh_village_texts();
 	if(  !towns.empty()  ) {
 		// the halls' inhabitants count in the rings of every town
 		region_manager_t::refresh_cities( welt );

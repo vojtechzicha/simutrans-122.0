@@ -5909,6 +5909,8 @@ DBG_MESSAGE("karte_t::load()", "laden_abschliesen for tiles finished" );
 		INT_CHECK("simworld 1278");
 	}
 	swap(stadt, new_weighted_stadt);
+	// fork, villages: the shown names (okres codes of repeated names) are not saved
+	stadt_t::refresh_village_texts();
 	DBG_MESSAGE("karte_t::load()", "cities initialized");
 
 	ls.set_progress( (get_size().y*3)/2+256+get_size().y/4 );

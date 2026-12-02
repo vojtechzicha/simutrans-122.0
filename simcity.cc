@@ -45,6 +45,7 @@
 #include "bauer/wegbauer.h"
 #include "bauer/brueckenbauer.h"
 #include "bauer/hausbauer.h"
+#include "tpl/stringhashtable_tpl.h"
 #include "bauer/fabrikbauer.h"
 #include "utils/cbuffer_t.h"
 #include "utils/simrandom.h"
@@ -602,7 +603,7 @@ void stadt_t::add_gebaeude_to_stadt(const gebaeude_t* gb, bool ordered)
 
 						add_gb->set_stadt(this);
 						add_gb->set_village( village );
-						if(  this == shown_city  ) {
+						if(  this == shown_city  &&  (shown_village == 0xFFFF  ||  shown_village == village)  ) {
 							shown_tiles.append( pos + k );
 							set_tile_framed( pos + k, true );
 						}
@@ -693,6 +694,26 @@ uint16 stadt_t::nearest_village( koord k ) const
 }
 
 
+uint16 stadt_t::village_at( koord k ) const
+{
+	for(  sint16 r = 0;  r <= 4;  r++  ) {
+		for(  sint16 dy = -r;  dy <= r;  dy++  ) {
+			for(  sint16 dx = -r;  dx <= r;  dx++  ) {
+				if(  max( abs( dx ), abs( dy ) ) != r  ) {
+					continue;
+				}
+				const grund_t *gr = welt->lookup_kartenboden( k + koord( dx, dy ) );
+				const gebaeude_t *gb = gr ? gr->find<gebaeude_t>() : NULL;
+				if(  gb  &&  gb->get_stadt() == this  &&  !gb->is_townhall()  ) {
+					return gb->get_village();
+				}
+			}
+		}
+	}
+	return nearest_village( k );
+}
+
+
 sint32 stadt_t::get_village_hall_level() const
 {
 	const grund_t *gr = welt->lookup_kartenboden( pos );
@@ -730,7 +751,7 @@ gebaeude_t *stadt_t::add_village( koord k, const char *name, const building_desc
 	gb->set_village( v.id );
 	add_gebaeude_to_stadt( gb );
 	// the name on the map, as a town's on its town hall
-	welt->lookup_kartenboden( k )->set_text( name );
+	refresh_village_texts();
 	return gb;
 }
 
@@ -743,6 +764,7 @@ void stadt_t::remove_village( uint16 id )
 				gr->set_text( NULL );
 			}
 			villages.remove_at( i );
+			refresh_village_texts();
 			break;
 		}
 	}
@@ -759,11 +781,9 @@ void stadt_t::rename_village( uint16 id, const char *name )
 	FOR( vector_tpl<village_t>, &v, villages ) {
 		if(  v.id == id  ) {
 			v.name = name;
-			if(  grund_t *gr = welt->lookup_kartenboden( v.hall )  ) {
-				gr->set_text( name );
-			}
 		}
 	}
+	refresh_village_texts();
 }
 
 
@@ -791,6 +811,96 @@ uint32 stadt_t::count_village_buildings( uint16 id ) const
 }
 
 
+const char *stadt_t::get_village_display_name( uint16 id ) const
+{
+	const village_t *v = id ? get_village( id ) : NULL;
+	if(  v  &&  v->display.c_str()  &&  *v->display.c_str()  ) {
+		return v->display.c_str();
+	}
+	return get_village_name( id );
+}
+
+
+void stadt_t::refresh_village_texts()
+{
+	village_change_count++;
+	// how often each name occurs among the villages and towns of the map
+	stringhashtable_tpl<uint32> count;
+	FOR( weighted_vector_tpl<stadt_t*>, const s, welt->get_cities() ) {
+		count.set( s->get_name(), count.get( s->get_name() ) + 1 );
+		FOR( vector_tpl<village_t>, const &v, s->villages ) {
+			if(  v.name.c_str()  ) {
+				count.set( v.name.c_str(), count.get( v.name.c_str() ) + 1 );
+			}
+		}
+	}
+	FOR( weighted_vector_tpl<stadt_t*>, const s, welt->get_cities() ) {
+		FOR( vector_tpl<village_t>, &v, s->villages ) {
+			const char *name = v.name.c_str() ? v.name.c_str() : "";
+			cbuffer_t buf;
+			buf.append( name );
+			if(  count.get( name ) > 1  ) {
+				// the code of the okres the hall stands in (the deepest region with a code)
+				for(  uint16 r = region_manager_t::get_at( v.hall );  r != 0;  r = region_manager_t::get( r )->parent  ) {
+					const char *code = region_manager_t::get( r )->code.c_str();
+					if(  code  &&  *code  ) {
+						buf.printf( " [%s]", code );
+						break;
+					}
+				}
+			}
+			v.display = buf.get_str();
+			if(  grund_t *gr = welt->lookup_kartenboden( v.hall )  ) {
+				const gebaeude_t *gb = gr->find<gebaeude_t>();
+				if(  gb  &&  gb->is_village_hall()  &&  (!gr->get_text()  ||  strcmp( gr->get_text(), v.display.c_str() ))  ) {
+					gr->set_text( v.display.c_str() );
+				}
+			}
+		}
+	}
+}
+
+
+uint16 stadt_t::move_village_to( uint16 id, stadt_t *to )
+{
+	const village_t *v = get_village( id );
+	if(  !v  ||  !to  ||  to == this  ) {
+		return id;
+	}
+	village_t moved = *v;
+	// its buildings, the hall too
+	vector_tpl<gebaeude_t*> members;
+	FOR( weighted_vector_tpl<gebaeude_t*>, const gb, buildings ) {
+		if(  gb->get_village() == id  ) {
+			members.append( gb );
+		}
+	}
+	for(  uint32 i = 0;  i < villages.get_count();  i++  ) {
+		if(  villages[i].id == id  ) {
+			villages.remove_at( i );
+			break;
+		}
+	}
+	moved.id = ++to->next_village_id;
+	to->villages.append( moved );
+	// every tile leaves, each building joins once by its first tile (add_gebaeude_to_stadt takes all its tiles)
+	vector_tpl<gebaeude_t*> firsts;
+	FOR( vector_tpl<gebaeude_t*>, const gb, members ) {
+		remove_gebaeude_from_stadt( gb );
+		firsts.append_unique( gb->get_first_tile() );
+	}
+	FOR( vector_tpl<gebaeude_t*>, const gb, firsts ) {
+		gb->set_village( moved.id );
+		to->add_gebaeude_to_stadt( gb );
+	}
+	FOR( vector_tpl<gebaeude_t*>, const gb, members ) {
+		gb->set_village( moved.id );
+	}
+	refresh_village_texts();
+	return moved.id;
+}
+
+
 void stadt_t::refresh_village_hall_weights()
 {
 	vector_tpl<gebaeude_t*> halls;
@@ -806,6 +916,8 @@ void stadt_t::refresh_village_hall_weights()
 
 
 stadt_t *stadt_t::shown_city = NULL;
+uint16 stadt_t::shown_village = 0xFFFF;
+uint32 stadt_t::village_change_count = 0;
 vector_tpl<koord> stadt_t::shown_tiles;
 
 
@@ -833,16 +945,20 @@ bool stadt_t::keeps_frame( const grund_t *gr )
 }
 
 
-void stadt_t::show_buildings_of( stadt_t *city )
+void stadt_t::show_buildings_of( stadt_t *city, uint16 village )
 {
 	FOR( vector_tpl<koord>, const k, shown_tiles ) {
 		set_tile_framed( k, false );
 	}
 	shown_tiles.clear();
 	shown_city = city;
+	shown_village = village;
 	if(  city  ) {
-		// every tile of a building is in the list
+		// every tile of a building is in the list (fork, villages: of that village only)
 		FOR( weighted_vector_tpl<gebaeude_t *>, const gb, city->buildings ) {
+			if(  village != 0xFFFF  &&  gb->get_village() != village  ) {
+				continue;
+			}
 			const koord k = gb->get_pos().get_2d();
 			shown_tiles.append( k );
 			set_tile_framed( k, true );

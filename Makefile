@@ -382,6 +382,7 @@ SOURCES += gui/platform_info.cc
 SOURCES += gui/platform_cards.cc
 SOURCES += gui/region_overlay.cc
 SOURCES += gui/regions_frame.cc
+SOURCES += gui/village_info.cc
 SOURCES += gui/depot_frame.cc
 SOURCES += gui/depotlist_frame.cc
 SOURCES += gui/display_settings.cc

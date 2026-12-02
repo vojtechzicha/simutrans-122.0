@@ -47,7 +47,42 @@ a town around a village hall; it does not change where passengers go (it counts 
   Louny 19/11/35/35, Pelhřimov 10/0/45/45.
 - Export: `villages` per city (id, name, hall, buildings).
 
+## Names
+- `village_t::display`: the name, with the code of the okres the hall stands in (the deepest region with a code) when
+  the name occurs more than once among the map's villages and towns ("Bystřice [BN]", the owner's stop-name
+  convention). `refresh_village_texts` (after loading, a regions import, the conversion and every village change;
+  bumps `stadt_t::village_change_count` for windows) sets it and the hall tile's text.
+- New stops (`haltestelle_t::create_name`) use the shown name of `village_at( k )`: the village of the nearest
+  building of the town within 4 tiles (so buildings moved by hand count), else of the nearest hall. Existing stop
+  names do not change.
+- A building's info window says "Village: ...".
+
+## Windows and tools
+- Village window (`gui/village_info.*`, opened by the hall's info click and the town window's Villages tab; one per
+  village, magic = town address + 1 + id): the name (renamed through `TOOL_CHANGE_CITY` "NX,Y,name"), its town (a
+  button to the town window), its region path and buildings; Reassign buildings, Other look (`TOOL_CHANGE_CITY`
+  "LX,Y": the next hall of those available that year and climate, the same layout), Remove village ("XX,Y": the hall
+  is torn down). Closes itself when the village is gone.
+- Town window: a Villages tab beside the charts: New village (`TOOL_BUILD_VILLAGE_HALL`, default_param the town's
+  index: a hall on the clicked free flat tile, named "New village", facing a road; its window opens on the client that
+  built it; public service only in network games), the core and every village with its building count, a button to
+  its hall and one to its window.
+- Reassign tool (`tool_reassign_city_t`): default_param "TOWN" (the town window, as before) or "TOWN,VILLAGE" (the
+  village window; 0 the core): the buildings in the box go into that village (of another town: into the town first);
+  town halls stay, and other villages' halls in the village mode; the frames show the village's buildings only
+  (`stadt_t::show_buildings_of( city, village )`). In the town mode a hall of another town takes its whole village
+  along (`stadt_t::move_village_to`: the village gets a new id in the new town, its buildings follow).
+
 ## Tests
+`tests/scenarios/villages_tools.txt`: a name in two okresy shown with their codes (and on the hall's tile), plain after
+renaming one; the village window's reassign of a box (town hall stays); the town window's reassign of another town's
+hall moves its village; New village, rename, other look, remove; a new stop among buildings moved into a village takes
+its name; save/load. Harness: `villagereassign TOWN VILLAGE|core X0 Y0 X1 Y1`, `townreassign TOWN X0 Y0 X1 Y1`,
+`newvillage TOWN X Y`, `villagetool L|X|N VILLAGE [= NAME]`, `expect_shown VILLAGE = TEXT`, `expect_boxvillage X0 Y0
+X1 Y1 VILLAGE|core TOWN`, `stopin X0 Y0 X1 Y1 STOPDESC`, `expect_stopname TEXT`, `villagesnap FILE VILLAGE`,
+`citysnap NAME FILE TAB`.
+
+## Tests (core)
 `tests/scenarios/villages_basic.txt` (addon `fork-villages-placeholder`): four placeholders around a town (two in it,
 one 90 tiles out, one "jih: směr Alpha"); a dry run changes nothing; the conversion gives three villages (halls at
 half the town hall, customers of the far reach), the fourth stays; every building with its nearest hall; the far hall

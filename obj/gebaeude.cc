@@ -23,6 +23,7 @@ static pthread_mutex_t add_to_city_mutex = PTHREAD_MUTEX_INITIALIZER;
 #include "../simhalt.h"
 #include "../gui/simwin.h"
 #include "../simcity.h"
+#include "../gui/village_info.h"
 #include "../player/simplay.h"
 #include "../simdebug.h"
 #include "../simintr.h"
@@ -552,6 +553,11 @@ void gebaeude_t::show_info()
 		ptr.fab->open_info_window();
 		return;
 	}
+	// fork, villages: a hall opens its village
+	if(  is_village_hall()  &&  get_stadt()  ) {
+		village_info_t::open( get_stadt(), village );
+		return;
+	}
 	int old_count = win_get_open_count();
 	bool special = is_headquarter() || is_townhall();
 
@@ -748,6 +754,10 @@ void gebaeude_t::info(cbuffer_t & buf) const
 		// belongs to which city?
 		if(  !is_factory  &&  ptr.stadt != NULL  ) {
 			buf.printf(translator::translate("Town: %s\n"), ptr.stadt->get_name());
+			// fork, villages
+			if(  village  &&  ptr.stadt->get_village( village )  ) {
+				buf.printf( translator::translate( "Village: %s\n" ), ptr.stadt->get_village_display_name( village ) );
+			}
 		}
 
 		if(  !get_tile()->get_desc()->is_transport_building()  ) {

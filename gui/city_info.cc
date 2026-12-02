@@ -19,6 +19,7 @@
 #include "../tpl/array2d_tpl.h"
 
 #include "city_info.h"
+#include "village_info.h"
 #include "minimap.h"
 #include "components/gui_button_to_chart.h"
 
@@ -230,6 +231,11 @@ void city_info_t::init()
 	// tab (month/year)
 	year_month_tabs.add_tab(&container_year, translator::translate("Years"));
 	year_month_tabs.add_tab(&container_month, translator::translate("Months"));
+	// fork, villages
+	year_month_tabs.add_tab( &container_villages, translator::translate( "Villages" ) );
+	container_villages.set_table_layout( 1, 0 );
+	village_change_count = 0xFFFFFFFFu;
+	fill_villages();
 	add_component(&year_month_tabs);
 	// .. put the same buttons in both containers
 	button_t* buttons[MAX_CITY_HISTORY-1];
@@ -469,6 +475,51 @@ void city_info_t::update_region_labels()
 }
 
 
+void city_info_t::fill_villages()
+{
+	village_change_count = stadt_t::village_change_count;
+	container_villages.remove_all();
+	village_buttons.clear();
+	village_ids.clear();
+	new_village.init( button_t::roundbox_state | button_t::flexible, "New village" );
+	new_village.set_tooltip( translator::translate( "Click a free tile on the map for the village hall" ) );
+	new_village.add_listener( this );
+	container_villages.add_component( &new_village );
+	container_villages.add_table( 3, 0 );
+	cbuffer_t buf;
+	// the core, then the villages by name
+	vector_tpl<const stadt_t::village_t*> sorted;
+	FOR( vector_tpl<stadt_t::village_t>, const &v, city->get_villages() ) {
+		uint32 i = 0;
+		while(  i < sorted.get_count()  &&  strcmp( sorted[i]->name.c_str() ? sorted[i]->name.c_str() : "", v.name.c_str() ? v.name.c_str() : "" ) < 0  ) {
+			i++;
+		}
+		sorted.insert_at( i, &v );
+	}
+	container_villages.new_component<gui_empty_t>();
+	container_villages.new_component<gui_label_t>( city->get_name() );
+	gui_label_buf_t *core = container_villages.new_component<gui_label_buf_t>();
+	core->buf().printf( translator::translate( "%u buildings" ), city->count_village_buildings( 0 ) );
+	core->update();
+	FOR( vector_tpl<const stadt_t::village_t*>, const v, sorted ) {
+		button_t *pos = container_villages.new_component<button_t>();
+		pos->set_typ( button_t::posbutton_automatic );
+		pos->set_targetpos( v->hall );
+		button_t *b = container_villages.new_component<button_t>();
+		b->init( button_t::roundbox | button_t::flexible, NULL );
+		b->set_text( v->display.c_str() && *v->display.c_str() ? v->display.c_str() : v->name.c_str() );
+		b->add_listener( this );
+		village_buttons.append( b );
+		village_ids.append( v->id );
+		gui_label_buf_t *lb = container_villages.new_component<gui_label_buf_t>();
+		lb->buf().printf( translator::translate( "%u buildings" ), city->count_village_buildings( v->id ) );
+		lb->update();
+	}
+	container_villages.end_table();
+	reset_min_windowsize();
+}
+
+
 void city_info_t::update_reassign_button()
 {
 	reassign.pressed = tool_reassign_city_t::is_working_for( city );
@@ -483,6 +534,11 @@ void city_info_t::draw(scr_coord pos, scr_size size)
 	chart.set_seed(welt->get_last_year());
 	update_labels();
 	update_reassign_button();
+	// fork, villages
+	if(  village_change_count != stadt_t::village_change_count  ) {
+		fill_villages();
+	}
+	new_village.pressed = welt->get_tool( welt->get_active_player_nr() ) == tool_t::general_tool[TOOL_BUILD_VILLAGE_HALL];
 	if(  !region_manager_t::is_empty()  &&  region_box.count_elements() > 0  ) {
 		if(  region_change_count != region_manager_t::get_change_count()  ) {
 			fill_region_box();
@@ -516,6 +572,26 @@ bool city_info_t::action_triggered( gui_action_creator_t *comp,value_t /* */)
 		}
 		update_reassign_button();
 		return true;
+	}
+	if(  comp==&new_village  ) {
+		// fork, villages: the hall tool for this town
+		if(  welt->get_tool( welt->get_active_player_nr() ) == tool_t::general_tool[TOOL_BUILD_VILLAGE_HALL]  ) {
+			welt->set_tool( tool_t::general_tool[TOOL_QUERY], welt->get_active_player() );
+		}
+		else {
+			static char village_param[16];
+			sprintf( village_param, "%u", welt->get_cities().index_of( city ) );
+			tool_t *tool = tool_t::general_tool[TOOL_BUILD_VILLAGE_HALL];
+			tool->set_default_param( village_param );
+			welt->set_tool( tool, welt->get_active_player() );
+		}
+		return true;
+	}
+	for(  uint32 i = 0;  i < village_buttons.get_count();  i++  ) {
+		if(  comp == village_buttons[i]  ) {
+			village_info_t::open( city, village_ids[i] );
+			return true;
+		}
 	}
 	if(  comp==&region_box  ) {
 		// fork, regions: through the tool, so a network game changes it everywhere

@@ -80,6 +80,7 @@ enum {
 	TOOL_LANDSCAPE, // fork: level, raise, lower, ramp or smooth an area
 	TOOL_MOVE_HALT_NAME, // fork: show a stop's name on another of its tiles
 	TOOL_NUMBER_PLATFORM, // fork: click a track or stand of a stop to type its number in the stop window
+	TOOL_BUILD_VILLAGE_HALL, // fork: a village hall on the clicked tile starts a village of the town (default_param)
 	GENERAL_TOOL_COUNT,
 	GENERAL_TOOL = 0x1000
 };

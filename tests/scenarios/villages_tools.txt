@@ -1,0 +1,54 @@
+# addons: fork-villages-placeholder
+# Villages, the windows' tools (documentation/fork-features/villages.md): a name that two villages share is shown with
+# the code of the okres each hall stands in ("Lhota [AA]"), on the hall's tile too, and plain again once the other is
+# renamed. The village window's Reassign buildings moves the buildings of a box into the village (town halls stay);
+# the town window's moves a hall of another town with its whole village. The town window's New village builds a hall
+# ("New village"), which the village window renames, gives another look and removes (its buildings go to the nearest
+# other hall). New stops take the name of the village of the nearest building (moved by hand or not). Save and load keep all of it. Before: no
+# village tools (the reassign tool moved a hall on its own, without its village).
+newworld 160 160
+town Alpha 40 40 3000
+town Beta 120 120 3000
+regions layouts/villages_regions.tsv
+placeholder 28 28 Lhota
+placeholder 54 54 Ves
+placeholder 128 126 Lhota
+villages convert
+expect_villages Alpha 2
+expect_villages Beta 1
+expect_shown Lhota = Lhota [AA]
+expect_shown Ves = Ves
+expect_nearest Alpha
+# a box around Alpha's centre into Ves (the town hall stays in the core)
+villagereassign Alpha Ves 34 34 46 46
+expect_boxvillage 34 34 46 46 Ves
+villageinfo Alpha
+# Beta's town window takes Alpha's Lhota with its buildings
+townreassign Beta 27 27 29 29
+expect_villages Alpha 1
+expect_villages Beta 2
+villageinfo Beta
+# rename one Lhota: both shown plain
+villagetool N Lhota = Horní Lhota
+expect_shown Horní Lhota = Horní Lhota
+expect_shown Lhota = Lhota
+# a new village in Alpha, renamed, another look, then removed
+newvillage Alpha 62 40
+expect_villages Alpha 2
+expect_hallnamed New village
+villagetool N New village = Nová Ves
+expect_shown Nová Ves = Nová Ves
+villagetool L Nová Ves
+expect_hallnamed Nová Ves
+villagetool X Nová Ves
+expect_villages Alpha 1
+expect_boxvillage 34 34 46 46 Ves
+# a stop among the buildings moved into Ves takes its name
+stopin 37 37 43 43 CZR-Stops-ODIS_Bus-Empty-L
+expect_stopname Ves
+save villages_t
+load villages_t
+expect_villages Beta 2
+expect_shown Horní Lhota = Horní Lhota
+expect_boxvillage 34 34 46 46 Ves
+expect_nearest Beta
