@@ -3035,6 +3035,28 @@ static void cmd_expect_boxvillage(int x0, int y0, int x1, int y1, const std::str
 	if(  !ok  ) failures++;
 }
 
+// villagestats: all villages: halls on a slope, served for passengers by a stop in the Reach, only by the far reach,
+// or by none
+static void cmd_villagestats()
+{
+	int halls = 0, sloped = 0, reach = 0, far = 0, none = 0;
+	FOR(weighted_vector_tpl<stadt_t*>, const st, W->get_cities()) {
+		FOR( vector_tpl<stadt_t::village_t>, const &v, st->get_villages() ) {
+			halls++;
+			const grund_t *gr = W->lookup_kartenboden( v.hall );
+			if(  gr  &&  gr->get_grund_hang()  ) sloped++;
+			const planquadrat_t *pl = W->access( v.hall );
+			bool in_reach = false, in_far = false;
+			const uint8 n = pl->get_haltlist_count(), stock = n - pl->get_far_count();
+			for(  uint8 i = 0;  i < n;  i++  ) {
+				if(  pl->is_serving( i, goods_manager_t::INDEX_PAS )  ) { if(  i < stock  ) in_reach = true; else in_far = true; }
+			}
+			if(  in_reach  ) reach++; else if(  in_far  ) far++; else none++;
+		}
+	}
+	logf("villagestats: %d halls, %d on a slope; passengers: %d in the Reach of a stop, %d by the far reach only, %d not served\n", halls, sloped, reach, far, none);
+}
+
 // expect_placeholder X Y 0|1: a placeholder (road piece and public marker) is there
 static void cmd_expect_placeholder(int x, int y, int want)
 {
@@ -3169,6 +3191,7 @@ static void run_command(std::vector<char *> &a)
 	else if(  c=="villageinfo"  ) cmd_villageinfo( S(1) );
 	else if(  c=="expect_hall"  ) cmd_expect_hall( I(1), I(2) );
 	else if(  c=="expect_placeholder"  ) cmd_expect_placeholder( I(1), I(2), I(3) );
+	else if(  c=="villagestats"  ) cmd_villagestats();
 	else if(  c=="villagereassign"  ||  c=="townreassign"  ) {
 		// villagereassign TOWN VILLAGE... X0 Y0 X1 Y1 (the last four are numbers)
 		std::string v;

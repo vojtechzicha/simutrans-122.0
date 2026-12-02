@@ -61,6 +61,9 @@ line per scenario, PASS or FAIL, the `FAIL`/`ERROR` lines of the failed ones, an
 | `standbays_pulse` | Stand bays (the Pelhřimov plan, 2026-11-29): 21 stands on 2 × 7 tiles, a departure on every stand within 12 minutes, terminating buses waiting in waiting bays, through buses: every bus in its own stand bay, nobody loading in the lane, every departure within a minute. Uses the test objects in `addons/`. Fails before. |
 | `standbays_setdown` | Buses set down at a stand (All off) and then wait (Hold) on one waiting tile at the same minutes: each gets a waiting bay (the gate gives a free one on another tile), none holds in the lane, every departure within a minute. Fails before the fix. |
 | `standbays_pullout` | A bus in a stand bay leaves on time past a later bus loading in the lane beside it (it pulls out in front of it). Fails before (11 min late). |
+| `regions_share` | Regions (2026-12-02): out-of-town passengers by ring (rest of okres, kraj, country, map), each taking half of what is left times min(1, ring population / own), an empty middle ring inward, a lone town outward; the shares against a second implementation, 100,000 drawn destinations, a V-shaped border without gap tiles, a town founded later, a town-window region surviving a new import, save/load, rotation. Fails before (no regions; then the gap, the late town and the import). |
+| `villages_basic` | Villages (2026-12-02): placeholder village centres become halls (half the town hall, far-reach customers, limits untouched), a marker that is no plain name stays, every building with its nearest hall, save/load, rotation, a hall torn down, revert. Uses `addons/`. Fails before. |
+| `villages_tools` | Village names with okres codes, reassigning buildings into a village and a hall with its village into another town, a new village renamed, other look, removed, converting again keeps hand reassignments, a new stop's name, save/load. Uses `addons/`. Fails before. |
 
 Layouts shared by several scenarios are in `layouts/` and read with `include`. Test objects that are in no pakset
 (placeholders for fork features) are in `addons/` (built from `tools/fork-*`); a scenario that needs them names them in a
@@ -156,6 +159,16 @@ Until 2026-10-30 the scenarios lived in Claude's temporary folders, and a cleanu
 39 that every rail change was checked against, comparing the logs of the old and the new build. They
 are described in documentation/fork-features/, feature by feature; rebuild them here when the feature is next touched:
 
+- Regions: `town NAME X Y CITIZENS`, `regions FILE`, `regionshare N`, `regionborders DEPTH`, `settownregion NAME
+  REGION|auto`, `destshares`, `destsample NAME N TOL`, `expect_destrule NAME`, `expect_destring NAME RING OP PERMILLE`,
+  `expect_regionat X Y NAME|none`, `expect_townregion NAME REGION|none`, `expect_nogaps X0 Y0 X1 Y1 [HOLE]`,
+  `regiongaps [BOX]`; screenshots `citysnap NAME FILE [TAB]`, `mapsnap FILE`, `framesnap citylist|regions FILE`,
+  `villagesnap FILE VILLAGE` (BMP files). Details in `documentation/fork-features/regions.md`.
+- Villages: `placeholder X Y NAME`, `villages convert|dry|revert`, `villageinfo`, `villagestats`, `expect_village`,
+  `expect_villages`, `expect_hall`, `expect_hallnamed`, `expect_nearest`, `marklimits`/`expect_limits`,
+  `expect_placeholder(s)`, `removehall(named)`, `villagereassign`, `townreassign`, `newvillage`, `villagetool`,
+  `expect_shown`, `expect_boxvillage`, `stopin`, `expect_stopname`. Details in
+  `documentation/fork-features/villages.md`.
 - Bay platforms: trains turning back take bays, through trains do not (`bay_t1`-`bay_t9`).
 - `P`/`LT` single-track sections: claims, last free track, longest waiter first, the loop claim
   (Nepřevázka), track choice keeping waypoints.

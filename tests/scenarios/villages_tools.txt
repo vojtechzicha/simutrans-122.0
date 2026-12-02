@@ -5,7 +5,8 @@
 # the town window's moves a hall of another town with its whole village. The town window's New village builds a hall
 # ("New village"), which the village window renames, gives another look and removes (its buildings go to the nearest
 # other hall). New stops take the name of the village of the nearest building (moved by hand or not). Save and load keep all of it. Before: no
-# village tools (the reassign tool moved a hall on its own, without its village).
+# village tools (the reassign tool moved a hall on its own, without its village). Converting again keeps buildings moved
+# by hand (it reset the whole town before).
 newworld 160 160
 town Alpha 40 40 3000
 town Beta 120 120 3000
@@ -42,6 +43,11 @@ villagetool L Nová Ves
 expect_hallnamed Nová Ves
 villagetool X Nová Ves
 expect_villages Alpha 1
+expect_boxvillage 34 34 46 46 Ves
+# converting again (a placeholder added later) moves only what is now nearest to the new hall: the box stays in Ves
+placeholder 30 60 Nová Lhota
+villages convert
+expect_villages Alpha 2
 expect_boxvillage 34 34 46 46 Ves
 # a stop among the buildings moved into Ves takes its name
 stopin 37 37 43 43 CZR-Stops-ODIS_Bus-Empty-L

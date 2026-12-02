@@ -1,5 +1,9 @@
 # Save tools: export, rename, strip parking, last game at start
 
+Regions and villages have their own batch modes: `-regions FILE` (`documentation/fork-features/regions.md`) and
+`-villages convert|revert` (`villages.md`); like the others they are dry runs with a report unless `-saveas` is given.
+`-saveas` with a `-saveversion` before 0.122.21 turns the village halls back into placeholders first.
+
 `simutrans -load NAME -export FILE.json` loads a game with the normal loader, writes a JSON dump
 (`dataobj/savegame_export.cc`, format described in `tools/saveviewer/README.md`) and quits; add
 `SDL_VIDEODRIVER=dummy -nosound -nomidi` to run it headless on macOS. `tools/saveviewer/index.html`

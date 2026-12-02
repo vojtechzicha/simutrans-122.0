@@ -127,6 +127,8 @@ uint32 village_tools_t::convert( karte_t *welt, const char *report_path, bool dr
 	}
 	uint32 done = 0;
 	vector_tpl<stadt_t*> towns;
+	struct new_village_t { stadt_t *town; uint16 id; };
+	vector_tpl<new_village_t> new_ids;   // the new villages, so that buildings moved by hand before stay where they are
 	FOR( vector_tpl<todo_t>, const &t, todo ) {
 		const char *result = dry_run ? "would be a village" : "village";
 		if(  !dry_run  ) {
@@ -137,11 +139,14 @@ uint32 village_tools_t::convert( karte_t *welt, const char *report_path, bool dr
 			gr->weg_entfernen( road_wt, true );
 			gr = welt->lookup_kartenboden( t.k );
 			const building_desc_t *desc = hausbauer_t::get_village_hall( welt->get_timeline_year_month(), welt->get_climate( t.k ), (uint32)t.k.x * 7919u + (uint32)t.k.y * 104729u );
-			if(  !t.town->add_village( t.k, t.name.c_str(), desc, layout_facing_road( welt, t.k ) )  ) {
+			gebaeude_t *hall = t.town->add_village( t.k, t.name.c_str(), desc, layout_facing_road( welt, t.k ) );
+			if(  !hall  ) {
 				result = "failed: the hall could not be built";
 			}
 			else {
 				towns.append_unique( t.town );
+				new_village_t nv = { t.town, hall->get_village() };
+				new_ids.append( nv );
 			}
 		}
 		done++;
@@ -150,7 +155,14 @@ uint32 village_tools_t::convert( karte_t *welt, const char *report_path, bool dr
 		}
 	}
 	FOR( vector_tpl<stadt_t*>, const s, towns ) {
-		s->assign_villages_by_distance();
+		// ids are per town: only this town's new villages
+		vector_tpl<uint16> mine;
+		FOR( vector_tpl<new_village_t>, const &nv, new_ids ) {
+			if(  nv.town == s  ) {
+				mine.append( nv.id );
+			}
+		}
+		s->assign_villages_by_distance( &mine );
 	}
 	stadt_t::refresh_village_texts();
 	if(  !towns.empty()  ) {

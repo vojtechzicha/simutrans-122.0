@@ -787,13 +787,16 @@ void stadt_t::rename_village( uint16 id, const char *name )
 }
 
 
-void stadt_t::assign_villages_by_distance()
+void stadt_t::assign_villages_by_distance( const vector_tpl<uint16> *only )
 {
 	FOR( weighted_vector_tpl<gebaeude_t*>, const gb, buildings ) {
 		if(  !gb->is_village_hall()  ) {
 			// a building of several tiles goes by its first tile, on every tile
 			const koord first = gb->get_pos().get_2d() - gb->get_tile()->get_offset();
-			gb->set_village( nearest_village( first ) );
+			const uint16 nearest = nearest_village( first );
+			if(  only == NULL  ||  only->is_contained( nearest )  ) {
+				gb->set_village( nearest );
+			}
 		}
 	}
 }

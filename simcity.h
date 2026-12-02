@@ -599,8 +599,9 @@ public:
 	/// the hall is gone: its buildings go to the nearest other hall
 	void remove_village( uint16 id );
 	void rename_village( uint16 id, const char *name );
-	/// every building to its nearest hall (after placing many halls at once)
-	void assign_villages_by_distance();
+	/// every building to its nearest hall (after placing many halls at once); with @p only, only the buildings whose
+	/// nearest hall is one of those villages move (the others, moved by hand or not, stay)
+	void assign_villages_by_distance( const vector_tpl<uint16> *only = NULL );
 	/// the buildings of a village (0: the core)
 	uint32 count_village_buildings( uint16 id ) const;
 	/// the halls' weight follows the town hall (after it changed)

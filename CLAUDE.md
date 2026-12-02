@@ -78,7 +78,8 @@ origin, so push `main` first. Details (NTFS-like folder sorting for doubled obje
 Batch modes on a loaded game, each quits when done (headless on macOS: `SDL_VIDEODRIVER=dummy -nosound -nomidi`):
 `-export FILE.json` (format in `tools/saveviewer/README.md`, viewer `tools/saveviewer/index.html`; keep the JSON keys
 stable, exporter and viewer are one format), `-rename LIST.tsv`, `-strip-parking ...`, `-platform-markers ...`,
-`-saveas OUT.sve [-saveversion 0.122.0]` (without `-saveas` the edits are dry runs), `-forktest SCRIPT`. Details:
+`-regions FILE`, `-villages convert|revert`, `-saveas OUT.sve [-saveversion 0.122.0]` (without `-saveas` the edits are
+dry runs; an older version turns village halls back into placeholders), `-forktest SCRIPT`. Details:
 `documentation/fork-features/save-tools.md`; Windows wrappers in `tools/windows/steam-fork.sh`.
 
 ## Windows is the real target

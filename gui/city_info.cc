@@ -234,6 +234,9 @@ void city_info_t::init()
 	// fork, villages
 	year_month_tabs.add_tab( &container_villages, translator::translate( "Villages" ) );
 	container_villages.set_table_layout( 1, 0 );
+	new_village.init( button_t::roundbox_state | button_t::flexible, "New village" );
+	new_village.set_tooltip( translator::translate( "Click a free tile on the map for the village hall" ) );
+	new_village.add_listener( this );
 	village_change_count = 0xFFFFFFFFu;
 	fill_villages();
 	add_component(&year_month_tabs);
@@ -481,9 +484,6 @@ void city_info_t::fill_villages()
 	container_villages.remove_all();
 	village_buttons.clear();
 	village_ids.clear();
-	new_village.init( button_t::roundbox_state | button_t::flexible, "New village" );
-	new_village.set_tooltip( translator::translate( "Click a free tile on the map for the village hall" ) );
-	new_village.add_listener( this );
 	container_villages.add_component( &new_village );
 	container_villages.add_table( 3, 0 );
 	cbuffer_t buf;

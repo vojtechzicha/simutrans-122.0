@@ -9,7 +9,7 @@ a town around a village hall; it does not change where passengers go (it counts 
   village's id is not reused). Saved in `stadt_t::rdwr` (122.21), the hall tiles rotate with the town.
 - Every building of a town has `gebaeude_t::village` (0 = the core, named after the town; saved in `gebaeude_t::rdwr`,
   122.21). A building added to a town (`add_gebaeude_to_stadt`, not while loading) takes `nearest_village`: the
-  village whose hall is nearest (Chebyshev distance), the town hall standing for the core. A hall keeps its own id.
+  village whose hall is nearest (`koord_distance`, |dx| + |dy|), the town hall standing for the core. A hall keeps its own id.
   `assign_villages_by_distance` redoes the whole town (after placing many halls); `remove_village` (from the hall's
   destructor) gives its buildings to the nearest other hall. A building of several tiles goes by its first tile.
 - The hall's name is the ground text of its tile, as a town's name on its town hall, so the map shows it like the
@@ -35,8 +35,9 @@ a town around a village hall; it does not change where passengers go (it counts 
   stop tile.
 - `convert`: first every placeholder's town (`town_for`: the town of the nearest town building within 64 tiles, not a
   hall, else `find_nearest_city`), then each marker and road piece goes and the hall is built facing the first
-  neighbour with a road (south, east, north, west), then every building of those towns goes to its nearest hall and
-  every town rebuilds its destination rings (inhabitants changed).
+  neighbour with a road (south, east, north, west), then the buildings whose nearest hall is one of the new ones move to it (the
+  others stay, also those moved by hand, so converting again after adding placeholders keeps them) and every town
+  rebuilds its destination rings (inhabitants changed).
 - `revert`: every hall back to a road piece with a public service marker of its name. `-saveas` with a
   `-saveversion` before 0.122.21 reverts first, so a save for an exe without villages keeps the placeholders.
 - `-villages convert|revert` batch mode (`-villages-report FILE`, default villages.tsv; without `-saveas` a dry run),
@@ -45,6 +46,8 @@ a town around a village hall; it does not change where passengers go (it counts 
   the import and the save. Benešov: 11 villages of 31-228 buildings, 601 in the core; Tábor (4 buildings): 9 halls.
   Shares after the conversion: Benešov in town 55 %, okres 22 %, kraj 11 %, rest 11 % (unchanged), Kolín 63/18/10/10,
   Louny 19/11/35/35, Pelhřimov 10/0/45/45.
+- On that copy: no placeholder on a slope; of the 1,474 halls 1,061 have a passenger stop in the Reach, 381 only one
+  through the far reach, 32 none (`villagestats`). Saved as 0.122.0 it loads with its 1,476 placeholders back.
 - Export: `villages` per city (id, name, hall, buildings).
 
 ## Names
