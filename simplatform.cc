@@ -296,10 +296,11 @@ static bool trip_ends_at(const schedule_t *schedule, uint8 i, const player_t *ow
 
 
 /**
- * The trip that leaves from entry i starts at this stop: the trip before ended here. Going back from i past this
- * stop's other stands or tracks (the bus came in at an arrival stand, Praha, Divoká Šárka: 108) and past stops where
- * nobody boards (a siding), the departure from the stop before goes to this stop, as the boards reckon destinations.
- * A ring never starts anywhere.
+ * The trip that leaves from entry i starts at this stop: the trip before ended here, or the vehicle comes empty.
+ * Going back from i past this stop's other stands or tracks (the bus came in at an arrival stand, Praha, Divoká
+ * Šárka: 108), an All off stop before means it comes empty (a siding; Praha, Michelangelova: the 138 that ends at
+ * Skalka, runs on empty and turns here); past stops where passengers only get off, the departure from the stop
+ * before goes to this stop, as the boards reckon destinations. A ring never starts anywhere.
  */
 static bool trip_starts_at(const schedule_t *schedule, uint8 i, const player_t *owner, linehandle_t line, halthandle_t self)
 {
@@ -308,7 +309,13 @@ static bool trip_starts_at(const schedule_t *schedule, uint8 i, const player_t *
 		const uint8 j = (i + n - k) % n;
 		const schedule_entry_t &e = schedule->entries[j];
 		const halthandle_t h = haltestelle_t::get_halt( e.pos, owner );
-		if(  e.stop_type == schedule_entry_t::hold  ||  !h.is_bound()  ||  h == self  ||  !e.loads()  ) {
+		if(  e.stop_type == schedule_entry_t::hold  ||  !h.is_bound()  ||  h == self  ) {
+			continue;
+		}
+		if(  !e.loads()  ) {
+			if(  !e.rides_through()  ) {
+				return true;
+			}
 			continue;
 		}
 		cbuffer_t number, category, destination;

@@ -51,9 +51,12 @@ list lines at stops. All four phases of the plan are in (cards, numbers, boards,
   next stop. Tracks default to the table (a row per next stop, every line with where it ends), `PLATFORMS_TRACKS_COMPACT`
   the compact form; stands default to next stop, `PLATFORMS_STANDS_DEST` adds destinations. Without them a stand's card
   still gives the destination of a line whose trip starts there (`platform_member_t::starts`, `trip_starts_at`: back
-  from the boarding entry past this stop's other stands and tracks and past stops where nobody boards, the departure
-  from the stop before goes to this stop; owner's request 2026-12-02, Praha, Divoká Šárka: "108 Dejvická ↘ Nádraží
-  Ruzyně", the bus comes in at an All off stand, 59 and 191 run through and keep the next stop only), first in the
+  from the boarding entry past this stop's other stands and tracks and past stops where passengers only get off, the
+  departure from the stop before goes to this stop, or that stop is All off and the bus comes empty; owner's request
+  2026-12-02, Praha, Divoká Šárka: "108 Dejvická ↘ Nádraží Ruzyně", the bus comes in at an All off stand, 59 and 191
+  run through and keep the next stop only; the All off case from his report the same day, Praha, Michelangelova: the
+  138M ends at Skalka, runs on empty and turns there, now "138 Ústavy Akademie věd 101 111 125 329 ↖ Skalka"; up to 139
+  departures on the map gain it), first in the
   group and not when it is the stop the card names already (`get_runs`, `starts_only`). A tab on top of each card
   names its stop (normal zoom and closer, the board's short name for the card's kind: `Praha-Vršovice` on a track, `Praha,
   Nádraží Vršovice` on a stand; owner's request 2026-11-29: cards of neighbouring stops mix). Stops and cards are

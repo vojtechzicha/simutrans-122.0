@@ -1,19 +1,27 @@
 # Platforms: a stand's card without destinations still gives the destination of a line whose trip starts there
 # (owner's request 2026-12-02, Praha, Divoká Šárka: the 108 comes in at an All off stand, boards at another stand of
 # the stop and should show where it goes; the 59 and 191 run through and show only the next stop). A trip starts at a
-# stop when the departure from the stop before (past this stop's other stands and past stops where nobody boards)
-# goes to this stop, as the boards reckon destinations. A line going where the card names already gets none.
-# Layout tests/layouts/platforms.inc; Street gets a second tile at 21,40.
+# stop when the departure from the stop before (past this stop's other stands and past stops where passengers only get
+# off) goes to this stop, as the boards reckon destinations, or when that stop before is All off (the bus comes empty). A line going where the card names already gets none.
+# A line whose trip ends at an All off stop and that runs on empty to board at this stop starts here too (owner's
+# report 2026-12-02, Praha, Michelangelova: the 138M ends at Skalka, All off, and turns at Michelangelova; its card
+# showed no destination, as the departure from the stop before Skalka goes to Skalka).
+# Layout tests/layouts/platforms.inc; Street gets a second tile at 21,40, stops Far 35,46 and Corner 40,43 are added.
 # Lines: 108 South (Terminal) > Street 20,40 (All off) > Street 21,40 > West, the shape at Divoká Šárka; 59 a ring
 # South > Street 21,40 > West; B1 Street > Bay (turns at the bay); SG West > Street > Bay (All off, a siding) > Street,
-# back to West; RG a ring West > South > Street.
+# back to West; RG a ring West > South > Street; SK Far (All off) > Street 21,40 > Corner, the 138M at Michelangelova.
 # Expect: at Street 21,40 eastbound the 108 with its destination South, the 59 without; at South the 108 (it starts
 # there, Terminal) with Street, as the card names no stop; at Street 20,40 westbound SG (it starts there, coming back
 # from the siding) and B1 with none, their destinations are the next stop the card names; at West the 108 runs through
-# and SG goes to the named Street: none; the "with destinations" form as before. The build before shows no
-# destination on any of these cards.
+# and SG goes to the named Street: none; at Street 21,40 westbound SK with its destination Far (it comes empty from
+# Far); the "with destinations" form as before. The build before c4d7072 shows no destination on any of these cards,
+# the build before the Michelangelova fix none for SK.
 include ../layouts/platforms.inc
 station CZR-Stops-ODIS_Bus-Empty-L 21 40
+station CZR-Stops-ODIS_Bus-Empty-L 35 46
+station CZR-Stops-ODIS_Bus-Empty-L 40 43
+haltname 35 46 Far
+haltname 40 43 Corner
 vehicles CZ-ODIS-SOR_BN95-Green
 busline [108]
 stop 25 46 0 0 T
@@ -41,17 +49,27 @@ stop 10 43 0 0 R
 stop 25 46 0 0 R
 stop 20 40 0 0 R
 endline
+busline [SK]
+stop 35 46 0 0 A
+stop 21 40 0 0 R
+stop 40 43 0 0 R
+endline
 convoy 11 38 [108] 1
 convoy 11 38 [59] 1
 convoy 11 38 [B1] 1
 convoy 11 38 [SG] 1
 convoy 11 38 [RG] 1
+convoy 11 38 [SK] 1
 
 run 90 0
 platforms 20 40
+platforms 21 40
+platforms 35 46
+platforms 40 43
 platforms 10 43
 platforms 25 46
 expect_card 21 40 E 108 (South) 59
+expect_card 21 40 W SK (Far)
 expect_card 21 40 E dest 59 108 (South)
 expect_card 20 40 W B1>Bay|SG>West|arr:B1
 expect_card 20 40 E RG|arr:108 SG
