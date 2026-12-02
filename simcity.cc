@@ -1102,6 +1102,11 @@ stadt_t::stadt_t(player_t* player, koord pos, sint32 citizens) :
 {
 	assert(welt->is_within_limits(pos));
 
+	// fork, regions: a new town belongs to the region of its tile
+	ring_count = 0;
+	region = region_manager_t::get_at( pos );
+	region_by_hand = false;
+
 	step_count = 0;
 	pax_destinations_new_change = 0;
 	next_step = 0;
@@ -1213,6 +1218,10 @@ stadt_t::stadt_t(loadsave_t* file) :
 
 	unsupplied_city_growth = 0;
 	stadtinfo_options = 3;
+
+	ring_count = 0;
+	region = 0;
+	region_by_hand = false;
 
 	rdwr(file);
 }
@@ -1384,6 +1393,16 @@ void stadt_t::rdwr(loadsave_t* file)
 	// data related to target factories
 	target_factories_pax.rdwr( file );
 	target_factories_mail.rdwr( file );
+
+	// fork, regions (savegame 122.19)
+	if(  file->is_version_atleast(122, 19)  ) {
+		file->rdwr_short( region );
+		file->rdwr_bool( region_by_hand );
+	}
+	else if(  file->is_loading()  ) {
+		region = 0;
+		region_by_hand = false;
+	}
 
 	if(file->is_loading()) {
 		// Due to some bugs in the special buildings/town hall
@@ -2311,8 +2330,125 @@ void stadt_t::recalc_target_cities()
 {
 	target_cities.clear();
 	FOR(weighted_vector_tpl<stadt_t*>, const c, welt->get_cities()) {
-		add_target_city(c);
+		target_cities.append(
+			c,
+			weight_by_distance( c->get_einwohner()+1, shortest_distance( get_center(), c->get_center() ) )
+		);
 	}
+	recalc_rings();
+}
+
+
+void stadt_t::remove_target_city(stadt_t *const city)
+{
+	target_cities.remove( city );
+	recalc_rings();
+}
+
+
+void stadt_t::recalc_rings()
+{
+	for(  uint8 r = 0;  r < ring_count;  r++  ) {
+		ring_cities[r].clear();
+	}
+	ring_count = 0;
+	const uint32 share = welt->get_settings().get_region_share();
+	if(  region_manager_t::is_empty()  ||  region == 0  ||  share == 0  ) {
+		return;
+	}
+	uint16 path[region_manager_t::MAX_DEPTH];
+	const uint8 depth = region_manager_t::get_path( region, path );
+	if(  depth == 0  ) {
+		return;
+	}
+	const uint8 rings = depth + 1;
+	sint64 ring_pop[region_manager_t::MAX_DEPTH + 1];
+	for(  uint8 r = 0;  r < rings;  r++  ) {
+		ring_pop[r] = 0;
+	}
+	FOR(weighted_vector_tpl<stadt_t*>, const c, target_cities) {
+		if(  c == this  ) {
+			continue;
+		}
+		// the ring: how many of this city's regions (from the top) the other city shares
+		uint16 other[region_manager_t::MAX_DEPTH];
+		const uint8 other_depth = region_manager_t::get_path( c->get_region(), other );
+		uint8 common = 0;
+		while(  common < depth  &&  common < other_depth  &&  path[common] == other[common]  ) {
+			common++;
+		}
+		const uint8 r = depth - common;
+		ring_cities[r].append( c, weight_by_distance( c->get_einwohner()+1, shortest_distance( get_center(), c->get_center() ) ) );
+		ring_pop[r] += max( c->get_einwohner(), 0 );
+	}
+	ring_count = rings;
+
+	// each ring takes share percent of what is left, times min(1, its population / ours); an empty ring gives its
+	// part to the nearest non-empty ring inside it (Praha: a kraj of one okres); the outermost non-empty ring takes
+	// the rest (documentation/fork-regions-plan.md, section 3)
+	const sint64 own = max( get_einwohner(), 1 );
+	sint64 part[region_manager_t::MAX_DEPTH + 1];
+	sint8 last = -1;
+	for(  uint8 r = 0;  r < rings;  r++  ) {
+		part[r] = 0;
+		if(  !ring_cities[r].empty()  ) {
+			last = r;
+		}
+	}
+	sint64 left = 1 << 16;
+	for(  sint8 r = 0;  r <= last;  r++  ) {
+		if(  r == last  ) {
+			part[r] += left;
+			left = 0;
+			break;
+		}
+		sint8 to = r;
+		if(  ring_cities[r].empty()  ) {
+			to = -1;
+			for(  sint8 j = r - 1;  j >= 0;  j--  ) {
+				if(  !ring_cities[j].empty()  ) {
+					to = j;
+					break;
+				}
+			}
+			if(  to < 0  ) {
+				continue;   // nothing inside: the share goes on outward
+			}
+		}
+		const sint64 take = ( left * share * min( ring_pop[to], own ) ) / ( 100 * own );
+		part[to] += take;
+		left -= take;
+	}
+	uint32 sum = 0;
+	for(  uint8 r = 0;  r < rings;  r++  ) {
+		sum += (uint32)part[r];
+		ring_threshold[r] = sum;
+	}
+}
+
+
+uint8 stadt_t::get_destination_shares( uint32 shares[region_manager_t::MAX_DEPTH + 2] ) const
+{
+	const uint32 total = target_cities.get_sum_weight();
+	uint32 own = 0;
+	for(  uint32 i = 0;  i < target_cities.get_count();  i++  ) {
+		if(  target_cities[i] == this  ) {
+			// weight_at is the sum of the weights before an entry
+			own = ( i + 1 < target_cities.get_count() ? target_cities.weight_at( i + 1 ) : total ) - target_cities.weight_at( i );
+		}
+	}
+	shares[0] = total ? (uint32)( ((uint64)own << 16) / total ) : 1 << 16;
+	const uint32 out = (1 << 16) - shares[0];
+	if(  ring_count == 0  ) {
+		shares[1] = out;
+		return 0;
+	}
+	uint32 before = 0;
+	for(  uint8 r = 0;  r < ring_count;  r++  ) {
+		shares[1 + r] = (uint32)( ((uint64)( ring_threshold[r] - before ) * out) >> 16 );
+		before = ring_threshold[r];
+	}
+	return ring_count;
 }
 
 
@@ -2366,7 +2502,19 @@ koord stadt_t::find_destination(factory_set_t &target_factories, const sint64 ge
 	// generate general traffic between buildings
 
 	// since the locality is already taken into account for us, we just use the random weight
-	stadt_t *const selected_city = pick_any_weighted( target_cities );
+	stadt_t *selected_city = pick_any_weighted( target_cities );
+	if(  selected_city != this  &&  ring_count > 0  ) {
+		// fork, regions: out of town, the ring first, then a city in it by the same weights
+		const uint32 x = simrand( 1 << 16 );
+		for(  uint8 r = 0;  r < ring_count;  r++  ) {
+			if(  x < ring_threshold[r]  ) {
+				if(  !ring_cities[r].empty()  ) {
+					selected_city = pick_any_weighted( ring_cities[r] );
+				}
+				break;
+			}
+		}
+	}
 	// no return trip if the destination is inside the same city
 	*will_return = selected_city == this ? no_return : city_return;
 	dest_city = selected_city;

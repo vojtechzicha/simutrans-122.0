@@ -1,0 +1,89 @@
+# Regions (documentation/fork-regions-plan.md, the owner's go-ahead 2 Dec): out of town, a passenger goes to the rest of
+# the town's okres (ring 0), the rest of its kraj (ring 1), the rest of its country (ring 2) or anywhere else (ring 3);
+# each ring takes region_share (50 %) of what is left, times min(1, ring population / own population), an empty ring
+# gives its part to the nearest non-empty ring inside it (Praha: a kraj of one okres), else it passes outward, and the
+# outermost non-empty ring takes the rest. The in-town share is the stock one. Layout tests/layouts/regions_share.tsv:
+# CountryA > RegionR1 > AreaA1 (Big1, Small1) and AreaA2 (Small2); CountryA > RegionR2 > AreaA3 (Big2, Small3; a hole
+# in its territory); CountryA > RegionR4 > AreaA5 (Pair1, Pair2: a region with one area); CountryB > RegionR3 > AreaA4
+# (Lone); Outside lies in no region. Expect: the tiles' regions (with the hole), every town in the region of its town
+# hall, the computed shares equal the rule (a second implementation in the harness), a small town gets the full halves,
+# a big town's small okres ring is capped, Pair1's empty kraj ring adds to its okres ring, Lone (alone in its country)
+# sends everything out of town to the rest of the map, Outside has no rings; 20,000 drawn destinations follow the shares
+# within 15 per mille; save/load and a rotation keep all of it; region_share 0 is the stock rule. Before: no regions.
+newworld 256 128
+town Big1 20 20 3000
+town Small1 60 25 400
+town Small2 30 90 400
+town Big2 105 20 3000
+town Small3 115 95 400
+town Pair1 210 20 300
+town Pair2 220 100 3000
+town Lone 165 30 600
+town Outside 165 100 600
+regions layouts/regions_share.tsv
+expect_regionat 10 10 AreaA1
+expect_regionat 10 50 AreaA2
+expect_regionat 110 45 none
+expect_regionat 110 30 AreaA3
+expect_regionat 165 100 none
+expect_townregion Big1 AreaA1
+expect_townregion Small1 AreaA1
+expect_townregion Small2 AreaA2
+expect_townregion Big2 AreaA3
+expect_townregion Pair1 AreaA5
+expect_townregion Lone AreaA4
+expect_townregion Outside none
+destshares Big1
+destshares Small1
+destshares Small2
+destshares Big2
+destshares Pair1
+destshares Lone
+destshares Outside
+expect_destrule Big1
+expect_destrule Small1
+expect_destrule Small2
+expect_destrule Big2
+expect_destrule Small3
+expect_destrule Pair1
+expect_destrule Pair2
+expect_destrule Lone
+# a small town: its okres partner is bigger, so a full half, then a quarter of the rest of the country...
+expect_destring Small1 0 = 500
+# ...Small2 is alone in AreaA2: ring 0 is empty and passes on, so RegionR1's ring takes half of everything
+expect_destring Small2 0 = 0
+expect_destring Small2 1 = 500
+# Big1's okres ring is only Small1: capped well below a half
+expect_destring Big1 0 < 300
+# Pair1: RegionR4 has one area, so its share stays in the area: 50 % + 25 %
+expect_destring Pair1 0 = 750
+expect_destring Pair1 1 = 0
+# Lone is alone in CountryB: everything out of town to the rest of the map
+expect_destring Lone 3 = 1000
+expect_destring Outside -1 = 0
+destsample Small1 20000 15
+destsample Pair1 20000 15
+destsample Big1 20000 15
+save regions_share_a
+load regions_share_a
+expect_townregion Big1 AreaA1
+expect_townregion Outside none
+expect_regionat 110 45 none
+expect_destrule Big1
+expect_destrule Pair1
+expect_destring Pair1 0 = 750
+rotate
+expect_townregion Big1 AreaA1
+expect_townregion Pair1 AreaA5
+expect_townregion Lone AreaA4
+expect_townregion Outside none
+expect_destrule Small1
+rotate
+rotate
+rotate
+expect_regionat 110 45 none
+expect_regionat 110 30 AreaA3
+expect_regionat 10 50 AreaA2
+regionshare 0
+expect_destring Small1 -1 = 0
+destshares Small1

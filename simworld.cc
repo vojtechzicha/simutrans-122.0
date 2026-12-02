@@ -131,6 +131,7 @@ stringhashtable_tpl<karte_t::missing_level_t>missing_pak_names;
 #include "utils/simthread.h"
 #include <semaphore.h>
 #include "dataobj/station_reach.h"
+#include "dataobj/regions.h"
 
 bool spawned_world_threads=false; // global job indicator array
 static simthread_barrier_t world_barrier_start;
@@ -534,6 +535,7 @@ void karte_t::destroy()
 	is_sound = false; // karte_t::play_sound_area_clipped needs valid zeiger (pointer/drawer)
 	destroying = true;
 	DBG_MESSAGE("karte_t::destroy()", "destroying world");
+	region_manager_t::clear();
 
 	uint32 max_display_progress = 256+stadt.get_count()*10 + haltestelle_t::get_alle_haltestellen().get_count() + convoi_array.get_count() + (cached_size.x*cached_size.y)*2;
 	uint32 old_progress = 0;
@@ -2184,6 +2186,8 @@ void karte_t::enlarge_map(settings_t const* sets, sint8 const* const h_field)
 		set_dirty();
 		reset_timer();
 	}
+	// fork: the regions' raster for the new size (new tiles belong to no region)
+	region_manager_t::rasterize( get_size().x, get_size().y );
 	station_reach_t::resume();
 	// update main menu
 	tool_t::update_toolbars();
@@ -3539,6 +3543,10 @@ DBG_MESSAGE( "karte_t::rotate90()", "called" );
 
 	// finally recalculate schedules for goods in transit ...
 	set_schedule_counter();
+
+	// fork: the regions' polygons turn with the map (the new width is the old height)
+	region_manager_t::rotate90( get_size().x );
+	region_manager_t::rasterize( get_size().x, get_size().y );
 
 	// fork: a factory's pos corner moved, so its far entries sit elsewhere now
 	station_reach_t::update_all( true );
@@ -4921,6 +4929,11 @@ DBG_MESSAGE("karte_t::save(loadsave_t *file)", "start");
 	// rdwr satic states
 	senke_t::static_rdwr(file);
 
+	// fork: the regions' tree and territory (savegame 122.19)
+	if(  file->is_version_atleast(122, 19)  ) {
+		region_manager_t::rdwr(file);
+	}
+
 	// rdwr cityrules for networkgames
 	if(file->is_version_atleast(102, 3)) {
 		bool do_rdwr = env_t::networkmode;
@@ -5500,6 +5513,10 @@ void karte_t::load(loadsave_t *file)
 		// fork: and for where stop names stay (moves none, only the next change of a stop follows it)
 		settings.set_station_name_on_first_tile( env_t::station_name_on_first_tile_override != 0 );
 	}
+	if(  !env_t::networkmode  &&  env_t::region_share_override >= 0  ) {
+		// fork: and for the regions' share of the out-of-town passengers (the cities rebuild their rings below)
+		settings.set_region_share( (uint8)env_t::region_share_override );
+	}
 
 	// some functions (finish_rd) need to know what version was loaded
 	load_version = file->get_version_int();
@@ -5621,6 +5638,13 @@ DBG_MESSAGE("karte_t::load()", "init player");
 
 	// rdwr static states
 	senke_t::static_rdwr(file);
+
+	// fork: the regions' tree and territory (savegame 122.19), before the cities that name them
+	region_manager_t::clear();
+	if(  file->is_version_atleast(122, 19)  ) {
+		region_manager_t::rdwr(file);
+	}
+	region_manager_t::rasterize( settings.get_size_x(), settings.get_size_y() );
 
 	// rdwr cityrules, speedbonus for networkgames
 	if(file->is_version_atleast(102, 3)) {

@@ -24,6 +24,9 @@
 
 #include "../bauer/goods_manager.h"
 #include "../boden/grund.h"
+#include "../boden/wege/weg.h"
+#include "../obj/label.h"
+#include "regions.h"
 #include "../descriptor/goods_desc.h"
 #include "../descriptor/vehicle_desc.h"
 #include "../player/finance.h"
@@ -527,6 +530,7 @@ static void export_settings( json_writer_t &w, karte_t *welt )
 	w.kv_bool( "no_routing_over_overcrowding", s.is_no_routing_over_overcrowding() );
 	w.kv_int( "station_coverage", s.get_station_coverage() );
 	w.kv_int( "station_far_reach", s.get_station_far_reach() );
+	w.kv_int( "region_share", s.get_region_share() );
 	w.kv_bool( "allow_buying_obsolete_vehicles", s.get_allow_buying_obsolete_vehicles() );
 	w.kv_int( "just_in_time", s.get_just_in_time() );
 	w.kv_int( "industry_increase_every", s.get_industry_increase_every() );
@@ -1360,6 +1364,9 @@ static void export_cities( json_writer_t &w, karte_t *welt )
 		// city limits (the box its buildings span, where it grows)
 		w.kv_koord( "limits_nw", city->get_linksoben() );
 		w.kv_koord( "limits_se", city->get_rechtsunten() );
+		// fork, regions (savegame 122.19): the region id (0 none) and whether it was set by hand
+		w.kv_int( "region_id", city->get_region() );
+		w.kv_bool( "region_by_hand", city->is_region_by_hand() );
 		// passengers and mail of this month and the last one: generated, could start their journey, walked
 		const sint64 *hist = city->get_city_history_month();
 		static const char *const month_key[2] = { "this_month", "last_month" };
@@ -1374,6 +1381,51 @@ static void export_cities( json_writer_t &w, karte_t *welt )
 			w.kv_int( "mail_walked", h[HIST_MAIL_WALKED] );
 			w.end_object();
 		}
+		w.end_object();
+	}
+	w.end_array();
+}
+
+
+/// fork, regions: the tree (territory polygons are left out: they are what the import file holds)
+static void export_regions( json_writer_t &w )
+{
+	w.array_key( "regions" );
+	for(  uint16 id = 1;  id < region_manager_t::get_count();  id++  ) {
+		const region_t *r = region_manager_t::get( id );
+		w.newline();
+		w.start_object();
+		w.kv_int( "id", id );
+		w.kv_int( "parent", r->parent );
+		w.kv_string( "name", r->name.c_str() );
+		w.kv_string( "code", r->code.c_str() ? r->code.c_str() : "" );
+		w.kv_int( "depth", r->depth );
+		w.kv_string( "level", region_manager_t::get_level_name( r->depth ) );
+		w.end_object();
+	}
+	w.end_array();
+}
+
+
+/// fork: every marker, with what the ground under it holds (village placeholders are a public service marker on a
+/// road piece with no connection: road_ribi 0)
+static void export_labels( json_writer_t &w, karte_t *welt )
+{
+	w.array_key( "labels" );
+	FOR( slist_tpl<koord>, const &k, welt->get_label_list() ) {
+		const grund_t *gr = welt->lookup_kartenboden( k );
+		if(  !gr  ) {
+			continue;
+		}
+		const label_t *lb = gr->find<label_t>();
+		const weg_t *road = gr->get_weg( road_wt );
+		w.newline();
+		w.start_object();
+		w.kv_koord3d( "pos", gr->get_pos() );
+		w.kv_int( "owner_id", lb ? lb->get_player_nr() : -1 );
+		w.kv_string( "text", gr->get_text() );
+		w.kv_int( "road_ribi", road ? (sint64)road->get_ribi_unmasked() : -1 );
+		w.kv_int( "objects", gr->obj_count() );
 		w.end_object();
 	}
 	w.end_array();
@@ -1434,6 +1486,8 @@ bool savegame_export_t::write_json( karte_t *welt, const char *save_name, const 
 	free_schedule_lines( halt_lines );
 	export_convoys( w, welt );
 	export_cities( w, welt );
+	export_regions( w );
+	export_labels( w, welt );
 	export_factories( w, welt );
 	w.end_object();
 	w.newline();

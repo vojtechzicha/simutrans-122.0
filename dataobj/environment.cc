@@ -81,6 +81,7 @@ bool env_t::hide_rail_return_ticket = true;
 bool env_t::warn_doubled_objects = true;
 uint8 env_t::yellow_aspect_rule = 0;
 sint16 env_t::station_far_reach_override = -1;
+sint16 env_t::region_share_override = -1;
 sint32 env_t::locality_factor_override = -1;
 sint32 env_t::passenger_factor_override = -1;
 sint8 env_t::station_name_on_first_tile_override = -1;

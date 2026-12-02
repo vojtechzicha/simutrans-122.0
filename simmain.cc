@@ -68,6 +68,7 @@
 #include "dataobj/environment.h"
 #include "dataobj/savegame_export.h"
 #include "dataobj/savegame_rename.h"
+#include "dataobj/regions.h"
 #include "dataobj/savegame_strip_parking.h"
 #include "dataobj/savegame_platform_markers.h"
 #include "tests/fork_test_harness.h"
@@ -570,6 +571,9 @@ int simu_main(int argc, char** argv)
 			" -platform-markers M moves the markers at stops to platforms: numbers (N3/7:, 14 -),\n"
 			"                     strip (line lists the cards show) or both; -platform-keep FILE,\n"
 			"                     -platform-report FILE; only with -saveas, else a dry run\n"
+			" -regions FILE       replaces the regions (tree and territory) with FILE and assigns the\n"
+			"                     towns; -regions-report FILE (default regions-report.tsv); only with\n"
+			"                     -saveas, else a dry run (dataobj/regions.h, tools/regions)\n"
 			" -forktest SCRIPT    runs the test script (on -load NAME or a world it builds), log in\n"
 			"                     SCRIPT.log, quits with exit code 1 on a failure (tests/README.md)\n"
 			" -freeplay           play with endless money\n"
@@ -628,7 +632,8 @@ int simu_main(int argc, char** argv)
 	const char *strip_parking_mode = gimme_arg(argc, argv, "-strip-parking", 1);
 	const char *platform_markers_mode = gimme_arg(argc, argv, "-platform-markers", 1);
 	const char *forktest_filename = gimme_arg(argc, argv, "-forktest", 1);
-	const bool batch_mode = export_filename != NULL  ||  saveas_filename != NULL  ||  rename_filename != NULL  ||  strip_parking_mode != NULL  ||  platform_markers_mode != NULL  ||  forktest_filename != NULL;
+	const char *regions_filename = gimme_arg(argc, argv, "-regions", 1);
+	const bool batch_mode = export_filename != NULL  ||  saveas_filename != NULL  ||  rename_filename != NULL  ||  strip_parking_mode != NULL  ||  platform_markers_mode != NULL  ||  forktest_filename != NULL  ||  regions_filename != NULL;
 	int exit_code = 0;
 
 #ifdef __BEOS__
@@ -1547,12 +1552,21 @@ DBG_MESSAGE("simmain","loadgame file found at %s",path.c_str());
 				const char *report = gimme_arg(argc, argv, "-platform-report", 1);
 				may_save &= savegame_platform_markers_t::apply( welt, platform_markers_mode, gimme_arg(argc, argv, "-platform-keep", 1), report ? report : "platform-markers.tsv" );
 			}
+			if(  regions_filename  ) {
+				// fork, regions: without -saveas this is a dry run: the report tells every town's region
+				const char *report = gimme_arg(argc, argv, "-regions-report", 1);
+				const char *err = region_manager_t::import_file( welt, regions_filename, report ? report : "regions-report.tsv" );
+				if(  err  ) {
+					dbg->error( "simmain()", "-regions %s: %s", regions_filename, err );
+					may_save = false;
+				}
+			}
 			if(  export_filename  ) {
 				const char *save_name = gimme_arg(argc, argv, "-load", 1);
 				savegame_export_t::write_json( welt, save_name ? save_name : loadgame.c_str(), export_filename );
 			}
 			if(  saveas_filename  &&  !may_save  ) {
-				dbg->error( "simmain()", "not saving '%s': removing the parking did not give the planned result", saveas_filename );
+				dbg->error( "simmain()", "not saving '%s': a batch step did not give the planned result (see above)", saveas_filename );
 			}
 			else if(  saveas_filename  ) {
 				// an older version (e.g. 0.122.0) leaves out the fork's fields, so the stock game can load the file

@@ -1,0 +1,21 @@
+# Regions for tests/scenarios/regions_share.txt on a 256 x 128 map (tile corners; rings of a region combine even-odd)
+level	1	Country
+level	2	Region
+level	3	Area
+region	1	0	A	-	-	CountryA
+region	2	1	R1	40	40	RegionR1
+region	3	2	A1	40	20	AreaA1
+region	4	2	A2	40	80	AreaA2
+region	5	1	R2	110	60	RegionR2
+region	6	5	A3	110	60	AreaA3
+region	7	0	B	-	-	CountryB
+region	8	7	R3	-	-	RegionR3
+region	9	8	A4	-	-	AreaA4
+region	10	1	R4	-	-	RegionR4
+region	11	10	A5	-	-	AreaA5
+ring	3	0,0 80,0 80,45 0,45
+ring	4	0,45 80,45 80,128 0,128
+ring	6	80,0 140,0 140,128 80,128
+ring	6	100,40 120,40 120,50 100,50
+ring	9	140,0 190,0 190,60 140,60
+ring	11	190,0 256,0 256,128 190,128

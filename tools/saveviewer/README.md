@@ -125,6 +125,12 @@ way they leave, `name_shown`, `lines` with `line_id`, `entry`, `number` as the l
 stand they stop at; convoys `platform` and `platform_state` (`planned`, `confirmed`, `changed`) for the stop they
 are at or go to, null without a number.
 
+Regions (fork, savegame 122.19): every city has `region_id` (0: none) and `region_by_hand`; `regions` lists the tree
+(`id`, `parent` (0: a top region), `name`, `code`, `depth` (1: top) and `level`, the name of that level); the territory
+polygons are not exported. The settings carry `region_share`. `labels` lists every marker: `pos`, `owner_id`, `text`,
+`road_ribi` (the road under it: -1 none, 0 a road piece with no connection, as the village placeholders) and `objects`
+(how many objects the tile holds).
+
 Every table is filtered and sorted in the browser and rows are added in chunks, so a save with
 thousands of stops still scrolls. Links between lines, stops and convoys go through the URL hash
 (`#line/17`, `#stop/5`, `#convoy/3`), so the back button works.

@@ -101,6 +101,9 @@ private:
 	 */
 	uint16 station_far_reach;
 
+	/// fork: the part (percent) of what is left of the out-of-town passengers that each region ring takes, 0 = stock
+	uint8 region_share;
+
 	// the maximum length of each convoi
 	uint8 max_rail_convoi_length;
 	uint8 max_road_convoi_length;
@@ -446,6 +449,8 @@ public:
 
 	uint16 get_station_coverage() const {return station_coverage_size;}
 	uint16 get_station_far_reach() const { return station_far_reach; }
+	uint8 get_region_share() const { return region_share; }
+	void set_region_share( uint8 s ) { region_share = s; }
 	void set_station_far_reach( uint16 r ) { station_far_reach = r; }
 
 	uint8 get_max_rail_convoi_length() const {return max_rail_convoi_length;}

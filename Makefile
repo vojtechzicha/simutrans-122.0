@@ -285,6 +285,7 @@ SOURCES += dataobj/savegame_platform_markers.cc
 SOURCES += dataobj/scenario.cc
 SOURCES += dataobj/schedule.cc
 SOURCES += dataobj/settings.cc
+SOURCES += dataobj/regions.cc
 SOURCES += dataobj/station_reach.cc
 SOURCES += dataobj/tabfile.cc
 SOURCES += dataobj/translator.cc

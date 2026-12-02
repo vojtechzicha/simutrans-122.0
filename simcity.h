@@ -13,6 +13,7 @@
 #include "tpl/vector_tpl.h"
 #include "tpl/weighted_vector_tpl.h"
 #include "tpl/sparse_tpl.h"
+#include "dataobj/regions.h"
 #include "utils/plainstring.h"
 
 #include <string>
@@ -326,7 +327,11 @@ private:
 	 */
 	void step_grow_city(bool new_town = false);
 
+public:
+	// fork: public for the test harness (find_destination)
 	enum pax_return_type { no_return, factory_return, tourist_return, city_return };
+
+private:
 
 	/**
 	 * verteilt die Passagiere auf die Haltestellen
@@ -541,12 +546,39 @@ private:
 	 */
 	weighted_vector_tpl<gebaeude_t *> target_attractions;
 
+	/**
+	 * Fork, regions (dataobj/regions.h): the other cities by ring. Ring 0 is the rest of this city's region, ring 1
+	 * the rest of its parent region, and so on; the last ring holds the cities that share no region with it.
+	 * ring_threshold[r] is the cumulative share (of 1 << 16) of the out-of-town passengers that go to rings 0..r.
+	 * ring_count is 0 when the stock rule applies (no regions, no region for this city or region_share 0).
+	 */
+	weighted_vector_tpl<stadt_t *> ring_cities[region_manager_t::MAX_DEPTH + 1];
+	uint32 ring_threshold[region_manager_t::MAX_DEPTH + 1];
+	uint8 ring_count;
+	uint16 region;
+	bool region_by_hand;
+
+	/// rebuilds ring_cities and ring_threshold (from recalc_target_cities)
+	void recalc_rings();
+
+public:
+	/// fork, regions: the region of this city (0 = none) and whether it was set by hand (an import keeps it)
+	uint16 get_region() const { return region; }
+	bool is_region_by_hand() const { return region_by_hand; }
+	void set_region( uint16 r, bool by_hand ) { region = r; region_by_hand = by_hand; }
+
+	/**
+	 * Fork, regions: where this city's passengers go, in 1/65536: shares[0] in town, shares[1 + r] ring r (as in
+	 * ring_cities). Returns the number of rings (0 without regions: then shares[1] is everything out of town).
+	 */
+	uint8 get_destination_shares( uint32 shares[region_manager_t::MAX_DEPTH + 2] ) const;
+
 public:
 	/**
 	 * Functions for manipulating the list of target cities
 	 */
 	void add_target_city(stadt_t *const city);
-	void remove_target_city(stadt_t *const city) { target_cities.remove( city ); }
+	void remove_target_city(stadt_t *const city);
 	void recalc_target_cities();
 
 	/**

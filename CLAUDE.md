@@ -150,7 +150,7 @@ feature, and update it (not this file) when the behaviour changes**; keep this i
 Savegame versions so far: 122.1 calendar, 122.2/122.4 timetable, 122.3 stop types, 122.5 Hold, 122.6 coupling,
 122.7 platform signals, 122.8 crowding, 122.9 departure window, 122.10 block posts and boarded bit, 122.11 delay,
 122.12 layover, 122.13/122.14 departure boards, 122.15 far reach, 122.16 passenger factor, 122.17 stop names,
-122.18 platforms. Saves of the fork do not load in the stock 122.0 exe (`steam-fork.sh downgrade`, `-saveversion`).
+122.18 platforms, 122.19 regions. Saves of the fork do not load in the stock 122.0 exe (`steam-fork.sh downgrade`, `-saveversion`).
 
 Timetables and passengers:
 - `calendar-timetable.md`: `minutes_per_month` clock (`karte_t::get_calendar_minutes`), stop types (Regular, Terminal,
@@ -164,6 +164,9 @@ Timetables and passengers:
   marker conversion, platform display and track sign objects.
 - `station-far-reach.md`: houses with no stop in the Reach use their nearest stop (`dataobj/station_reach.cc`).
 - `passenger-factor.md`: `passenger_factor_override`, single `locality_factor`.
+- `regions.md`: region tree with territory (`dataobj/regions.*`, real okres/kraj borders laid onto the map by
+  `tools/regions/make_regions.py`, `-regions FILE`), out-of-town passengers by ring (`stadt_t::recalc_rings`,
+  `region_share`). Plan with villages: `fork-regions-plan.md`.
 - `stop-names.md`: names stay on the first tile, "Move name" tool.
 - `convoy-names.md`: ids shown only for duplicate names.
 

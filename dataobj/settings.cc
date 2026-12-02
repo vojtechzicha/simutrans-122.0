@@ -48,6 +48,7 @@ settings_t::settings_t() :
 
 	station_coverage_size = 2;
 	station_far_reach = 0;
+	region_share = 50;
 
 	traffic_level = 5;
 
@@ -932,6 +933,10 @@ void settings_t::rdwr(loadsave_t *file)
 			// fork: stop names stay on their first tile
 			file->rdwr_bool(station_name_on_first_tile);
 		}
+		if(  file->is_version_atleast(122, 19)  ) {
+			// fork: regions, the share of each ring of the out-of-town passengers
+			file->rdwr_byte(region_share);
+		}
 		// otherwise the default values of the last one will be used
 	}
 }
@@ -1436,6 +1441,11 @@ void settings_t::parse_simuconf( tabfile_t& simuconf, sint16& disp_width, sint16
 	}
 	station_coverage_size = contents.get_int( "station_coverage", station_coverage_size );
 	station_far_reach = contents.get_int( "station_far_reach", station_far_reach );
+	region_share = (uint8)clamp( contents.get_int( "region_share", region_share ), 0, 100 );
+	if(  *contents.get( "region_share" )  ) {
+		// fork: also for saved games, see karte_t::load
+		env_t::region_share_override = region_share;
+	}
 	if(  *contents.get( "station_far_reach" )  ) {
 		// fork: also for saved games, see karte_t::load
 		env_t::station_far_reach_override = station_far_reach;

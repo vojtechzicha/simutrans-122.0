@@ -40,6 +40,9 @@
 #include "../obj/roadsign.h"
 #include "../obj/signal.h"
 #include "../obj/wayobj.h"
+#include "../simcity.h"
+#include "../dataobj/regions.h"
+#include <math.h>
 #include "../descriptor/way_obj_desc.h"
 #include "../descriptor/roadsign_desc.h"
 #include "../descriptor/building_desc.h"
@@ -2465,6 +2468,192 @@ static void cmd_expect_now(const char *pat, const std::string &what, bool wait_t
 	failures++;
 }
 
+// --- regions (documentation/fork-regions-plan.md) ---------------------------------------------
+
+static stadt_t *find_town(const char *name)
+{
+	FOR(weighted_vector_tpl<stadt_t*>, const s, W->get_cities()) {
+		if(  name  &&  !strcmp( s->get_name(), name )  ) return s;
+	}
+	logf("ERROR no town %s\n", name ? name : "?");
+	failures++;
+	return NULL;
+}
+
+// town NAME X Y CITIZENS: found a town (as the Found new city tool) and name it
+static void cmd_town(const char *name, int x, int y, int citizens)
+{
+	stadt_t *s = new stadt_t( W->get_public_player(), koord(x, y), citizens );
+	if(  s->get_buildings() == 0  ) {
+		delete s;
+		logf("ERROR town %s at %d,%d: unsuitable ground\n", name, x, y);
+		failures++;
+		return;
+	}
+	W->add_city( s );
+	s->finish_rd();
+	s->set_name( name );
+	logf("town %s at %d,%d: %d buildings, %d citizens, region %s\n", name, s->get_pos().x, s->get_pos().y,
+		(int)s->get_buildings(), (int)s->get_einwohner(), region_manager_t::get_name( s->get_region() ));
+}
+
+// the ring of town o as seen from town s (as stadt_t::recalc_rings counts it), -1 for s itself
+static int ring_of(const stadt_t *s, const stadt_t *o)
+{
+	if(  s == o  ) return -1;
+	uint16 a[region_manager_t::MAX_DEPTH], b[region_manager_t::MAX_DEPTH];
+	const uint8 da = region_manager_t::get_path( s->get_region(), a );
+	const uint8 db = region_manager_t::get_path( o->get_region(), b );
+	uint8 c = 0;
+	while(  c < da  &&  c < db  &&  a[c] == b[c]  ) c++;
+	return da - c;
+}
+
+// destshares NAME: in town and per ring (per mille of all trips), the towns of each ring with their citizens
+static void cmd_destshares(const char *name)
+{
+	stadt_t *s = find_town( name );
+	if(  !s  ) return;
+	uint32 sh[region_manager_t::MAX_DEPTH + 2];
+	const uint8 rings = s->get_destination_shares( sh );
+	cbuffer_t buf;
+	region_manager_t::append_path( buf, s->get_region(), "/" );
+	logf("destshares %s (%s, %d citizens): in town %u", name, buf.get_str(), (int)s->get_einwohner(), (sh[0] * 1000) >> 16);
+	for(  uint8 r = 0;  r < max( rings, (uint8)1 );  r++  ) {
+		logf(" | ring %d %u:", r, (sh[1 + r] * 1000) >> 16);
+		FOR(weighted_vector_tpl<stadt_t*>, const o, W->get_cities()) {
+			if(  rings > 0 ? ring_of( s, o ) == r : o != s  ) logf(" %s(%d)", o->get_name(), (int)o->get_einwohner());
+		}
+	}
+	logf("\n");
+}
+
+// the rule of the plan, written again with doubles: the share of the out-of-town trips per ring
+static uint8 reference_rings(stadt_t *s, double out_share[region_manager_t::MAX_DEPTH + 1])
+{
+	uint16 path[region_manager_t::MAX_DEPTH];
+	const uint8 depth = region_manager_t::get_path( s->get_region(), path );
+	if(  depth == 0  ||  W->get_settings().get_region_share() == 0  ) return 0;
+	const double share = W->get_settings().get_region_share() / 100.0;
+	double pop[region_manager_t::MAX_DEPTH + 1];
+	int count[region_manager_t::MAX_DEPTH + 1];
+	for(  int r = 0;  r <= depth;  r++  ) { pop[r] = 0; count[r] = 0; out_share[r] = 0; }
+	FOR(weighted_vector_tpl<stadt_t*>, const o, W->get_cities()) {
+		const int r = ring_of( s, o );
+		if(  r >= 0  ) { pop[r] += o->get_einwohner() > 0 ? o->get_einwohner() : 0; count[r]++; }
+	}
+	const double own = s->get_einwohner() > 1 ? s->get_einwohner() : 1;
+	int last = -1;
+	for(  int r = 0;  r <= depth;  r++  ) if(  count[r]  ) last = r;
+	double left = 1.0;
+	for(  int r = 0;  r <= last;  r++  ) {
+		if(  r == last  ) { out_share[r] += left; break; }
+		int to = r;
+		if(  !count[r]  ) {
+			to = -1;
+			for(  int j = r - 1;  j >= 0;  j--  ) if(  count[j]  ) { to = j; break; }
+			if(  to < 0  ) continue;
+		}
+		const double ratio = pop[to] / own;   // not min(): simtypes' min takes int
+		const double take = left * share * ( ratio < 1.0 ? ratio : 1.0 );
+		out_share[to] += take;
+		left -= take;
+	}
+	return depth + 1;
+}
+
+// expect_destrule NAME: the town's ring shares are the plan's rule (within 1 per mille of the out-of-town trips)
+// expect_destring NAME RING OP PERMILLE: the share of the out-of-town trips that goes to that ring
+static void cmd_expect_destring(const char *name, int ring, const char *op, int permille)
+{
+	stadt_t *s = find_town( name );
+	if(  !s  ) return;
+	uint32 sh[region_manager_t::MAX_DEPTH + 2];
+	const uint8 rings = s->get_destination_shares( sh );
+	const uint32 out = (1 << 16) - sh[0];
+	int have = -1;
+	if(  ring < 0  ) have = rings;   // ring -1: the number of rings
+	else if(  ring < rings  &&  out > 0  ) have = (int)( ((uint64)sh[1 + ring] * 1000 + out / 2) / out );
+	const bool ok = !strcmp(op, ">=") ? have >= permille : !strcmp(op, "<=") ? have <= permille : !strcmp(op, ">") ? have > permille :
+		!strcmp(op, "<") ? have < permille : have == permille;
+	logf("%s expect_destring %s %d %s %d: %d\n", ok ? "ok  " : "FAIL", name, ring, op, permille, have);
+	if(  !ok  ) failures++;
+}
+
+static void cmd_expect_destrule(const char *name)
+{
+	stadt_t *s = find_town( name );
+	if(  !s  ) return;
+	uint32 sh[region_manager_t::MAX_DEPTH + 2];
+	const uint8 rings = s->get_destination_shares( sh );
+	double ref[region_manager_t::MAX_DEPTH + 1];
+	const uint8 ref_rings = reference_rings( s, ref );
+	bool ok = rings == ref_rings;
+	const uint32 out = (1 << 16) - sh[0];
+	cbuffer_t buf;
+	for(  uint8 r = 0;  ok  &&  r < rings;  r++  ) {
+		const double have = out ? (double)sh[1 + r] / out : 0;
+		buf.printf( " %d: %.3f/%.3f", r, have, ref[r] );
+		ok = fabs( have - ref[r] ) <= 0.001;
+	}
+	logf("%s expect_destrule %s: rings %d/%d%s\n", ok ? "ok  " : "FAIL", name, rings, ref_rings, buf.get_str());
+	if(  !ok  ) failures++;
+}
+
+// destsample NAME N TOL: draw N destinations of the town (passengers, no factories) and check that the share of
+// each ring is the computed one within TOL per mille of the out-of-town trips
+static void cmd_destsample(const char *name, int n, int tol)
+{
+	stadt_t *s = find_town( name );
+	if(  !s  ) return;
+	stadt_t::factory_set_t none;
+	int in_town = 0, count[region_manager_t::MAX_DEPTH + 2] = { 0 };
+	for(  int i = 0;  i < n;  i++  ) {
+		stadt_t::pax_return_type ret;
+		stadt_t::factory_entry_t *fe = NULL;
+		stadt_t *dest = NULL;
+		s->find_destination( none, 0, &ret, fe, dest );
+		const int r = dest ? ring_of( s, dest ) : -1;
+		if(  r < 0  ) in_town++;
+		else count[r]++;
+	}
+	uint32 sh[region_manager_t::MAX_DEPTH + 2];
+	const uint8 rings = s->get_destination_shares( sh );
+	const int out = n - in_town;
+	const uint32 out16 = (1 << 16) - sh[0];
+	bool ok = true;
+	logf("destsample %s %d: in town %d", name, n, in_town);
+	for(  uint8 r = 0;  r < rings;  r++  ) {
+		const int have = out ? count[r] * 1000 / out : 0;
+		const int want = out16 ? (int)( (uint64)sh[1 + r] * 1000 / out16 ) : 0;
+		logf(" | ring %d %d (%d/1000, computed %d)", r, count[r], have, want);
+		ok &= abs( have - want ) <= tol;
+	}
+	logf("\n%s destsample %s\n", ok ? "ok  " : "FAIL", name);
+	if(  !ok  ) failures++;
+}
+
+// expect_regionat X Y NAME|none: the leaf region of the tile
+static void cmd_expect_regionat(int x, int y, const char *name)
+{
+	const char *have = region_manager_t::get_at( koord(x, y) ) ? region_manager_t::get_name( region_manager_t::get_at( koord(x, y) ) ) : "none";
+	const bool ok = name  &&  !strcmp( have, name );
+	logf("%s expect_regionat %d,%d %s: %s\n", ok ? "ok  " : "FAIL", x, y, name ? name : "?", have);
+	if(  !ok  ) failures++;
+}
+
+// expect_townregion NAME REGION|none: the town's region, and the tile of its town hall lies in it
+static void cmd_expect_townregion(const char *name, const char *region)
+{
+	stadt_t *s = find_town( name );
+	if(  !s  ) return;
+	const char *have = s->get_region() ? region_manager_t::get_name( s->get_region() ) : "none";
+	const uint16 tile = region_manager_t::get_at( s->get_pos() );
+	const bool ok = region  &&  !strcmp( have, region )  &&  (s->is_region_by_hand()  ||  tile == s->get_region());
+	logf("%s expect_townregion %s %s: %s (tile %s)\n", ok ? "ok  " : "FAIL", name, region ? region : "?", have, tile ? region_manager_t::get_name( tile ) : "none");
+	if(  !ok  ) failures++;
+}
+
 // --- the script ------------------------------------------------------------------------------
 
 static void run_script(const std::string &path);
@@ -2567,6 +2756,23 @@ static void run_command(std::vector<char *> &a)
 	else if(  c=="route"  ) cmd_route( S(1) );
 	else if(  c=="dump"  ) cmd_dump( I(1), I(2), I(3), I(4) );
 	else if(  c=="signs"  ) cmd_signs();
+	else if(  c=="town"  ) cmd_town( S(1), I(2), I(3), I(4) );
+	else if(  c=="regions"  ) {   // regions FILE: import a regions file (path from the work dir, e.g. layouts/x.tsv)
+		const char *err = region_manager_t::import_file( W, S(1), NULL );
+		if(  err  ) { logf("ERROR regions %s: %s\n", S(1), err); failures++; }
+		else logf("regions %s: %d regions, %d rings, depth %d\n", S(1), (int)region_manager_t::get_count() - 1, (int)region_manager_t::get_rings().get_count(), (int)region_manager_t::get_max_depth());
+	}
+	else if(  c=="regionshare"  ) {   // regionshare PERCENT: the setting, then every town rebuilds its rings
+		W->get_settings().set_region_share( (uint8)I(1) );
+		region_manager_t::refresh_cities( W );
+		logf("region_share %d\n", I(1));
+	}
+	else if(  c=="destshares"  ) cmd_destshares( S(1) );
+	else if(  c=="destsample"  ) cmd_destsample( S(1), I(2), I(3) );
+	else if(  c=="expect_destrule"  ) cmd_expect_destrule( S(1) );
+	else if(  c=="expect_destring"  ) cmd_expect_destring( S(1), I(2), S(3), I(4) );
+	else if(  c=="expect_regionat"  ) cmd_expect_regionat( I(1), I(2), S(3) );
+	else if(  c=="expect_townregion"  ) cmd_expect_townregion( S(1), S(2) );
 	else if(  c=="ltentries"  ) cmd_lt_entries();
 	else if(  c=="standwatch"  ) stand_watch = S(1)  &&  !strcmp(S(1), "on");
 	else if(  c=="standreport"  ) cmd_stand_report();
