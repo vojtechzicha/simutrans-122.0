@@ -3451,6 +3451,13 @@ static void run_command(std::vector<char *> &a)
 			if(  !ok  ) failures++;
 		}
 	}
+	else if(  c=="townregions"  ) {   // townregions: every town with its town hall and region path
+		FOR( weighted_vector_tpl<stadt_t*>, const st, W->get_cities() ) {
+			cbuffer_t buf;
+			region_manager_t::append_path( buf, st->get_region(), "/" );
+			logf("townregion\t%s\t%d\t%d\t%s\n", st->get_name(), st->get_pos().x, st->get_pos().y, buf.get_str());
+		}
+	}
 	else if(  c=="querytool"  ) {   // querytool: the editor's tool put away
 		W->set_tool( tool_t::general_tool[TOOL_QUERY], PL );
 		logf("querytool\n");

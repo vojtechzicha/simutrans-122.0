@@ -24,7 +24,8 @@ the towns (the owner's game: Česko › kraj › okres), with territory, decides
   buildings, village halls not counted, and are no other town's building; the town hall's tile always).
 - Saves of 122.19 to 122.21 kept `region_source` (map, import city line, town window); `migrate_towns` at load gives
   the ground of every town placed apart from its tile to its saved region, once. Owner's save of 2 Dec: Roztoky
-  (Praha-západ by its real namesake, town hall on the Praha-východ side) moves 3,544 tiles; everything else stays.
+  (Praha-západ by its real namesake, town hall on the Praha-východ side) moves 3,544 tiles; the other 166 towns keep
+  the region the import gave them (harness `townregions` against the import report). Each moved town is logged.
 
 ## Where passengers go (`stadt_t::recalc_rings`, `find_destination`)
 - Stock: one weighted pick over `target_cities` (all towns, itself included, `weight_by_distance`). That pick still

@@ -171,7 +171,7 @@ are described in documentation/fork-features/, feature by feature; rebuild them 
   could have it), `addregion[!] NAME PARENT|- [CODE]`, `moveregion[!] NAME PARENT|-`, `mergeregion[!] NAME TARGET`
   (`!`: a refusal expected), `renameregion`, `expect_parent NAME PARENT|-`, `expect_regiontiles NAME OP N`,
   `landsnapshot`, `regiontool brush|outline REGION [SIZE]`, `toolclick X Y [ctrl|shift]`, `tooldrag X0 Y0 X1 Y1
-  [shift]`, `querytool`, `citybadge NAME` (the town window picking), `manyregions N X Y REFUSED`, `regionsnap X Y ZOOM REGION MODE HX HY FILE`, `destshares`, `destsample NAME N TOL`, `expect_destrule NAME`, `expect_destring NAME RING OP PERMILLE`,
+  [shift]`, `querytool`, `citybadge NAME` (the town window picking), `townregions` (every town's region), `manyregions N X Y REFUSED`, `regionsnap X Y ZOOM REGION MODE HX HY FILE`, `destshares`, `destsample NAME N TOL`, `expect_destrule NAME`, `expect_destring NAME RING OP PERMILLE`,
   `expect_regionat X Y NAME|none`, `expect_townregion NAME REGION|none`, `expect_nogaps X0 Y0 X1 Y1 [HOLE]`,
   `regiongaps [BOX]`; screenshots `citysnap NAME FILE [TAB]`, `mapsnap FILE`, `framesnap citylist|regions FILE`,
   `villagesnap FILE VILLAGE` (BMP files). Details in `documentation/fork-features/regions.md`.

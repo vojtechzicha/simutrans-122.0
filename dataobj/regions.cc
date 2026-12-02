@@ -791,6 +791,10 @@ void region_manager_t::migrate_towns( karte_t *welt )
 	FOR( weighted_vector_tpl<stadt_t*>, const s, welt->get_cities() ) {
 		const uint16 saved = s->get_region();
 		if(  s->get_region_source() != FROM_MAP  &&  saved  &&  is_bottom( saved )  &&  get_at( s->get_pos() ) != saved  ) {
+			cbuffer_t from, to;
+			append_path( from, get_at( s->get_pos() ), "/" );
+			append_path( to, saved, "/" );
+			dbg->message( "region_manager_t::migrate_towns()", "%s: its ground moves from %s to %s", s->get_name(), from.get_str(), to.get_str() );
 			move_town( s, saved, false );
 			moved++;
 		}
