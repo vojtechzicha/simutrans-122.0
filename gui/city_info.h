@@ -21,6 +21,8 @@
 #include "../tpl/vector_tpl.h"
 #include "../utils/plainstring.h"
 #include "components/gui_tab_panel.h"
+#include "components/gui_colorbox.h"
+#include "region_edit.h"
 
 class stadt_t;
 template <class T> class sparse_tpl;
@@ -29,7 +31,7 @@ class gui_city_minimap_t;
 /**
  * Window containing information about a city.
  */
-class city_info_t : public gui_frame_t, private action_listener_t
+class city_info_t : public gui_frame_t, private action_listener_t, public region_pick_listener_t
 {
 private:
 	char name[256], old_name[256]; ///< Name and old name of the city.
@@ -41,14 +43,15 @@ private:
 	button_t reassign;             ///< fork: selects the tool that makes buildings on the map part of this city
 	gui_label_buf_t lb_size, lb_buildings, lb_border, lb_unemployed, lb_homeless;
 
-	/// fork, regions: the town's region (chosen here by hand, or from the map) and where its passengers go
-	gui_combobox_t region_box;
-	gui_label_buf_t lb_destinations;
-	vector_tpl<plainstring> region_texts;   ///< the texts of region_box (the items point to them)
-	vector_tpl<uint16> region_ids;          ///< the region of each item (0: from the map)
-	uint32 region_change_count;
-	void fill_region_box();
-	void update_region_labels();
+	/// fork, regions: the town's region as a badge in its colour (a click picks another on the map) and the
+	/// Destinations tab (where its passengers go, per ring)
+	gui_aligned_container_t region_row;
+	gui_region_swatch_t region_color;
+	button_t region_badge;
+	gui_aligned_container_t container_destinations;
+	uint32 region_change_count, destinations_time;
+	void update_region_badge();
+	void fill_destinations();
 
 	gui_tab_panel_t year_month_tabs;
 	gui_aligned_container_t container_year, container_month;
@@ -101,7 +104,10 @@ public:
 
 	void update_data();
 
-	/// fork: shows that tab of the charts (2: the villages), for tests
+	bool region_picked( uint16 id, koord k ) OVERRIDE;
+	void append_pick_hint( cbuffer_t &buf, uint16 id ) OVERRIDE;
+
+	/// fork: shows that tab of the charts (2: the villages, 3: the destinations), for tests
 	void show_tab( int i ) { year_month_tabs.set_active_tab_index( i ); }
 
 	/**

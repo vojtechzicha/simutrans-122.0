@@ -101,12 +101,14 @@ the towns (the owner's game: Česko › kraj › okres), with territory, decides
   outline in progress is drawn, and a box by the mouse says what a click does ("Praha-západ - Ctrl+click: Roztoky
   moves to Benešov - Shift: give back"). `land_count` changes with the land (minimap, overlay), `change_count` with
   the tree and the towns (windows).
-- City window: "Region:" drop-down of the bottom regions; picking one moves the town's ground there (through
-  `TOOL_CHANGE_CITY` with `rX,Y,ID`, one undoable stroke) and "Destinations: in town 55%, rest of Benešov 22%, rest of Středočeský kraj
-  11%, rest of Česko 11%" from `get_destination_shares`.
-- City list: the town's region after its numbers, a region filter (the tree, a town counts for its region and every
-  region above) and a "Regions" button for the Regions window (`gui/regions_frame.*`): the tree with towns and
-  inhabitants per region, a button to its name on the map.
+- City window (`gui/city_info.*`): "Region:" a badge in the region's colour (`gui_region_swatch_t`) with its name; a
+  click picks a bottom region on the map or the minimap (the window is a `region_pick_listener_t`), and the town moves
+  there with its ground (`TOOL_CHANGE_CITY` `rX,Y,ID`, one undoable stroke). The Destinations tab: a table of where
+  the trips go: in town, the rest of each region up the tree, elsewhere, with towns, inhabitants and share of trips
+  (`get_destination_shares`; rings without towns left out; refreshed every 2 s while shown).
+- City list: the town's region after its numbers, a region filter as a badge (a click picks a bottom region on the
+  map, the arrow widens it to the region above, All clears it; a town counts for its region and every region above) and a "Regions" button for
+  the Regions window, also when the game has no regions yet.
 
 ## Tests
 `tests/scenarios/regions_share.txt` (layout `tests/layouts/regions_share.tsv`): rasterized regions with a hole, towns

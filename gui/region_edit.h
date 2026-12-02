@@ -8,11 +8,26 @@
 
 
 #include "../simmenu.h"
+#include "gui_theme.h"
+#include "components/gui_component.h"
 #include "../tpl/vector_tpl.h"
 #include "../dataobj/koord.h"
 
 class stadt_t;
 class cbuffer_t;
+
+
+/// a square in a region's colour, as big as a button (the badges of the town window and the city list)
+class gui_region_swatch_t : public gui_component_t
+{
+	PIXVAL color;
+public:
+	gui_region_swatch_t() : color(0) {}
+	void set_color( PIXVAL c ) { color = c; }
+	scr_size get_min_size() const OVERRIDE { return scr_size( D_BUTTON_HEIGHT, D_BUTTON_HEIGHT ); }
+	scr_size get_max_size() const OVERRIDE { return get_min_size(); }
+	void draw( scr_coord offset ) OVERRIDE;
+};
 
 
 /// who wants a region picked on the map (the town window's badge, the city list's filter, the Regions window)

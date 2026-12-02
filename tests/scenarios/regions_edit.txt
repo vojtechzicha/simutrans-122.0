@@ -2,8 +2,9 @@
 # per tile, a town belongs to the region of its town hall's tile. Layout tests/layouts/regions_edit.tsv: CountryC >
 # RegionR1 > AreaA1 (west half, T1) and AreaA2 (east half, T2); the south-east corner belongs to no region. Expect: the
 # brush (the editor's real tool) paints a 3 x 3 square along a fast drag without holes, Shift gives tiles back to the
-# region they had when editing started, undo takes a stroke back, Ctrl+click moves a whole town (its ground), the
-# outline fills only land of no region; a first sub-region takes its parent's land and towns, the refusals (a cycle,
+# region they had when editing started, undo takes a stroke back, Ctrl+click moves a whole town (its ground), so does
+# a region picked on the map with the town window's badge, the outline fills only land of no region; a first
+# sub-region takes its parent's land and towns, the refusals (a cycle,
 # moving under a region with land, merging a parent into a region with land, a ninth level, a 256th region with land),
 # merging a bottom region (its land) and a middle one (its sub-regions); save/load after a merge, the Regions window
 # with a merged region. Before: no editing.
@@ -39,6 +40,12 @@ expect_regiontiles AreaA1 = 4165
 toolclick 95 30 ctrl
 expect_townregion T2 AreaA1
 expect_regionat 95 30 AreaA1
+undoregion
+expect_townregion T2 AreaA2
+# the town window's badge: a click on the map in AreaA1 moves T2 there with its ground; the tool goes back to query
+citybadge T2
+toolclick 20 10
+expect_townregion T2 AreaA1
 undoregion
 expect_townregion T2 AreaA2
 # the outline: only land of no region joins (rows 60-62 of the east half; row 63 lies on the outline's edge)

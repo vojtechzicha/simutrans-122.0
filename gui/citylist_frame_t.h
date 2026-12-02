@@ -15,6 +15,8 @@
 #include "components/gui_label.h"
 #include "components/gui_chart.h"
 #include "components/gui_combobox.h"
+#include "components/gui_colorbox.h"
+#include "region_edit.h"
 #include "components/gui_scrolled_list.h"
 #include "components/gui_scrollpane.h"
 #include "components/gui_tab_panel.h"
@@ -27,7 +29,7 @@
 /**
  * City list window
  */
-class citylist_frame_t : public gui_frame_t, private action_listener_t
+class citylist_frame_t : public gui_frame_t, private action_listener_t, public region_pick_listener_t
 {
 private:
 	static const char *sort_text[citylist_stats_t::SORT_MODES];
@@ -41,13 +43,14 @@ private:
 	button_t filter_by_owner;
 	gui_combobox_t filterowner;
 
-	/// fork, regions: only the towns of one region (or all), and the Regions window
-	gui_combobox_t filterregion;
-	button_t show_regions;
-	vector_tpl<plainstring> region_texts;
-	vector_tpl<uint16> region_ids;
+	/// fork, regions: only the towns of one region (a badge; a click picks it on the map, the arrow goes a level
+	/// up, All shows every town) and the Regions window
+	gui_aligned_container_t region_filter_row;
+	gui_region_swatch_t filter_color;
+	button_t filter_badge, filter_up, filter_all, show_regions;
+	uint16 filter_region;
 	uint32 region_change_count;
-	void fill_region_filter();
+	void update_region_filter();
 
 	gui_scrolled_list_t scrolly;
 
@@ -71,6 +74,10 @@ private:
 static bool sortreverse;
 
 public:
+	bool region_picked( uint16 id, koord k ) OVERRIDE;
+	void append_pick_hint( cbuffer_t &buf, uint16 id ) OVERRIDE;
+	~citylist_frame_t();
+
 	citylist_frame_t();
 
 	void draw(scr_coord pos, scr_size size) OVERRIDE;

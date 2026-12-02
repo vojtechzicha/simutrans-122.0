@@ -17,6 +17,15 @@
 #include "simwin.h"
 #include "messagebox.h"
 #include "minimap.h"
+#include "../display/simgraph.h"
+
+
+void gui_region_swatch_t::draw( scr_coord offset )
+{
+	offset += pos;
+	display_ddd_box_clip_rgb( offset.x, offset.y, size.w, size.h, color_idx_to_rgb( MN_GREY0 ), color_idx_to_rgb( MN_GREY4 ) );
+	display_fillbox_wh_clip_rgb( offset.x + 1, offset.y + 1, size.w - 2, size.h - 2, color, true );
+}
 
 
 tool_edit_region_t::mode_t tool_edit_region_t::mode = tool_edit_region_t::BRUSH;

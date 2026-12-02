@@ -3441,6 +3441,16 @@ static void run_command(std::vector<char *> &a)
 		logf("%s manyregions %d: %d refused\n", ok ? "ok  " : "FAIL", I(1), refused);
 		if(  !ok  ) failures++;
 	}
+	else if(  c=="citybadge"  ) {   // citybadge NAME: the town window open, its region badge clicked (pick on the map)
+		stadt_t *st = find_town( S(1) );
+		if(  st  ) {
+			st->open_info_window();
+			city_info_t *w = dynamic_cast<city_info_t*>( win_get_magic( (ptrdiff_t)st ) );
+			const bool ok = w  &&  tool_edit_region_t::start( tool_edit_region_t::PICK, 0, w );
+			logf("%s citybadge %s: %s\n", ok ? "ok  " : "FAIL", S(1), ok ? "picking" : "no window");
+			if(  !ok  ) failures++;
+		}
+	}
 	else if(  c=="querytool"  ) {   // querytool: the editor's tool put away
 		W->set_tool( tool_t::general_tool[TOOL_QUERY], PL );
 		logf("querytool\n");
