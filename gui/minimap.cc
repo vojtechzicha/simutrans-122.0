@@ -15,6 +15,7 @@
 #include "../simfab.h"
 #include "../simcity.h"
 #include "minimap.h"
+#include "region_edit.h"
 #include "region_overlay.h"
 #include "../dataobj/regions.h"
 #include "schedule_gui.h"
@@ -1093,6 +1094,7 @@ minimap_t::minimap_t()
 	cur_off = new_off = scr_coord(0,0);
 	cur_size = new_size = scr_size(0,0);
 	needs_redraw = true;
+	region_land_seen = 0;
 	transport_type_showed_on_map = simline_t::line;
 }
 
@@ -1158,6 +1160,11 @@ bool minimap_t::infowin_event(const event_t *ev)
 
 	// get factory under mouse cursor
 	last_world_pos = k;
+
+	// fork, regions: picking a region (the town window's badge, the city list's filter, the Regions window)
+	if(  IS_LEFTRELEASE(ev)  &&  tool_edit_region_t::pick_from_minimap( k )  ) {
+		return true;
+	}
 
 	// recenter
 	if(IS_LEFTCLICK(ev) || IS_LEFTDRAG(ev)) {
@@ -1255,7 +1262,12 @@ void minimap_t::draw(scr_coord pos)
 		last_mode = mode;
 	}
 
+	// fork, regions: the land changed (an edit, a merge, an undo)
+	if(  (mode & MAP_REGIONS)  &&  region_land_seen != region_manager_t::get_land_count()  ) {
+		needs_redraw = true;
+	}
 	if(  needs_redraw  ||  cur_off!=new_off  ||  cur_size!=new_size  ) {
+		region_land_seen = region_manager_t::get_land_count();
 		calc_map();
 		needs_redraw = false;
 	}

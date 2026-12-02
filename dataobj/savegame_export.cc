@@ -1406,6 +1406,9 @@ static void export_regions( json_writer_t &w )
 	w.array_key( "regions" );
 	for(  uint16 id = 1;  id < region_manager_t::get_count();  id++  ) {
 		const region_t *r = region_manager_t::get( id );
+		if(  !r  ) {
+			continue;   // merged into another region
+		}
 		w.newline();
 		w.start_object();
 		w.kv_int( "id", id );

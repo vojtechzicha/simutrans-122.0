@@ -27,10 +27,64 @@ uint16 region_manager_t::leaf_ids[256];
 sint16 region_manager_t::raster_w = 0;
 sint16 region_manager_t::raster_h = 0;
 uint32 region_manager_t::change_count = 0;
+uint32 region_manager_t::land_count = 0;
 uint8 *region_manager_t::snapshot = NULL;
 uint16 region_manager_t::snapshot_ids[256];
 vector_tpl<region_manager_t::change_t> region_manager_t::last_stroke;
 uint16 region_manager_t::last_stroke_ids[256];
+
+
+void region_manager_t::get_outline_tiles( const vector_tpl<koord> &corners, vector_tpl<koord> &tiles )
+{
+	tiles.clear();
+	const uint32 n = corners.get_count();
+	if(  n < 3  ) {
+		return;
+	}
+	sint32 y0 = corners[0].y, y1 = corners[0].y;
+	FOR( vector_tpl<koord>, const &c, corners ) {
+		y0 = min( y0, (sint32)c.y );
+		y1 = max( y1, (sint32)c.y );
+	}
+	vector_tpl<sint32> xs;
+	for(  sint32 y = max( y0, (sint32)0 );  y < y1;  y++  ) {
+		// even-odd crossings of the row's centre line (as rasterize)
+		xs.clear();
+		const sint32 cy2 = 2 * y + 1;
+		for(  uint32 j = 0;  j < n;  j++  ) {
+			koord p = corners[j], q = corners[ (j + 1) % n ];
+			if(  p.y == q.y  ) {
+				continue;
+			}
+			if(  p.y > q.y  ) {
+				const koord t = p;
+				p = q;
+				q = t;
+			}
+			if(  cy2 < 2 * p.y  ||  cy2 >= 2 * q.y  ) {
+				continue;
+			}
+			const sint64 num = (sint64)(2 * q.x - 2 * p.x) * (cy2 - 2 * p.y);
+			const sint32 x2 = 2 * p.x + (sint32)( num / (2 * q.y - 2 * p.y) );
+			uint32 i = xs.get_count();
+			xs.append( x2 );
+			while(  i > 0  &&  xs[i - 1] > x2  ) {
+				xs[i] = xs[i - 1];
+				i--;
+			}
+			xs[i] = x2;
+		}
+		for(  uint32 i = 0;  i + 1 < xs.get_count();  i += 2  ) {
+			sint32 from = xs[i] <= 0 ? 0 : xs[i] / 2;
+			if(  2 * from + 1 < xs[i]  ) {
+				from++;
+			}
+			for(  sint32 x = from;  2 * x + 1 < xs[i + 1];  x++  ) {
+				tiles.append( koord( (sint16)x, (sint16)y ) );
+			}
+		}
+	}
+}
 
 
 void region_manager_t::compute_depths()
@@ -170,6 +224,28 @@ bool region_manager_t::has_children( uint16 id )
 }
 
 
+uint32 region_manager_t::count_tiles( uint16 id )
+{
+	if(  !raster  ||  !get( id )  ) {
+		return 0;
+	}
+	bool in[256];
+	for(  int i = 0;  i < 256;  i++  ) {
+		uint16 r = leaf_ids[i];
+		while(  r  &&  r != id  ) {
+			r = get_parent( r );
+		}
+		in[i] = i > 0  &&  r == id;
+	}
+	uint32 n = 0;
+	const sint32 size = (sint32)raster_w * raster_h;
+	for(  sint32 i = 0;  i < size;  i++  ) {
+		n += in[ raster[i] ];
+	}
+	return n;
+}
+
+
 uint8 region_manager_t::index_of_land( uint16 id )
 {
 	if(  id == 0  ) {
@@ -218,12 +294,27 @@ void region_manager_t::set_code( uint16 id, const char *code )
 }
 
 
+void region_manager_t::ensure_raster()
+{
+	if(  raster  ) {
+		return;
+	}
+	raster_w = world()->get_size().x;
+	raster_h = world()->get_size().y;
+	raster = new uint8[ (sint32)raster_w * raster_h ];
+	memset( raster, 0, (size_t)raster_w * raster_h );
+	memset( leaf_ids, 0, sizeof(leaf_ids) );
+	land_count++;
+}
+
+
 const char *region_manager_t::add_region( const char *name, uint16 parent, const char *code, uint16 &new_id )
 {
 	new_id = 0;
 	if(  parent  &&  !get( parent )  ) {
 		return "";
 	}
+	ensure_raster();
 	if(  parent  &&  get_depth( parent ) >= MAX_DEPTH  ) {
 		return "Regions go at most 8 levels deep.";
 	}
@@ -329,6 +420,7 @@ const char *region_manager_t::merge_region( uint16 id, uint16 target )
 	}
 	regions[id].removed = true;
 	last_stroke.clear();
+	land_count++;
 	compute_depths();
 	return NULL;
 }
@@ -376,8 +468,36 @@ const char *region_manager_t::paint( const vector_tpl<koord> &tiles, uint16 id, 
 	if(  painted  ) {
 		*painted = n;
 	}
-	change_count++;
+	land_count++;
 	return NULL;
+}
+
+
+void region_manager_t::give_back( const vector_tpl<koord> &tiles, uint32 *changed )
+{
+	uint32 n = 0;
+	if(  raster  &&  snapshot  ) {
+		FOR( vector_tpl<koord>, const &k, tiles ) {
+			if(  k.x < 0  ||  k.y < 0  ||  k.x >= raster_w  ||  k.y >= raster_h  ) {
+				continue;
+			}
+			const uint32 off = k.x + (uint32)k.y * raster_w;
+			const uint16 was = snapshot_ids[ snapshot[off] ];
+			// the old owner, if it still owns land (it may have been merged or split since)
+			const uint8 idx = was  &&  is_bottom( was ) ? make_index( was ) : 0;
+			if(  raster[off] == idx  ) {
+				continue;
+			}
+			change_t c = { off, raster[off] };
+			last_stroke.append( c );
+			raster[off] = idx;
+			n++;
+		}
+		land_count++;
+	}
+	if(  changed  ) {
+		*changed = n;
+	}
 }
 
 
@@ -387,7 +507,7 @@ void region_manager_t::undo_stroke()
 		raster[ last_stroke[i].offset ] = last_stroke[i].old_index;
 	}
 	last_stroke.clear();
-	change_count++;
+	land_count++;
 }
 
 
@@ -406,7 +526,7 @@ void region_manager_t::drop_snapshot()
 {
 	delete [] snapshot;
 	snapshot = NULL;
-	change_count++;
+	land_count++;
 }
 
 
@@ -486,6 +606,7 @@ void region_manager_t::after_change( karte_t *welt )
 	assign_cities( welt );
 	stadt_t::refresh_village_texts();
 	change_count++;
+	land_count++;
 	welt->set_dirty();
 }
 
@@ -503,6 +624,7 @@ void region_manager_t::clear()
 	snapshot = NULL;
 	last_stroke.clear();
 	change_count++;
+	land_count++;
 }
 
 
@@ -659,6 +781,7 @@ void region_manager_t::finish_load( sint16 w, sint16 h )
 		resize( w, h );
 	}
 	change_count++;
+	land_count++;
 }
 
 
@@ -713,6 +836,7 @@ void region_manager_t::rotate90( sint16 old_h )
 	}
 	last_stroke.clear();
 	change_count++;
+	land_count++;
 }
 
 
@@ -733,6 +857,7 @@ void region_manager_t::resize( sint16 w, sint16 h )
 	drop_snapshot();
 	last_stroke.clear();
 	change_count++;
+	land_count++;
 }
 
 
@@ -743,6 +868,7 @@ void region_manager_t::rasterize( const vector_tpl<ring_t*> &rings, sint16 w, si
 	raster_w = raster_h = 0;
 	memset( leaf_ids, 0, sizeof(leaf_ids) );
 	change_count++;
+	land_count++;
 	if(  rings.empty()  ||  w <= 0  ||  h <= 0  ) {
 		return;
 	}

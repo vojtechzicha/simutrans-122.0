@@ -1,0 +1,11 @@
+# Regions for tests/scenarios/regions_edit.txt on a 128 x 64 map: AreaA1 the west half, AreaA2 the east half down to
+# row 59; rows 60 to 63 of the east half belong to no region (for the outline)
+level	1	Country
+level	2	Region
+level	3	Area
+region	1	0	C	-	-	CountryC
+region	2	1	R1	-	-	RegionR1
+region	3	2	A1	20	20	AreaA1
+region	4	2	A2	90	20	AreaA2
+ring	3	0,0 64,0 64,64 0,64
+ring	4	64,0 128,0 128,60 64,60

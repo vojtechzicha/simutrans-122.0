@@ -145,6 +145,12 @@ private:
 	/// true, if full redraw is needed
 	bool needs_redraw;
 
+public:
+	/// fork, regions: the land change last drawn (region_manager_t::get_land_count)
+	uint32 region_land_seen;
+
+private:
+
 	const fabrik_t* get_factory_near(koord pos, bool large_area) const;
 
 	const fabrik_t* draw_factory_connections(PIXVAL colour, scr_coord pos) const;

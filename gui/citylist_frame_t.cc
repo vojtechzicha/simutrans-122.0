@@ -218,7 +218,7 @@ void citylist_frame_t::fill_region_filter()
 	vector_tpl<uint16> stack;
 	const uint16 n = region_manager_t::get_count();
 	for(  sint32 id = n - 1;  id >= 1;  id--  ) {
-		if(  region_manager_t::get( id )->parent == 0  ) {
+		if(  region_manager_t::get( id )  &&  region_manager_t::get_parent( id ) == 0  ) {
 			stack.append( id );
 		}
 	}
@@ -232,7 +232,7 @@ void citylist_frame_t::fill_region_filter()
 		region_texts.append( plainstring( buf.get_str() ) );
 		region_ids.append( id );
 		for(  sint32 c = n - 1;  c >= 1;  c--  ) {
-			if(  region_manager_t::get( c )->parent == id  ) {
+			if(  region_manager_t::get( c )  &&  region_manager_t::get_parent( c ) == id  ) {
 				stack.append( c );
 			}
 		}

@@ -1,0 +1,104 @@
+# Editing regions in the game (documentation/fork-features/regions.md, the owner's go-ahead 2 Dec): the land is a region
+# per tile, a town belongs to the region of its town hall's tile. Layout tests/layouts/regions_edit.tsv: CountryC >
+# RegionR1 > AreaA1 (west half, T1) and AreaA2 (east half, T2); the south-east corner belongs to no region. Expect: the
+# brush (the editor's real tool) paints a 3 x 3 square along a fast drag without holes, Shift gives tiles back to the
+# region they had when editing started, undo takes a stroke back, Ctrl+click moves a whole town (its ground), the
+# outline fills only land of no region; a first sub-region takes its parent's land and towns, the refusals (a cycle,
+# moving under a region with land, merging a parent into a region with land, a ninth level, a 256th region with land),
+# merging a bottom region (its land) and a middle one (its sub-regions); save/load after a merge, the Regions window
+# with a merged region. Before: no editing.
+newworld 128 64
+town T1 20 30 500
+town T2 95 30 500
+regions layouts/regions_edit.tsv
+expect_regiontiles AreaA1 = 4096
+expect_regiontiles AreaA2 = 3840
+expect_townregion T1 AreaA1
+expect_townregion T2 AreaA2
+landsnapshot
+# the brush, 3 tiles wide, dragged from 70,5 to 90,5 in jumps of 5 tiles
+regiontool brush AreaA1 3
+tooldrag 70 5 90 5
+expect_regionat 69 5 AreaA1
+expect_regionat 73 4 AreaA1
+expect_regionat 77 6 AreaA1
+expect_regionat 82 5 AreaA1
+expect_regionat 91 6 AreaA1
+expect_regionat 92 5 AreaA2
+expect_regionat 80 7 AreaA2
+expect_regiontiles AreaA1 = 4165
+# Shift: the tiles go back to the region they had at the snapshot
+tooldrag 76 5 84 5 shift
+expect_regionat 80 5 AreaA2
+expect_regionat 74 5 AreaA1
+expect_regiontiles AreaA1 = 4132
+undoregion
+expect_regionat 80 5 AreaA1
+expect_regiontiles AreaA1 = 4165
+# Ctrl+click on a town: its ground moves, the town follows its town hall's tile; undo takes it back
+toolclick 95 30 ctrl
+expect_townregion T2 AreaA1
+expect_regionat 95 30 AreaA1
+undoregion
+expect_townregion T2 AreaA2
+# the outline: only land of no region joins (rows 60-62 of the east half; row 63 lies on the outline's edge)
+regiontool outline AreaA2
+toolclick 70 58
+toolclick 120 58
+toolclick 120 63
+toolclick 70 63
+toolclick 70 58
+expect_regionat 80 61 AreaA2
+expect_regionat 80 59 AreaA2
+expect_regionat 60 61 AreaA1
+expect_regionat 80 63 none
+expect_regionat 125 61 none
+querytool
+# a first sub-region takes the land and the towns of its parent; a second one starts empty
+addregion AreaA1a AreaA1 A1A
+expect_regionat 10 10 AreaA1a
+expect_townregion T1 AreaA1a
+expect_parent AreaA1a AreaA1
+addregion AreaA1b AreaA1
+expect_regiontiles AreaA1b = 0
+regiontool brush AreaA1b 5
+tooldrag 5 5 15 5
+expect_regionat 10 5 AreaA1b
+expect_regionat 10 8 AreaA1a
+querytool
+# refused: a cycle, under a region with land, a parent into a region with land, land into a parent, into its own sub-region
+moveregion! RegionR1 AreaA1a
+moveregion! AreaA2 AreaA1a
+mergeregion! AreaA1 AreaA2
+mergeregion! AreaA2 AreaA1
+mergeregion! RegionR1 AreaA1b
+# merging a bottom region: its land goes to the target
+mergeregion AreaA1b AreaA1a
+expect_regionat 10 5 AreaA1a
+expect_regiontiles AreaA1 = 0
+# a middle region: a new RegionR2 with AreaA2 moved under it, merged into RegionR1
+addregion RegionR2 CountryC
+moveregion AreaA2 RegionR2
+expect_parent AreaA2 RegionR2
+mergeregion RegionR2 RegionR1
+expect_parent AreaA2 RegionR1
+expect_townregion T2 AreaA2
+# at most 8 levels: AreaA1a is level 4
+addregion L5 AreaA1a
+addregion L6 L5
+addregion L7 L6
+addregion L8 L7
+addregion! L9 L8
+expect_regionat 10 10 L8
+expect_townregion T1 L8
+# at most 255 regions own land: 2 do (L8, AreaA2; AreaA1b's place is free again), 253 more can
+manyregions 260 0 40 7
+save regions_edit_a
+load regions_edit_a
+expect_parent AreaA2 RegionR1
+expect_regionat 10 10 L8
+expect_regionat 80 61 AreaA2
+expect_regionat 80 5 L8
+expect_townregion T1 L8
+expect_townregion T2 AreaA2
+framesnap regions regions_edit_window.png

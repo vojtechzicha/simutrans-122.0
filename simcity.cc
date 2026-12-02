@@ -844,7 +844,7 @@ void stadt_t::refresh_village_texts()
 			buf.append( name );
 			if(  count.get( name ) > 1  ) {
 				// the code of the okres the hall stands in (the deepest region with a code)
-				for(  uint16 r = region_manager_t::get_at( v.hall );  r != 0;  r = region_manager_t::get( r )->parent  ) {
+				for(  uint16 r = region_manager_t::get_at( v.hall );  r != 0;  r = region_manager_t::get_parent( r )  ) {
 					const char *code = region_manager_t::get( r )->code.c_str();
 					if(  code  &&  *code  ) {
 						buf.printf( " [%s]", code );

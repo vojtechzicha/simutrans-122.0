@@ -83,6 +83,24 @@ the towns (the owner's game: Česko › kraj › okres), with territory, decides
 - Ground info window: the region path of the tile.
 - Minimap: "Show regions" in the background drop-down (`minimap_t::MAP_REGIONS`): each leaf region in its colour,
   the borders of the level above it black.
+- Regions window (`gui/regions_frame.*`, the city list's "Regions" button) is the editor, single player only: the tree
+  with towns and inhabitants per region; the card of the chosen region: name and code (Enter), the path with a button
+  to its label, towns, inhabitants and tiles; land tools for a bottom region: Paint land, Outline, Add towns, Undo
+  (the last stroke, outline or town), the brush size; tree tools: New sub-region (the first takes all the land and
+  towns of its parent), Merge into... and Move under... (a region picked on the map or the minimap: merge at the
+  region's own level, move at the level above), New top region. While it is open the borders of the moment it opened
+  are drawn dashed (`take_snapshot`), and Shift with the brush gives tiles back to them. Refusals come as messages:
+  a cycle, a region with land as a parent, merging across levels, a ninth level, a 256th region with land.
+- Its map tool (`gui/region_edit.*`, `TOOL_EDIT_REGION`, general tool, refused in network games): brush (a square of
+  1-31 tiles, along the whole drag even when the mouse jumps; the towns' regions and rings are redone once on
+  release, the minimap's pixels at once), Shift gives back, Ctrl+click on a town's building moves the town with its
+  ground; outline (clicks set corners, a click on the first closes it; only tiles of no region inside join:
+  `get_outline_tiles`); towns (a click on a town's building moves it); pick (for a `region_pick_listener_t`: the
+  Regions window, later the town window and the city list; also a click on the minimap). While it is selected every
+  level's borders are drawn, the region painted (or the one under the mouse when picking) is tinted in its colour, an
+  outline in progress is drawn, and a box by the mouse says what a click does ("Praha-západ - Ctrl+click: Roztoky
+  moves to Benešov - Shift: give back"). `land_count` changes with the land (minimap, overlay), `change_count` with
+  the tree and the towns (windows).
 - City window: "Region:" drop-down of the bottom regions; picking one moves the town's ground there (through
   `TOOL_CHANGE_CITY` with `rX,Y,ID`, one undoable stroke) and "Destinations: in town 55%, rest of Benešov 22%, rest of Středočeský kraj
   11%, rest of Česko 11%" from `get_destination_shares`.

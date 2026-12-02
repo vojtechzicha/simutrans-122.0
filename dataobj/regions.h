@@ -65,7 +65,8 @@ private:
 	static uint8 *raster;                       ///< land index per tile (x + y * raster_w), 0 none
 	static uint16 leaf_ids[256];                ///< land index -> region id
 	static sint16 raster_w, raster_h;
-	static uint32 change_count;                 ///< bumped on every change, for windows that cache
+	static uint32 change_count;                 ///< bumped on every change of the tree or the towns, for windows
+	static uint32 land_count;                   ///< bumped on every change of the land (map, minimap)
 	static uint8 *snapshot;                     ///< the raster when editing started (the dashed old border), or NULL
 	static uint16 snapshot_ids[256];
 	static vector_tpl<change_t> last_stroke;    ///< the tiles the last stroke changed (undo)
@@ -75,6 +76,7 @@ private:
 	static uint8 index_of_land( uint16 id );    ///< 0 if the region owns no land index
 	static uint8 make_index( uint16 id );       ///< the land index of the region, a new one if needed (0: full)
 	static void rasterize( const vector_tpl<ring_t*> &rings, sint16 w, sint16 h );
+	static void ensure_raster();               ///< land of no region for the map, if there is none yet
 
 public:
 	/// no regions at all: a new or older game
@@ -85,10 +87,13 @@ public:
 	static const region_t *get( uint16 id ) { return id > 0  &&  id < regions.get_count()  &&  !regions[id].removed ? &regions[id] : NULL; }
 	static const char *get_name( uint16 id ) { const region_t *r = get( id ); return r ? r->name.c_str() : ""; }
 	static uint8 get_depth( uint16 id ) { const region_t *r = get( id ); return r ? r->depth : 0; }
+	/// the parent of a live region, 0 for a top, unknown or removed one
+	static uint16 get_parent( uint16 id ) { const region_t *r = get( id ); return r ? r->parent : 0; }
 	static uint8 get_max_depth();
 	static const char *get_level_name( uint8 depth );
 	static void set_level_name( uint8 depth, const char *name );
 	static uint32 get_change_count() { return change_count; }
+	static uint32 get_land_count() { return land_count; }
 
 	/// the region of @p id at @p depth (itself or an ancestor), 0 if @p id is not that deep
 	static uint16 get_ancestor( uint16 id, uint8 depth );
@@ -129,6 +134,8 @@ public:
 	static bool has_children( uint16 id );
 	/// a bottom region: no live sub-regions (only these own land)
 	static bool is_bottom( uint16 id ) { return get( id )  &&  !has_children( id ); }
+	/// the tiles of the region and its sub-regions (a pass over the map)
+	static uint32 count_tiles( uint16 id );
 	/// the region owns land (has tiles, or a land index at least)
 	static bool owns_land( uint16 id ) { return index_of_land( id ) != 0; }
 
@@ -151,6 +158,10 @@ public:
 	 * changes are added to the last stroke (undo_stroke undoes them). Returns NULL or an error text.
 	 */
 	static const char *paint( const vector_tpl<koord> &tiles, uint16 id, bool only_free, bool stroke, uint32 *painted = NULL );
+	/// the tiles whose centre lies inside the outline of tile corners @p corners
+	static void get_outline_tiles( const vector_tpl<koord> &corners, vector_tpl<koord> &tiles );
+	/// gives the tiles back to the region that had them in the snapshot (no region if none); part of the stroke
+	static void give_back( const vector_tpl<koord> &tiles, uint32 *changed = NULL );
 	/// starts a new stroke (forgets the last one)
 	static void begin_stroke();
 	static bool can_undo() { return !last_stroke.empty(); }

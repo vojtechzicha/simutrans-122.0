@@ -1,6 +1,7 @@
 # Save tools: export, rename, strip parking, last game at start
 
-Regions and villages have their own batch modes: `-regions FILE` (`documentation/fork-features/regions.md`) and
+Regions and villages have their own batch modes: `-regions FILE` (`documentation/fork-features/regions.md`: seeds the
+tree and the land once; after that they are edited in the game's Regions window) and
 `-villages convert|revert` (`villages.md`); like the others they are dry runs with a report unless `-saveas` is given.
 `-saveas` with a `-saveversion` before 0.122.21 turns the village halls back into placeholders first.
 

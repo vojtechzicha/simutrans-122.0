@@ -13,6 +13,7 @@
 #include "gui/simwin.h"
 #include "player/simplay.h"
 #include "simmenu.h"
+#include "gui/region_edit.h"
 #include "simtool.h"
 #include "simtool-dialogs.h"
 #include "simtool-scripted.h"
@@ -126,6 +127,7 @@ tool_t *create_general_tool(int toolnr)
 		case TOOL_LANDSCAPE:                   tool = new tool_landscape_t();           break;
 		case TOOL_MOVE_HALT_NAME:              tool = new tool_move_halt_name_t();      break;
 		case TOOL_BUILD_VILLAGE_HALL:          tool = new tool_build_village_hall_t();  break;
+		case TOOL_EDIT_REGION:                 tool = new tool_edit_region_t();         break;
 		case TOOL_NUMBER_PLATFORM:             tool = new tool_number_platform_t();     break;
 		default:
 			dbg->error("create_general_tool()","cannot satisfy request for general_tool[%i]!",toolnr);

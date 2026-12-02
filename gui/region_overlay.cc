@@ -17,6 +17,8 @@
 #include "../simconst.h"
 #include "../sys/simsys.h"
 #include "../unicode.h"
+#include "../obj/zeiger.h"
+#include "region_edit.h"
 
 
 /// upper case for Latin letters with diacritics (Czech and its neighbours), others unchanged
@@ -97,9 +99,45 @@ static void draw_edge( scr_coord_val x0, scr_coord_val y0, scr_coord_val x1, scr
 }
 
 
+/// the deepest level whose borders are drawn: the setting, or while editing every level
+static uint8 shown_depth()
+{
+	if(  tool_edit_region_t::is_active()  ) {
+		return region_manager_t::get_max_depth();
+	}
+	return env_t::region_borders;
+}
+
+
+/// a light tint over the tile's diamond (at the height of its north corner)
+static void tint_tile( scr_coord_val xpos, scr_coord_val top, PIXVAL col, int percent )
+{
+	const scr_coord_val R = get_tile_raster_width();
+	const scr_coord_val half = R / 4;
+	for(  scr_coord_val i = 0;  i < 2 * half;  i++  ) {
+		const scr_coord_val hw = i < half ? 2 * i + 2 : 2 * (2 * half - i);
+		display_blend_wh_rgb( xpos + R / 2 - hw, top + i, 2 * hw, 1, col, percent );
+	}
+}
+
+
+/// a dashed line (the border as it was when editing started)
+static void draw_dashed( scr_coord_val x0, scr_coord_val y0, scr_coord_val x1, scr_coord_val y1 )
+{
+	const int steps = 8;
+	for(  int i = 0;  i < steps;  i += 2  ) {
+		const scr_coord_val ax = x0 + (x1 - x0) * i / steps, ay = y0 + (y1 - y0) * i / steps;
+		const scr_coord_val bx = x0 + (x1 - x0) * (i + 1) / steps, by = y0 + (y1 - y0) * (i + 1) / steps;
+		display_direct_line_rgb( ax, ay + 1, bx, by + 1, rgb( 0x202020 ) );
+		display_direct_line_rgb( ax, ay, bx, by, rgb( 0xFFF060 ) );
+	}
+}
+
+
 void region_overlay_t::display_tile( const grund_t *gr, scr_coord_val xpos, scr_coord_val ypos )
 {
-	if(  env_t::region_borders == 0  ||  region_manager_t::is_empty()  ||  grund_t::underground_mode != grund_t::ugm_none  ) {
+	const uint8 depth = shown_depth();
+	if(  depth == 0  ||  region_manager_t::is_empty()  ||  grund_t::underground_mode != grund_t::ugm_none  ) {
 		return;
 	}
 	const koord k = gr->get_pos().get_2d();
@@ -112,6 +150,24 @@ void region_overlay_t::display_tile( const grund_t *gr, scr_coord_val xpos, scr_
 	const scr_coord_val ne_x = xpos + R,     ne_y = ypos + (R * 3) / 4 - corner_y( h + corner_ne( sl ), R );
 	const scr_coord_val sw_x = xpos,         sw_y = ypos + (R * 3) / 4 - corner_y( h + corner_sw( sl ), R );
 
+	// editing: the region painted, or the one under the mouse when picking, tinted in its colour
+	if(  tool_edit_region_t::is_active()  ) {
+		uint16 tinted = 0, here_at = here;
+		if(  tool_edit_region_t::get_mode() == tool_edit_region_t::PICK  ) {
+			const region_pick_listener_t *l = tool_edit_region_t::get_listener();
+			const uint8 d = l  &&  l->get_pick_depth() ? l->get_pick_depth() : (uint8)region_manager_t::MAX_DEPTH;
+			const zeiger_t *z = world()->get_zeiger();
+			tinted = z ? region_manager_t::get_at( z->get_pos().get_2d(), d ) : 0;
+			here_at = region_manager_t::get_at( k, d );
+		}
+		else {
+			tinted = tool_edit_region_t::get_region();
+		}
+		if(  tinted  &&  here_at == tinted  ) {
+			tint_tile( xpos, nw_y, get_color( tinted ), tool_edit_region_t::get_mode() == tool_edit_region_t::PICK ? 50 : 40 );
+		}
+	}
+
 	static const koord neighbour[2] = { koord( 0, -1 ), koord( -1, 0 ) };  // north edge, west edge
 	for(  int e = 0;  e < 2;  e++  ) {
 		const koord n = k + neighbour[e];
@@ -120,11 +176,20 @@ void region_overlay_t::display_tile( const grund_t *gr, scr_coord_val xpos, scr_
 		}
 		const uint16 there = region_manager_t::get_at( n );
 		if(  there == here  ) {
+			// the old border where there is none now
+			if(  region_manager_t::has_snapshot()  &&  region_manager_t::get_snapshot_at( k ) != region_manager_t::get_snapshot_at( n )  ) {
+				if(  e == 0  ) {
+					draw_dashed( nw_x, nw_y, ne_x, ne_y );
+				}
+				else {
+					draw_dashed( sw_x, sw_y, nw_x, nw_y );
+				}
+			}
 			continue;
 		}
 		// the shallowest level at which they differ, if it is shown
 		uint8 style = 0xFF;
-		for(  uint8 d = 1;  d <= env_t::region_borders;  d++  ) {
+		for(  uint8 d = 1;  d <= depth;  d++  ) {
 			if(  region_manager_t::get_at( k, d ) != region_manager_t::get_at( n, d )  ) {
 				style = d - 1;
 				break;
@@ -159,13 +224,17 @@ static bool near_view( koord pos )
 
 void region_overlay_t::display_names()
 {
-	if(  env_t::region_borders == 0  ||  region_manager_t::is_empty()  ||  grund_t::underground_mode != grund_t::ugm_none  ) {
+	const uint8 depth = shown_depth();
+	if(  depth == 0  ||  region_manager_t::is_empty()  ||  grund_t::underground_mode != grund_t::ugm_none  ) {
 		return;
 	}
 	viewport_t *vp = world()->get_viewport();
+	if(  tool_edit_region_t::is_active()  ) {
+		display_edit( vp );
+	}
 	for(  uint16 id = 1;  id < region_manager_t::get_count();  id++  ) {
 		const region_t *r = region_manager_t::get( id );
-		if(  r->depth > env_t::region_borders  ||  r->label == koord::invalid  ||  !near_view( r->label )  ) {
+		if(  !r  ||  r->depth > depth  ||  r->label == koord::invalid  ||  !near_view( r->label )  ) {
 			continue;
 		}
 		const grund_t *gr = world()->lookup_kartenboden( r->label );
@@ -173,7 +242,7 @@ void region_overlay_t::display_names()
 			continue;
 		}
 		const scr_coord s = vp->get_screen_coord( gr->get_pos() );
-		const bool top_level = r->depth < env_t::region_borders;
+		const bool top_level = r->depth < depth;
 		cbuffer_t buf;
 		if(  top_level  ) {
 			// the upper levels in capitals, so a kraj stands out among its okresy
@@ -200,4 +269,55 @@ void region_overlay_t::display_names()
 		display_proportional_clip_rgb( x + 6, y + 4, buf, ALIGN_LEFT, rgb( 0xFFFFFF ), false );
 		display_proportional_clip_rgb( x + 7, y + 4, buf, ALIGN_LEFT, rgb( 0xFFFFFF ), false );
 	}
+}
+
+
+void region_overlay_t::display_edit( viewport_t *vp )
+{
+	karte_t *welt = world();
+	// the outline so far, from corner to corner (the north corner of each clicked tile)
+	const vector_tpl<koord> &corners = tool_edit_region_t::get_corners();
+	if(  tool_edit_region_t::get_mode() == tool_edit_region_t::OUTLINE  &&  !corners.empty()  ) {
+		const scr_coord_val R = get_tile_raster_width();
+		scr_coord prev;
+		for(  uint32 i = 0;  i <= corners.get_count();  i++  ) {
+			const bool closing = i == corners.get_count();
+			const koord k = closing ? welt->get_zeiger()->get_pos().get_2d() : corners[i];
+			const grund_t *gr = welt->lookup_kartenboden( k );
+			if(  !gr  ) {
+				continue;
+			}
+			scr_coord s = vp->get_screen_coord( gr->get_pos() );
+			s.x += R / 2;
+			s.y += R / 2;
+			if(  i > 0  ) {
+				display_direct_line_rgb( prev.x, prev.y + 1, s.x, s.y + 1, rgb( 0x202020 ) );
+				display_direct_line_rgb( prev.x, prev.y, s.x, s.y, closing ? rgb( 0xC0C0C0 ) : rgb( 0xFFF060 ) );
+			}
+			if(  !closing  ) {
+				display_fillbox_wh_clip_rgb( s.x - 2, s.y - 2, 5, 5, i == 0 ? rgb( 0xFFFFFF ) : rgb( 0xFFF060 ), false );
+			}
+			prev = s;
+		}
+	}
+	// what a click does, by the mouse
+	const zeiger_t *z = welt->get_zeiger();
+	if(  !z  ||  z->get_pos() == koord3d::invalid  ) {
+		return;
+	}
+	cbuffer_t buf;
+	tool_edit_region_t::get_hint( buf, z->get_pos().get_2d() );
+	if(  buf.len() == 0  ) {
+		return;
+	}
+	const grund_t *gr = welt->lookup_kartenboden( z->get_pos().get_2d() );
+	if(  !gr  ) {
+		return;
+	}
+	const scr_coord s = vp->get_screen_coord( gr->get_pos() );
+	const scr_coord_val w = proportional_string_width( buf ) + 10;
+	const scr_coord_val x = s.x + get_tile_raster_width() / 2 + 16, y = s.y + get_tile_raster_width() / 2 + 8;
+	display_fillbox_wh_clip_rgb( x - 1, y - 1, w + 2, LINESPACE + 6, rgb( 0x101010 ), false );
+	display_fillbox_wh_clip_rgb( x, y, w, LINESPACE + 4, rgb( 0xFFFFE0 ), false );
+	display_proportional_clip_rgb( x + 5, y + 2, buf, ALIGN_LEFT, rgb( 0x101010 ), false );
 }

@@ -380,6 +380,7 @@ SOURCES += gui/curiositylist_stats_t.cc
 SOURCES += gui/departure_board.cc
 SOURCES += gui/platform_info.cc
 SOURCES += gui/platform_cards.cc
+SOURCES += gui/region_edit.cc
 SOURCES += gui/region_overlay.cc
 SOURCES += gui/regions_frame.cc
 SOURCES += gui/village_info.cc

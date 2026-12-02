@@ -52,6 +52,8 @@
 #include "../gui/map_frame.h"
 #include "../gui/citylist_frame_t.h"
 #include "../gui/regions_frame.h"
+#include "../gui/region_edit.h"
+#include "../obj/zeiger.h"
 #include "../gui/minimap.h"
 #include <math.h>
 #include "../descriptor/way_obj_desc.h"
@@ -2772,6 +2774,42 @@ static void cmd_framesnap(const char *what, const char *file)
 	logf("framesnap %s -> %s\n", what ? what : "?", file);
 }
 
+static uint16 region_arg(const char *name);
+
+// regionsnap X Y ZOOM REGION brush|outline|towns|merge|none HX HY FILE: the view on X,Y, the Regions window at the
+// region with that tool selected, the mouse on HX,HY; screenshot of the whole display
+static void cmd_regionsnap(int x, int y, int z, const char *region, const char *mode, int hx, int hy, const char *file)
+{
+	extern void set_zoom_factor(int z);
+	destroy_all_win( true );
+	set_zoom_factor( z );
+	grund_t *gr = W->lookup_kartenboden( koord(x, y) );
+	W->get_viewport()->change_world_position( gr ? gr->get_pos() : koord3d(x, y, 0) );
+	regions_frame_t *f = new regions_frame_t();
+	create_win( display_get_width() - f->get_windowsize().w - 10, 30, f, w_info, magic_regions_frame );
+	const uint16 id = region_arg( region );
+	f->select_region( id );
+	if(  mode  &&  strcmp( mode, "none" )  ) {
+		if(  !strcmp( mode, "merge" )  ) {
+			// as the Merge into... button
+			tool_edit_region_t::start( tool_edit_region_t::PICK, 0, f );
+		}
+		else {
+			tool_edit_region_t::start( !strcmp( mode, "outline" ) ? tool_edit_region_t::OUTLINE : !strcmp( mode, "towns" ) ? tool_edit_region_t::TOWNS : tool_edit_region_t::BRUSH, id );
+		}
+	}
+	if(  grund_t *h = W->lookup_kartenboden( koord(hx, hy) )  ) {
+		W->get_zeiger()->change_pos( h->get_pos() );
+		W->get_tool( W->get_active_player_nr() )->check_pos( PL, h->get_pos() );
+	}
+	for(  int i = 0;  i < 3;  i++  ) {
+		W->get_view()->display( true );
+		win_display_flush( 0.0 );
+	}
+	dr_screenshot( file, 0, 0, display_get_width(), display_get_height() );
+	logf("regionsnap %d,%d %s %s -> %s\n", x, y, region, mode, file);
+}
+
 // --- villages (documentation/fork-features/villages.md) ----------------------------------------
 
 // placeholder X Y NAME...: the owner's village centre: a road piece with no connection and a public service marker
@@ -3086,6 +3124,47 @@ static void cmd_expect_placeholder(int x, int y, int want)
 	if(  have != (want != 0)  ) failures++;
 }
 
+
+// --- region editing (documentation/fork-features/regions.md) ---------------------------------
+static uint16 region_arg(const char *name)
+{
+	if(  !name  ||  !strcmp( name, "-" )  ) return 0;
+	const uint16 id = region_manager_t::find( name );
+	if(  !id  ) logf("ERROR no region %s\n", name);
+	return id;
+}
+
+// a region edit's result: an error text is a refusal, expected with a ! after the command
+static void region_result(const char *what, const char *err, bool want_refusal)
+{
+	const bool refused = err != NULL;
+	const bool ok = refused == want_refusal;
+	logf("%s %s: %s\n", ok ? (want_refusal ? "ok  " : "ok  ") : "FAIL", what, refused ? (*err ? err : "refused") : "done");
+	if(  !ok  ) failures++;
+	if(  !refused  ) region_manager_t::after_change( W );
+}
+
+static int count_region_tiles(uint16 id)
+{
+	int n = 0;
+	for(  sint16 y = 0;  y < W->get_size().y;  y++  ) {
+		for(  sint16 x = 0;  x < W->get_size().x;  x++  ) {
+			n += region_manager_t::get_at( koord(x, y) ) == id;
+		}
+	}
+	return n;
+}
+
+static void tool_at(tool_t *t, int x, int y, uint8 flags, int what)   // what: 0 check_pos, 1 move, 2 work
+{
+	const grund_t *gr = W->lookup_kartenboden( koord(x, y) );
+	if(  !gr  ) { logf("ERROR no ground at %d,%d\n", x, y); failures++; return; }
+	t->flags = flags | tool_t::WFL_LOCAL;
+	const char *err = what == 0 ? t->check_pos( PL, gr->get_pos() ) : what == 1 ? t->move( PL, 1, gr->get_pos() ) : t->work( PL, gr->get_pos() );
+	t->flags = 0;
+	if(  err  &&  *err  ) logf("tool at %d,%d: %s\n", x, y, err);
+}
+
 // expect_townregion NAME REGION|none: the town's region, and the tile of its town hall lies in it
 static void cmd_expect_townregion(const char *name, const char *region)
 {
@@ -3278,6 +3357,94 @@ static void run_command(std::vector<char *> &a)
 		W->set_dirty();
 		logf("region_borders %d\n", I(1));
 	}
+	else if(  c=="addregion"  ||  c=="addregion!"  ) {   // addregion NAME PARENT|- [CODE]: a new region (the first child of a region takes its land)
+		uint16 id = 0;
+		const char *err = region_manager_t::add_region( S(1), region_arg( S(2) ), S(3) ? S(3) : "", id );
+		region_result( (std::string("addregion ") + S(1)).c_str(), err, c[c.size()-1] == '!' );
+	}
+	else if(  c=="moveregion"  ||  c=="moveregion!"  ) {   // moveregion NAME PARENT|-: under another parent
+		const char *err = region_manager_t::move_region( region_arg( S(1) ), region_arg( S(2) ) );
+		region_result( (std::string("moveregion ") + S(1) + " " + S(2)).c_str(), err, c[c.size()-1] == '!' );
+	}
+	else if(  c=="mergeregion"  ||  c=="mergeregion!"  ) {   // mergeregion NAME TARGET: NAME disappears into TARGET
+		const char *err = region_manager_t::merge_region( region_arg( S(1) ), region_arg( S(2) ) );
+		region_result( (std::string("mergeregion ") + S(1) + " " + S(2)).c_str(), err, c[c.size()-1] == '!' );
+	}
+	else if(  c=="renameregion"  ) {   // renameregion NAME NEWNAME
+		region_manager_t::rename( region_arg( S(1) ), S(2) );
+		region_manager_t::after_change( W );
+		logf("renameregion %s %s\n", S(1), S(2));
+	}
+	else if(  c=="expect_parent"  ) {   // expect_parent NAME PARENT|-
+		const uint16 id = region_arg( S(1) );
+		const uint16 p = region_manager_t::get_parent( id );
+		const char *have = p ? region_manager_t::get_name( p ) : "-";
+		const bool ok = id  &&  S(2)  &&  !strcmp( have, S(2) );
+		logf("%s expect_parent %s %s: %s (depth %d)\n", ok ? "ok  " : "FAIL", S(1), S(2), have, (int)region_manager_t::get_depth( id ));
+		if(  !ok  ) failures++;
+	}
+	else if(  c=="expect_regiontiles"  ) {   // expect_regiontiles NAME OP N: tiles of the region in the map
+		const uint16 id = region_arg( S(1) );
+		const int n = id ? count_region_tiles( id ) : -1;
+		const int v = I(3);
+		const char *op = S(2);
+		const bool ok = id  &&  op  &&  ((!strcmp(op, "=") && n == v)  ||  (!strcmp(op, ">") && n > v)  ||  (!strcmp(op, "<") && n < v));
+		logf("%s expect_regiontiles %s %s %d: %d\n", ok ? "ok  " : "FAIL", S(1), op ? op : "?", v, n);
+		if(  !ok  ) failures++;
+	}
+	else if(  c=="landsnapshot"  ) {   // landsnapshot: the land as it is now (the Regions window opening)
+		region_manager_t::take_snapshot();
+		logf("landsnapshot\n");
+	}
+	else if(  c=="regiontool"  ) {   // regiontool brush|outline REGION [SIZE]: the editor's tool selected
+		const tool_edit_region_t::mode_t m = S(1)  &&  !strcmp( S(1), "outline" ) ? tool_edit_region_t::OUTLINE : tool_edit_region_t::BRUSH;
+		tool_edit_region_t::set_brush_size( a.size() > 3 ? (uint8)I(3) : 1 );
+		const bool ok = tool_edit_region_t::start( m, region_arg( S(2) ) )  &&  tool_edit_region_t::is_active();
+		logf("%s regiontool %s %s: %s\n", ok ? "ok  " : "FAIL", S(1), S(2), ok ? "active" : "not selected");
+		if(  !ok  ) failures++;
+	}
+	else if(  c=="toolclick"  ) {   // toolclick X Y [ctrl|shift]: a click with the selected tool
+		tool_t *t = W->get_tool( W->get_active_player_nr() );
+		const uint8 f = S(3) ? (!strcmp( S(3), "ctrl" ) ? tool_t::WFL_CTRL : !strcmp( S(3), "shift" ) ? tool_t::WFL_SHIFT : 0) : 0;
+		tool_at( t, I(1), I(2), f, 0 );
+		tool_at( t, I(1), I(2), f, 2 );
+		logf("toolclick %d,%d %s\n", I(1), I(2), S(3) ? S(3) : "");
+	}
+	else if(  c=="tooldrag"  ) {   // tooldrag X0 Y0 X1 Y1 [shift]: the mouse pressed at the first tile, moved to the second, released
+		tool_t *t = W->get_tool( W->get_active_player_nr() );
+		const uint8 f = S(5)  &&  !strcmp( S(5), "shift" ) ? tool_t::WFL_SHIFT : 0;
+		tool_at( t, I(1), I(2), f, 0 );
+		// the mouse moves in jumps of up to 5 tiles (a fast drag)
+		int x = I(1), y = I(2);
+		while(  x != I(3)  ||  y != I(4)  ) {
+			x += max( -5, min( 5, I(3) - x ) );
+			y += max( -5, min( 5, I(4) - y ) );
+			tool_at( t, x, y, f, 0 );
+			tool_at( t, x, y, f, 1 );
+		}
+		tool_at( t, x, y, f, 2 );
+		logf("tooldrag %d,%d-%d,%d %s\n", I(1), I(2), I(3), I(4), S(5) ? S(5) : "");
+	}
+	else if(  c=="manyregions"  ) {   // manyregions N X Y REFUSED: N top regions with a tile each from X,Y eastwards; REFUSED of them may not own land
+		int refused = 0;
+		for(  int i = 0;  i < I(1);  i++  ) {
+			char name[32];
+			sprintf( name, "Many%d", i );
+			uint16 id = 0;
+			region_manager_t::add_region( name, 0, "", id );
+			vector_tpl<koord> t;
+			t.append( koord( I(2) + i % 100, I(3) + i / 100 ) );
+			refused += region_manager_t::paint( t, id, false, false ) != NULL;
+		}
+		region_manager_t::after_change( W );
+		const bool ok = refused == I(4);
+		logf("%s manyregions %d: %d refused\n", ok ? "ok  " : "FAIL", I(1), refused);
+		if(  !ok  ) failures++;
+	}
+	else if(  c=="querytool"  ) {   // querytool: the editor's tool put away
+		W->set_tool( tool_t::general_tool[TOOL_QUERY], PL );
+		logf("querytool\n");
+	}
 	else if(  c=="forcetownregion"  ) {   // forcetownregion NAME REGION: the region alone, as a save before 122.22 could have it
 		stadt_t *st = find_town( S(1) );
 		if(  st  ) {
@@ -3343,6 +3510,7 @@ static void run_command(std::vector<char *> &a)
 	}
 	else if(  c=="mapsnap"  ) cmd_mapsnap( S(1) );
 	else if(  c=="framesnap"  ) cmd_framesnap( S(1), S(2) );
+	else if(  c=="regionsnap"  ) cmd_regionsnap( I(1), I(2), I(3), S(4), S(5), I(6), I(7), S(8) );
 	else if(  c=="regiongaps"  ) cmd_regiongaps( I(1), I(2), I(3), I(4) );   // regiongaps [X0 Y0 X1 Y1]
 	else if(  c=="expect_nogaps"  ) cmd_expect_nogaps( I(1), I(2), I(3), I(4), I(5), I(6), I(7), I(8), S(8) != NULL );
 	else if(  c=="ltentries"  ) cmd_lt_entries();

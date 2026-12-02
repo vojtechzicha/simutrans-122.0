@@ -11,6 +11,7 @@
 #include "../display/simgraph.h"
 
 class grund_t;
+class viewport_t;
 
 
 /**
@@ -29,6 +30,9 @@ public:
 
 	/// the names of the regions at their label points (after all tiles)
 	static void display_names();
+
+	/// the editor's outline in progress and the hint by the mouse
+	static void display_edit( viewport_t *vp );
 
 	/// next view: off, then each level down to the deepest (the tool and the Display settings)
 	static void cycle();
