@@ -36,22 +36,50 @@ the towns (the owner's game: Česko › kraj › okres), with territory, decides
 
 ## Import
 - `tools/regions/make_regions.py` (`uv run`, numpy, scipy, shapely 2.1) lays the RÚIAN okres and kraj borders from
-  the `administrative-maps` repo (`build/raw/*.geojson`, EPSG:5514) onto the map. Control points: towns with one
-  real namesake (130) and the village placeholders (public service marker on a road piece with no connection, the
-  export's `labels`) matched to the nearest real municipality or part of one within 15 km; a frame of affine-placed
-  points far outside keeps the piecewise-affine warp continuous to the border. Okres polygons are dissolved from the
-  municipalities (`union_all`, 5 m grid; slivers under 0.2 km² dropped), simplified as a coverage (40 m, shared
-  borders stay shared), warped and rounded to tile corners. Towns with a real namesake (the nearest of several) get a
-  `city` line with its okres, whatever tile their town hall is on. Owner's save (2 Dec): 1,539 control points,
-  held-out error median 7.8 tiles, 77 okres rings with 57,000 points (570 KB file).
+  the `administrative-maps` repo (`build/raw/*.geojson`, EPSG:5514) onto the map.
+  - Control points: towns with one real namesake and the village placeholders (public service marker on a road piece
+    with no connection, the export's `labels`) matched to the nearest real municipality or part of one within 15 km.
+    A frame of affine-placed points far outside keeps the warp continuous to the edge of the map. Points that fold the
+    warp (a wrong namesake, a placeholder out of order) are dropped one by one until no triangle is flipped; the
+    script lists them.
+  - Tiles: every tile's centre is warped (piecewise affine over the control points, game -> real) and looked up in
+    the okres polygons (dissolved from the municipalities); tiles of the country in no okres (the municipalities do
+    not tile it exactly) take the nearest okres. The rings are traced from that raster along tile edges, so
+    neighbouring okresy share every edge and no tile falls between them; label points are the tiles farthest from
+    each region's border.
+  - Towns with a real namesake (the nearest of several) get a `city` line with its okres, whatever tile their town
+    hall is on.
+  - Owner's save (2 Dec): 1,511 control points (28 dropped), held-out error median 8.9 tiles; 13.3 M tiles in the
+    country, 3,748 filled from the nearest okres; 479 rings with 176,000 points (1.8 MB file); 16 s.
 - `-regions FILE` batch mode (simmain; `-regions-report FILE`, default regions-report.tsv; only with `-saveas`, else
   a dry run) and harness `regions FILE`: `region_manager_t::import_file`. Format: `level DEPTH NAME`, `region ID
   PARENT CODE LABEL_X LABEL_Y NAME` (ids from 1, parents first, `-` for none), `ring ID X,Y X,Y ...`, `city X Y ID`
   (the town whose town hall is at X,Y, set by hand). The report lists every town with its region and the region of
   its town hall's tile. Owner's save: every town in its real okres; only Český Těšín's town hall lies outside every
-  polygon (at the border) and Roztoky's on the Praha-východ side.
+  okres (at the border) and Roztoky's on the Praha-východ side.
+- The raster is a byte per tile (index into `leaf_ids`, at most 255 leaf regions; 39 MB on the owner's 7,192 x 5,403
+  map). `rasterize` collects each edge's crossings with the rows' centre lines per row (an edge stored from its upper
+  end, so both neighbours compute the same crossings), sorts them by region and x and fills the pairs.
 - Export: `region_id`, `region_by_hand` per city, `regions` (tree), `labels` (every marker with `road_ribi`),
   `region_share` in the settings.
+
+## In the game
+- Borders and names on the map (`gui/region_overlay.*`): `env_t::region_borders` = the deepest level shown (0 off;
+  simuconf `region_borders`, not saved), switched by the simple tool `TOOL_REGION_BORDERS` (key B, else K or J, unless
+  menuconf binds it; default_param a depth) and Display settings > Map "Region borders". In the overlay pass of
+  `main_view_t::display` each ground tile draws its north and west edge where the region differs at a shown level:
+  country red 3 px, region (kraj) purple 2 px, area (okres) white 1 px, all with a dark shadow; not in underground
+  view. Then the names at the label points of the shown levels: the upper levels in capitals in their border colour,
+  the deepest in the region's colour, in a box bigger than the stop names, bold.
+- Ground info window: the region path of the tile.
+- Minimap: "Show regions" in the background drop-down (`minimap_t::MAP_REGIONS`): each leaf region in its colour,
+  the borders of the level above it black.
+- City window: "Region:" drop-down (from the map, or any leaf region by hand; through `TOOL_CHANGE_CITY` with
+  `rX,Y,ID`, 0 = from the map again) and "Destinations: in town 55%, rest of Benešov 22%, rest of Středočeský kraj
+  11%, rest of Česko 11%" from `get_destination_shares`.
+- City list: the town's region after its numbers, a region filter (the tree, a town counts for its region and every
+  region above) and a "Regions" button for the Regions window (`gui/regions_frame.*`): the tree with towns and
+  inhabitants per region, a button to its name on the map.
 
 ## Tests
 `tests/scenarios/regions_share.txt` (layout `tests/layouts/regions_share.tsv`): rasterized regions with a hole, towns
@@ -60,4 +88,7 @@ in the region of their town hall, the shares against a second implementation of 
 alone in its country (outward), 20,000 drawn destinations per town within 15 per mille (`destsample`), save/load,
 rotation, `region_share 0` = stock. Harness commands: `town NAME X Y CITIZENS`, `regions FILE`, `regionshare N`,
 `destshares`, `destsample`, `expect_destrule`, `expect_destring NAME RING OP PERMILLE` (ring -1: the number of
-rings), `expect_regionat X Y NAME|none`, `expect_townregion NAME REGION|none`.
+rings), `expect_regionat X Y NAME|none`, `expect_townregion NAME REGION|none`, `expect_nogaps X0 Y0 X1 Y1 [HOLE]`
+(the V-shaped border between AreaA1 and AreaA2: 16 tiles fell between them before edges were stored from their upper
+end), `regiongaps [BOX]`, `regionborders DEPTH`, and screenshots `citysnap NAME FILE`, `mapsnap FILE`, `framesnap
+citylist|regions FILE` (BMP files, whatever the extension).

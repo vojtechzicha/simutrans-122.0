@@ -42,6 +42,12 @@
 #include "../obj/wayobj.h"
 #include "../simcity.h"
 #include "../dataobj/regions.h"
+#include "../gui/simwin.h"
+#include "../gui/city_info.h"
+#include "../gui/map_frame.h"
+#include "../gui/citylist_frame_t.h"
+#include "../gui/regions_frame.h"
+#include "../gui/minimap.h"
 #include <math.h>
 #include "../descriptor/way_obj_desc.h"
 #include "../descriptor/roadsign_desc.h"
@@ -2642,6 +2648,100 @@ static void cmd_expect_regionat(int x, int y, const char *name)
 	if(  !ok  ) failures++;
 }
 
+// expect_nogaps X0 Y0 X1 Y1 [HX0 HY0 HX1 HY1]: every tile of the box has a region (but those of the hole box)
+static void cmd_expect_nogaps(int x0, int y0, int x1, int y1, int hx0, int hy0, int hx1, int hy1, bool hole)
+{
+	int gaps = 0;
+	koord first = koord::invalid;
+	for(  int y = y0;  y <= y1;  y++  ) {
+		for(  int x = x0;  x <= x1;  x++  ) {
+			if(  hole  &&  x >= hx0  &&  x <= hx1  &&  y >= hy0  &&  y <= hy1  ) continue;
+			if(  region_manager_t::get_at( koord(x, y) ) == 0  ) {
+				if(  gaps++ == 0  ) first = koord(x, y);
+			}
+		}
+	}
+	logf("%s expect_nogaps %d,%d-%d,%d: %d tiles without a region%s\n", gaps ? "FAIL" : "ok  ", x0, y0, x1, y1, gaps,
+		gaps ? (std::string(", first ") + first.get_str()).c_str() : "");
+	if(  gaps  ) failures++;
+}
+
+// regiongaps [X0 Y0 X1 Y1]: tiles of no region with regions on all four sides within 4 tiles (gaps between regions)
+static void cmd_regiongaps(int x0, int y0, int x1, int y1)
+{
+	const koord size = W->get_size();
+	if(  x1 <= x0  ) { x0 = 0; y0 = 0; x1 = size.x - 1; y1 = size.y - 1; }
+	int gaps = 0;
+	std::string first;
+	for(  int y = y0;  y <= y1;  y++  ) {
+		for(  int x = x0;  x <= x1;  x++  ) {
+			if(  region_manager_t::get_at( koord(x, y) )  ) continue;
+			bool n = false, s_ = false, e = false, w = false;
+			for(  int d = 1;  d <= 4;  d++  ) {
+				n |= region_manager_t::get_at( koord(x, y - d) ) != 0;
+				s_ |= region_manager_t::get_at( koord(x, y + d) ) != 0;
+				w |= region_manager_t::get_at( koord(x - d, y) ) != 0;
+				e |= region_manager_t::get_at( koord(x + d, y) ) != 0;
+			}
+			if(  n  &&  s_  &&  e  &&  w  ) {
+				if(  gaps++ < 8  ) first += std::string(" ") + koord(x, y).get_str();
+			}
+		}
+	}
+	logf("regiongaps: %d tiles%s\n", gaps, first.c_str());
+}
+
+// citysnap NAME FILE: the town's window over the map at its town hall, screenshot of the whole display
+static void cmd_citysnap(const char *name, const char *file)
+{
+	stadt_t *s = find_town( name );
+	if(  !s  ) return;
+	destroy_all_win( true );
+	grund_t *gr = W->lookup_kartenboden( s->get_pos() );
+	W->get_viewport()->change_world_position( gr ? gr->get_pos() : koord3d( s->get_pos(), 0 ) );
+	create_win( 20, 40, new city_info_t( s ), w_info, (ptrdiff_t)s );
+	for(  int i = 0;  i < 3;  i++  ) {
+		W->get_view()->display( true );
+		win_display_flush( 0.0 );
+	}
+	dr_screenshot( file, 0, 0, display_get_width(), display_get_height() );
+	logf("citysnap %s -> %s\n", name, file);
+}
+
+// mapsnap FILE: the map window with the regions background, screenshot of the whole display
+static void cmd_mapsnap(const char *file)
+{
+	destroy_all_win( true );
+	env_t::default_mapmode = (env_t::default_mapmode & ~minimap_t::MAP_CLIMATES) | minimap_t::MAP_REGIONS;
+	create_win( 10, 30, new map_frame_t(), w_info, magic_reliefmap );
+	minimap_t::get_instance()->set_display_mode( (minimap_t::MAP_DISPLAY_MODE)env_t::default_mapmode );
+	minimap_t::get_instance()->calc_map();
+	for(  int i = 0;  i < 3;  i++  ) {
+		W->get_view()->display( true );
+		win_display_flush( 0.0 );
+	}
+	dr_screenshot( file, 0, 0, display_get_width(), display_get_height() );
+	logf("mapsnap -> %s\n", file);
+}
+
+// framesnap citylist|regions FILE: that window, screenshot of the whole display
+static void cmd_framesnap(const char *what, const char *file)
+{
+	destroy_all_win( true );
+	if(  what  &&  !strcmp( what, "regions" )  ) {
+		create_win( 10, 30, new regions_frame_t(), w_info, magic_regions_frame );
+	}
+	else {
+		create_win( 10, 30, new citylist_frame_t(), w_info, magic_citylist_frame_t );
+	}
+	for(  int i = 0;  i < 3;  i++  ) {
+		W->get_view()->display( true );
+		win_display_flush( 0.0 );
+	}
+	dr_screenshot( file, 0, 0, display_get_width(), display_get_height() );
+	logf("framesnap %s -> %s\n", what ? what : "?", file);
+}
+
 // expect_townregion NAME REGION|none: the town's region, and the tile of its town hall lies in it
 static void cmd_expect_townregion(const char *name, const char *region)
 {
@@ -2762,6 +2862,11 @@ static void run_command(std::vector<char *> &a)
 		if(  err  ) { logf("ERROR regions %s: %s\n", S(1), err); failures++; }
 		else logf("regions %s: %d regions, %d rings, depth %d\n", S(1), (int)region_manager_t::get_count() - 1, (int)region_manager_t::get_rings().get_count(), (int)region_manager_t::get_max_depth());
 	}
+	else if(  c=="regionborders"  ) {   // regionborders DEPTH: borders and names on the map down to that level (0 off)
+		env_t::region_borders = (uint8)I(1);
+		W->set_dirty();
+		logf("region_borders %d\n", I(1));
+	}
 	else if(  c=="regionshare"  ) {   // regionshare PERCENT: the setting, then every town rebuilds its rings
 		W->get_settings().set_region_share( (uint8)I(1) );
 		region_manager_t::refresh_cities( W );
@@ -2773,6 +2878,11 @@ static void run_command(std::vector<char *> &a)
 	else if(  c=="expect_destring"  ) cmd_expect_destring( S(1), I(2), S(3), I(4) );
 	else if(  c=="expect_regionat"  ) cmd_expect_regionat( I(1), I(2), S(3) );
 	else if(  c=="expect_townregion"  ) cmd_expect_townregion( S(1), S(2) );
+	else if(  c=="citysnap"  ) cmd_citysnap( S(1), S(2) );
+	else if(  c=="mapsnap"  ) cmd_mapsnap( S(1) );
+	else if(  c=="framesnap"  ) cmd_framesnap( S(1), S(2) );
+	else if(  c=="regiongaps"  ) cmd_regiongaps( I(1), I(2), I(3), I(4) );   // regiongaps [X0 Y0 X1 Y1]
+	else if(  c=="expect_nogaps"  ) cmd_expect_nogaps( I(1), I(2), I(3), I(4), I(5), I(6), I(7), I(8), S(8) != NULL );
 	else if(  c=="ltentries"  ) cmd_lt_entries();
 	else if(  c=="standwatch"  ) stand_watch = S(1)  &&  !strcmp(S(1), "on");
 	else if(  c=="standreport"  ) cmd_stand_report();

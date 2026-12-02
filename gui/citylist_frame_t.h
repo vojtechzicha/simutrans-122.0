@@ -18,6 +18,8 @@
 #include "components/gui_scrolled_list.h"
 #include "components/gui_scrollpane.h"
 #include "components/gui_tab_panel.h"
+#include "../tpl/vector_tpl.h"
+#include "../utils/plainstring.h"
 
 // for the number of cost entries
 #include "../simworld.h"
@@ -38,6 +40,14 @@ private:
 	button_t sorteddir;
 	button_t filter_by_owner;
 	gui_combobox_t filterowner;
+
+	/// fork, regions: only the towns of one region (or all), and the Regions window
+	gui_combobox_t filterregion;
+	button_t show_regions;
+	vector_tpl<plainstring> region_texts;
+	vector_tpl<uint16> region_ids;
+	uint32 region_change_count;
+	void fill_region_filter();
 
 	gui_scrolled_list_t scrolly;
 

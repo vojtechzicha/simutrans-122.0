@@ -20,7 +20,8 @@
 vector_tpl<region_t> region_manager_t::regions;
 vector_tpl<plainstring> region_manager_t::level_names;
 vector_tpl<region_manager_t::ring_t*> region_manager_t::rings;
-uint16 *region_manager_t::raster = NULL;
+uint8 *region_manager_t::raster = NULL;
+uint16 region_manager_t::leaf_ids[256];
 sint16 region_manager_t::raster_w = 0;
 sint16 region_manager_t::raster_h = 0;
 uint32 region_manager_t::change_count = 0;
@@ -198,73 +199,87 @@ void region_manager_t::rasterize( sint16 w, sint16 h )
 	if(  rings.empty()  ||  w <= 0  ||  h <= 0  ) {
 		return;
 	}
-	raster_w = w;
-	raster_h = h;
-	raster = new uint16[ (sint32)w * h ];
-	memset( raster, 0, sizeof(uint16) * (size_t)w * h );
-
-	// even-odd per region: in each row, the crossings of all the region's edges with the row's centre line, sorted,
-	// enclose the tiles of the region in pairs
-	struct edge_t { sint32 ax2, ay2, bx2, by2; };
+	// a byte per tile: the index of its leaf region (39 M tiles on the owner's map)
 	vector_tpl<uint16> ids;
 	FOR( vector_tpl<ring_t*>, const ring, rings ) {
 		ids.append_unique( ring->region );
 	}
-	vector_tpl<edge_t> edges;
-	vector_tpl<sint32> xs;
-	FOR( vector_tpl<uint16>, const id, ids ) {
-		edges.clear();
-		sint32 ymin = h, ymax = -1;
-		FOR( vector_tpl<ring_t*>, const ring, rings ) {
-			if(  ring->region != id  ) {
+	if(  ids.get_count() > 255  ) {
+		dbg->error( "region_manager_t::rasterize()", "%u regions with territory, only the first 255 are drawn", ids.get_count() );
+	}
+	memset( leaf_ids, 0, sizeof(leaf_ids) );
+	for(  uint32 i = 0;  i < ids.get_count()  &&  i < 255;  i++  ) {
+		leaf_ids[i + 1] = ids[i];
+	}
+	raster_w = w;
+	raster_h = h;
+	raster = new uint8[ (sint32)w * h ];
+	memset( raster, 0, (size_t)w * h );
+
+	// even-odd per region: the crossings of the region's edges with each row's centre line (y + 0.5), collected per
+	// row, sorted, enclose the region's tiles in pairs. An edge is stored from its upper end, so the two regions
+	// sharing it (which run it in opposite directions) compute the very same crossings and no tile falls between them.
+	struct crossing_t { sint32 x2; uint8 index; };
+	vector_tpl<crossing_t> *rows = new vector_tpl<crossing_t>[h];
+	FOR( vector_tpl<ring_t*>, const ring, rings ) {
+		const sint32 idx = ids.index_of( ring->region ) + 1;
+		if(  idx <= 0  ||  idx > 255  ) {
+			continue;
+		}
+		const uint32 n = ring->points.get_count();
+		for(  uint32 j = 0;  j < n;  j++  ) {
+			koord p = ring->points[j];
+			koord q = ring->points[ (j + 1) % n ];
+			if(  p.y == q.y  ) {
 				continue;
 			}
-			const uint32 n = ring->points.get_count();
-			for(  uint32 j = 0;  j < n;  j++  ) {
-				const koord a = ring->points[j];
-				const koord b = ring->points[ (j + 1) % n ];
-				if(  a.y != b.y  ) {
-					edge_t e = { 2 * a.x, 2 * a.y, 2 * b.x, 2 * b.y };
-					edges.append( e );
-				}
-				ymin = min( ymin, (sint32)a.y );
-				ymax = max( ymax, (sint32)a.y );
+			if(  p.y > q.y  ) {
+				const koord t = p;
+				p = q;
+				q = t;
 			}
-		}
-		ymin = max( ymin, (sint32)0 );
-		ymax = min( ymax, (sint32)h - 1 );
-		for(  sint32 y = ymin;  y <= ymax;  y++  ) {
-			const sint32 cy2 = 2 * y + 1;   // the row's centre line, in halves
-			xs.clear();
-			FOR( vector_tpl<edge_t>, const &e, edges ) {
-				if(  (e.ay2 < cy2) != (e.by2 < cy2)  ) {
-					const sint64 num = (sint64)(e.bx2 - e.ax2) * (cy2 - e.ay2);
-					xs.append( e.ax2 + (sint32)( num / (e.by2 - e.ay2) ) );
-				}
-			}
-			// insertion sort: a row crosses few edges
-			for(  uint32 i = 1;  i < xs.get_count();  i++  ) {
-				const sint32 v = xs[i];
-				uint32 j = i;
-				while(  j > 0  &&  xs[j - 1] > v  ) {
-					xs[j] = xs[j - 1];
-					j--;
-				}
-				xs[j] = v;
-			}
-			uint16 *row = raster + y * (sint32)w;
-			for(  uint32 i = 0;  i + 1 < xs.get_count();  i += 2  ) {
-				// tiles whose centre 2x + 1 lies in [xs[i], xs[i+1])
-				sint32 from = xs[i] <= 0 ? 0 : xs[i] / 2;
-				if(  2 * from + 1 < xs[i]  ) {
-					from++;
-				}
-				for(  sint32 x = from;  x < w  &&  2 * x + 1 < xs[i + 1];  x++  ) {
-					row[x] = id;
-				}
+			// rows whose centre 2y + 1 lies in [2 p.y, 2 q.y)
+			for(  sint32 y = max( (sint32)p.y, (sint32)0 );  y < q.y  &&  y < h;  y++  ) {
+				const sint32 cy2 = 2 * y + 1;
+				const sint64 num = (sint64)(2 * q.x - 2 * p.x) * (cy2 - 2 * p.y);
+				crossing_t c;
+				c.x2 = 2 * p.x + (sint32)( num / (2 * q.y - 2 * p.y) );
+				c.index = (uint8)idx;
+				rows[y].append( c );
 			}
 		}
 	}
+	for(  sint32 y = 0;  y < h;  y++  ) {
+		vector_tpl<crossing_t> &xs = rows[y];
+		// insertion sort by region, then x
+		for(  uint32 i = 1;  i < xs.get_count();  i++  ) {
+			const crossing_t v = xs[i];
+			uint32 j = i;
+			while(  j > 0  &&  (xs[j - 1].index > v.index  ||  (xs[j - 1].index == v.index  &&  xs[j - 1].x2 > v.x2))  ) {
+				xs[j] = xs[j - 1];
+				j--;
+			}
+			xs[j] = v;
+		}
+		uint8 *row = raster + y * (sint32)w;
+		for(  uint32 i = 0;  i + 1 < xs.get_count();  ) {
+			if(  xs[i + 1].index != xs[i].index  ) {
+				i++;   // an odd crossing (a broken ring): skip it
+				continue;
+			}
+			// tiles whose centre 2x + 1 lies in [xs[i], xs[i+1])
+			sint32 from = xs[i].x2 <= 0 ? 0 : xs[i].x2 / 2;
+			if(  2 * from + 1 < xs[i].x2  ) {
+				from++;
+			}
+			for(  sint32 x = from;  x < w  &&  2 * x + 1 < xs[i + 1].x2;  x++  ) {
+				row[x] = xs[i].index;
+			}
+			i += 2;
+		}
+		xs.clear();
+	}
+	delete [] rows;
 }
 
 

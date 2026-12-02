@@ -3,13 +3,13 @@
 # each ring takes region_share (50 %) of what is left, times min(1, ring population / own population), an empty ring
 # gives its part to the nearest non-empty ring inside it (Praha: a kraj of one okres), else it passes outward, and the
 # outermost non-empty ring takes the rest. The in-town share is the stock one. Layout tests/layouts/regions_share.tsv:
-# CountryA > RegionR1 > AreaA1 (Big1, Small1) and AreaA2 (Small2); CountryA > RegionR2 > AreaA3 (Big2, Small3; a hole
+# CountryA > RegionR1 > AreaA1 (Big1, Small1) and AreaA2 (Small2), with a slanted border; CountryA > RegionR2 > AreaA3 (Big2, Small3; a hole
 # in its territory); CountryA > RegionR4 > AreaA5 (Pair1, Pair2: a region with one area); CountryB > RegionR3 > AreaA4
 # (Lone); Outside lies in no region. Expect: the tiles' regions (with the hole), every town in the region of its town
 # hall, the computed shares equal the rule (a second implementation in the harness), a small town gets the full halves,
 # a big town's small okres ring is capped, Pair1's empty kraj ring adds to its okres ring, Lone (alone in its country)
 # sends everything out of town to the rest of the map, Outside has no rings; 20,000 drawn destinations follow the shares
-# within 15 per mille; save/load and a rotation keep all of it; region_share 0 is the stock rule. Before: no regions.
+# within 15 per mille (100,000 for the big town, whose trips mostly stay at home); save/load and a rotation keep all of it; region_share 0 is the stock rule. Before: no regions.
 newworld 256 128
 town Big1 20 20 3000
 town Small1 60 25 400
@@ -22,7 +22,10 @@ town Lone 165 30 600
 town Outside 165 100 600
 regions layouts/regions_share.tsv
 expect_regionat 10 10 AreaA1
-expect_regionat 10 50 AreaA2
+expect_regionat 10 70 AreaA2
+expect_regionat 70 20 AreaA1
+# the slanted border between AreaA1 and AreaA2 (run in opposite directions by the two rings): no tile between them
+expect_nogaps 0 0 139 127 100 40 119 49
 expect_regionat 110 45 none
 expect_regionat 110 30 AreaA3
 expect_regionat 165 100 none
@@ -63,7 +66,7 @@ expect_destring Lone 3 = 1000
 expect_destring Outside -1 = 0
 destsample Small1 20000 15
 destsample Pair1 20000 15
-destsample Big1 20000 15
+destsample Big1 100000 15
 save regions_share_a
 load regions_share_a
 expect_townregion Big1 AreaA1
@@ -83,7 +86,8 @@ rotate
 rotate
 expect_regionat 110 45 none
 expect_regionat 110 30 AreaA3
-expect_regionat 10 50 AreaA2
+expect_regionat 10 70 AreaA2
+expect_nogaps 0 0 139 127 100 40 119 49
 regionshare 0
 expect_destring Small1 -1 = 0
 destshares Small1

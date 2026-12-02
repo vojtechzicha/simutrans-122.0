@@ -11,6 +11,7 @@
 #include "../simworld.h"
 
 #include "../utils/cbuffer_t.h"
+#include "../dataobj/regions.h"
 
 
 citylist_stats_t::citylist_stats_t(stadt_t *c)
@@ -37,6 +38,10 @@ void citylist_stats_t::update_label()
 	buf.append( " (" );
 	buf.append( city->get_wachstum()/10.0, 1 );
 	buf.append( ")" );
+	// fork, regions: the town's own region
+	if(  city->get_region()  ) {
+		buf.printf( "  %s", region_manager_t::get_name( city->get_region() ) );
+	}
 	label.update();
 }
 

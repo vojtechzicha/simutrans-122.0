@@ -8,6 +8,7 @@
 #include "../simworld.h"
 #include "simview.h"
 #include "../gui/platform_cards.h"
+#include "../gui/region_overlay.h"
 #include "../vehicle/simvehicle.h"
 #include "simgraph.h"
 #include "viewport.h"
@@ -275,6 +276,8 @@ void main_view_t::display(bool force_dirty)
 					sint16 yypos = ypos - tile_raster_scale_y( min(gr->get_hoehe(),hmax_ground)*TILE_HEIGHT_STEP, IMG_SIZE);
 					if(  yypos-IMG_SIZE<disp_real_height  &&  yypos+IMG_SIZE>=menu_height  ) {
 						plan->display_overlay( xpos, yypos );
+						// fork, regions: the borders on this tile's north and west edges
+						region_overlay_t::display_tile( gr, xpos, ypos );
 						plotted = true;
 					}
 				}
@@ -282,6 +285,8 @@ void main_view_t::display(bool force_dirty)
 		}
 	}
 
+	// fork, regions: the names of the regions whose borders are shown
+	region_overlay_t::display_names();
 	// fork, platforms: the cards of the shown stops, over the stop names
 	platform_cards_t::display();
 	// the labels over the vehicles go over the cards

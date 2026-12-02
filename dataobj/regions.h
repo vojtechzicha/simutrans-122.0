@@ -51,7 +51,8 @@ private:
 	static vector_tpl<region_t> regions;        ///< index = id; entry 0 is unused (no region)
 	static vector_tpl<plainstring> level_names; ///< index depth-1
 	static vector_tpl<ring_t*> rings;
-	static uint16 *raster;                      ///< region id per tile, x + y * raster_w
+	static uint8 *raster;                       ///< leaf index per tile (x + y * raster_w), 0 none
+	static uint16 leaf_ids[256];                ///< leaf index -> region id (at most 255 leaf regions)
 	static sint16 raster_w, raster_h;
 	static uint32 change_count;                 ///< bumped on every change, for windows that cache
 
@@ -80,7 +81,7 @@ public:
 
 	/// the leaf region of the tile, 0 if none
 	static uint16 get_at( koord k ) {
-		return raster  &&  k.x >= 0  &&  k.y >= 0  &&  k.x < raster_w  &&  k.y < raster_h ? raster[ k.x + (sint32)k.y * raster_w ] : 0;
+		return raster  &&  k.x >= 0  &&  k.y >= 0  &&  k.x < raster_w  &&  k.y < raster_h ? leaf_ids[ raster[ k.x + (sint32)k.y * raster_w ] ] : 0;
 	}
 
 	/// the region at that depth for the tile (leaf if deeper than the tree), 0 if none

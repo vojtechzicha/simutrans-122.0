@@ -231,8 +231,12 @@ map_frame_t::map_frame_t() :
 		c_show_outlines.new_component<gui_scrolled_list_t::const_text_scrollitem_t>( translator::translate( "Show contour" ), SYSCOL_TEXT );
 		c_show_outlines.new_component<gui_scrolled_list_t::const_text_scrollitem_t>( translator::translate( "Show climates" ), SYSCOL_TEXT );
 		c_show_outlines.new_component<gui_scrolled_list_t::const_text_scrollitem_t>( translator::translate( "Show outline" ), SYSCOL_TEXT );
+		c_show_outlines.new_component<gui_scrolled_list_t::const_text_scrollitem_t>( translator::translate( "Show regions" ), SYSCOL_TEXT );
 		c_show_outlines.add_listener( this );
-		if( (env_t::default_mapmode & minimap_t::MAP_CLIMATES) != 0 ) {
+		if( (env_t::default_mapmode & minimap_t::MAP_REGIONS) != 0 ) {
+			c_show_outlines.set_selection( 3 );
+		}
+		else if( (env_t::default_mapmode & minimap_t::MAP_CLIMATES) != 0 ) {
 			c_show_outlines.set_selection( 1 );
 		}
 		else if( (env_t::default_mapmode & minimap_t::MAP_HIDE_CONTOUR) != 0 ) {
@@ -455,7 +459,13 @@ bool map_frame_t::action_triggered( gui_action_creator_t *comp, value_t v )
 		show_hide_directory( !b_show_directory.pressed );
 	}
 	else if(  comp == &c_show_outlines  ) {
-		if( v.i == 2 ) {
+		env_t::default_mapmode &= ~minimap_t::MAP_REGIONS;
+		if( v.i == 3 ) {
+			// fork, regions: the land coloured by region
+			env_t::default_mapmode |= minimap_t::MAP_REGIONS;
+			env_t::default_mapmode &= ~(minimap_t::MAP_CLIMATES | minimap_t::MAP_HIDE_CONTOUR);
+		}
+		else if( v.i == 2 ) {
 			env_t::default_mapmode |= minimap_t::MAP_HIDE_CONTOUR;
 			env_t::default_mapmode &= ~minimap_t::MAP_CLIMATES;
 		}

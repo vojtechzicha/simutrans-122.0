@@ -70,6 +70,8 @@
 #include "dataobj/koord.h"
 #include "dataobj/settings.h"
 #include "dataobj/environment.h"
+#include "dataobj/regions.h"
+#include "gui/region_overlay.h"
 #include "dataobj/schedule.h"
 #include "dataobj/route.h"
 #include "dataobj/scenario.h"
@@ -2421,6 +2423,26 @@ bool tool_platform_cards_t::init( player_t * )
 		env_t::platform_cards = (env_t::platform_cards + 1) % 3;
 	}
 	welt->set_dirty();
+	return false;
+}
+
+
+const char *tool_region_borders_t::get_tooltip( const player_t * ) const
+{
+	const uint8 deepest = region_manager_t::get_max_depth();
+	return region_overlay_t::get_level_label( env_t::region_borders >= deepest ? 0 : env_t::region_borders + 1 );
+}
+
+
+bool tool_region_borders_t::init( player_t * )
+{
+	if(  default_param  &&  *default_param >= '0'  &&  *default_param <= '8'  ) {
+		env_t::region_borders = *default_param - '0';
+		welt->set_dirty();
+	}
+	else {
+		region_overlay_t::cycle();
+	}
 	return false;
 }
 
@@ -8478,6 +8500,25 @@ bool tool_change_city_t::init( player_t *player )
 	}
 	koord k;
 	sint16 allow_growth;
+	unsigned region;
+	if(  default_param  &&  *default_param == 'r'  &&  3 == sscanf( default_param, "r%hi,%hi,%u", &k.x, &k.y, &region )  ) {
+		// fork, regions: the town whose town hall is at k gets this region by hand (0: the region of its tile again)
+		FOR( weighted_vector_tpl<stadt_t*>, const st, welt->get_cities() ) {
+			if(  st->get_pos() == k  ) {
+				if(  region == 0  ||  region >= region_manager_t::get_count()  ) {
+					st->set_region( region_manager_t::get_at( k ), false );
+				}
+				else {
+					st->set_region( (uint16)region, true );
+				}
+				region_manager_t::refresh_cities( welt );
+				if(  city_info_t *stinfo = dynamic_cast<city_info_t*>( win_get_magic( (ptrdiff_t)st ) )  ) {
+					stinfo->update_data();
+				}
+			}
+		}
+		return false;
+	}
 	if(  3!=sscanf( default_param, "g%hi,%hi,%hi", &k.x, &k.y, &allow_growth )  ) {
 		return false;
 	}

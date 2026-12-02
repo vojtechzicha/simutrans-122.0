@@ -15,6 +15,8 @@
 #include "../simfab.h"
 #include "../simcity.h"
 #include "minimap.h"
+#include "region_overlay.h"
+#include "../dataobj/regions.h"
 #include "schedule_gui.h"
 
 #include "../dataobj/translator.h"
@@ -787,6 +789,24 @@ PIXVAL minimap_t::calc_ground_color(const grund_t *gr)
 					else {
 						if( mode&MAP_HIDE_CONTOUR ) {
 							color = color_idx_to_rgb(map_type_color[MAX_MAP_TYPE_WATER+2]); // lowest land color
+						}
+						else if( mode&MAP_REGIONS ) {
+							// fork, regions: each leaf region in its colour, the borders of the regions above it dark
+							const koord k = gr->get_pos().get_2d();
+							const uint16 leaf = region_manager_t::get_at( k );
+							if(  leaf == 0  ) {
+								color = color_idx_to_rgb(map_type_color[MAX_MAP_TYPE_WATER+2]); // lowest land color
+							}
+							else {
+								const uint8 top = region_manager_t::get_depth( leaf ) > 1 ? region_manager_t::get_depth( leaf ) - 1 : 1;
+								const uint16 here = region_manager_t::get_at( k, top );
+								bool border = false;
+								for(  int i = 0;  i < 4  &&  !border;  i++  ) {
+									const uint16 there = region_manager_t::get_at( k + koord::nsew[i] );
+									border = there != 0  &&  there != leaf  &&  region_manager_t::get_at( k + koord::nsew[i], top ) != here;
+								}
+								color = border ? color_idx_to_rgb( COL_BLACK ) : region_overlay_t::get_color( leaf );
+							}
 						}
 						else if( mode&MAP_CLIMATES ) {
 							static uint8 climate_color[ 8 ] = { 0, COL_YELLOW, COL_LIGHT_GREEN, COL_GREEN, COL_DARK_GREEN, COL_DARK_YELLOW, COL_BROWN, COL_GREY4 };

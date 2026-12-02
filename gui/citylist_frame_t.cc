@@ -4,6 +4,10 @@
  */
 
 #include "citylist_frame_t.h"
+#include "regions_frame.h"
+#include "simwin.h"
+#include "../dataobj/regions.h"
+#include "../utils/cbuffer_t.h"
 #include "citylist_stats_t.h"
 
 
@@ -125,6 +129,16 @@ citylist_frame_t::citylist_frame_t() :
 	filterowner.add_listener(this);
 	list.add_component(&filterowner);
 
+	// fork, regions: the towns of one region, and the window with all regions
+	region_change_count = 0;
+	filterregion.set_focusable( false );
+	filterregion.add_listener( this );
+	fill_region_filter();
+	list.add_component( &filterregion, 2 );
+	show_regions.init( button_t::roundbox, "Regions" );
+	show_regions.add_listener( this );
+	list.add_component( &show_regions, 2 );
+
 	list.end_table();
 	list.add_component(&scrolly);
 	fill_list();
@@ -190,12 +204,64 @@ void citylist_frame_t::update_label()
 }
 
 
+void citylist_frame_t::fill_region_filter()
+{
+	region_change_count = region_manager_t::get_change_count();
+	const int old = filterregion.get_selection();
+	const uint16 old_id = old > 0  &&  (uint32)old < region_ids.get_count() ? region_ids[old] : 0;
+	filterregion.clear_elements();
+	region_texts.clear();
+	region_ids.clear();
+	region_texts.append( plainstring( translator::translate( "All regions" ) ) );
+	region_ids.append( 0 );
+	// the tree, depth first, indented
+	vector_tpl<uint16> stack;
+	const uint16 n = region_manager_t::get_count();
+	for(  sint32 id = n - 1;  id >= 1;  id--  ) {
+		if(  region_manager_t::get( id )->parent == 0  ) {
+			stack.append( id );
+		}
+	}
+	while(  !stack.empty()  ) {
+		const uint16 id = stack.pop_back();
+		cbuffer_t buf;
+		for(  uint8 d = 1;  d < region_manager_t::get_depth( id );  d++  ) {
+			buf.append( "  " );
+		}
+		buf.append( region_manager_t::get_name( id ) );
+		region_texts.append( plainstring( buf.get_str() ) );
+		region_ids.append( id );
+		for(  sint32 c = n - 1;  c >= 1;  c--  ) {
+			if(  region_manager_t::get( c )->parent == id  ) {
+				stack.append( c );
+			}
+		}
+	}
+	int sel = 0;
+	for(  uint32 i = 0;  i < region_texts.get_count();  i++  ) {
+		filterregion.new_component<gui_scrolled_list_t::const_text_scrollitem_t>( region_texts[i].c_str(), SYSCOL_TEXT );
+		if(  region_ids[i] == old_id  ) {
+			sel = i;
+		}
+	}
+	filterregion.set_selection( sel );
+	filterregion.set_visible( !region_manager_t::is_empty() );
+	show_regions.set_visible( !region_manager_t::is_empty() );
+}
+
+
 void citylist_frame_t::fill_list()
 {
 	old_city_count = world()->get_cities().get_count();
 	scrolly.clear_elements();
 	player_t *pl = (filter_by_owner.pressed  &&  filterowner.get_selection()>0) ? world()->get_player(filterowner.get_selection()) : NULL;
+	const int rsel = filterregion.get_selection();
+	const uint16 region = rsel > 0  &&  (uint32)rsel < region_ids.get_count() ? region_ids[rsel] : 0;
 	FOR( const weighted_vector_tpl<stadt_t *>, city, world()->get_cities() ) {
+		// fork, regions: the town lies in the chosen region (or below it)
+		if(  region  &&  region_manager_t::get_ancestor( city->get_region(), region_manager_t::get_depth( region ) ) != region  ) {
+			continue;
+		}
 		if( pl == NULL || city->is_within_players_network( pl ) ) {
 			scrolly.new_component<citylist_stats_t>( city );
 		}
@@ -228,6 +294,12 @@ bool citylist_frame_t::action_triggered( gui_action_creator_t *comp, value_t)
 	else if( comp == &filter_by_owner ) {
 		fill_list();
 	}
+	else if(  comp == &filterregion  ) {
+		fill_list();
+	}
+	else if(  comp == &show_regions  ) {
+		create_win( new regions_frame_t(), w_info, magic_regions_frame );
+	}
 	return true;
 }
 
@@ -236,6 +308,10 @@ void citylist_frame_t::draw(scr_coord pos, scr_size size)
 {
 	welt->update_history();
 
+	if(  region_change_count != region_manager_t::get_change_count()  ) {
+		fill_region_filter();
+		fill_list();
+	}
 	if(  world()->get_cities().get_count() != old_city_count  ) {
 		fill_list();
 	}

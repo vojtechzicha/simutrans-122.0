@@ -17,6 +17,9 @@
 #include "components/gui_label.h"
 #include "components/gui_button.h"
 #include "components/gui_button_to_chart.h"
+#include "components/gui_combobox.h"
+#include "../tpl/vector_tpl.h"
+#include "../utils/plainstring.h"
 #include "components/gui_tab_panel.h"
 
 class stadt_t;
@@ -37,6 +40,15 @@ private:
 	button_t allow_growth;         ///< Checkbox to enable/disable city growth
 	button_t reassign;             ///< fork: selects the tool that makes buildings on the map part of this city
 	gui_label_buf_t lb_size, lb_buildings, lb_border, lb_unemployed, lb_homeless;
+
+	/// fork, regions: the town's region (chosen here by hand, or from the map) and where its passengers go
+	gui_combobox_t region_box;
+	gui_label_buf_t lb_destinations;
+	vector_tpl<plainstring> region_texts;   ///< the texts of region_box (the items point to them)
+	vector_tpl<uint16> region_ids;          ///< the region of each item (0: from the map)
+	uint32 region_change_count;
+	void fill_region_box();
+	void update_region_labels();
 
 	gui_tab_panel_t year_month_tabs;
 	gui_aligned_container_t container_year, container_month;

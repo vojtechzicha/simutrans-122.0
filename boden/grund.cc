@@ -28,6 +28,7 @@
 #include "../dataobj/freelist.h"
 #include "../dataobj/loadsave.h"
 #include "../dataobj/translator.h"
+#include "../dataobj/regions.h"
 #include "../dataobj/environment.h"
 
 #include "../obj/baum.h"
@@ -273,7 +274,7 @@ void grund_t::rdwr(loadsave_t *file)
 	// restore grid
 	if(  file->is_loading()  ) {
 		if( get_typ() == grund_t::boden  ||  get_typ() == grund_t::fundament  ) {
-			/* since those must be on the ground and broken grids occurred in the past 
+			/* since those must be on the ground and broken grids occurred in the past
 			 * (due to incorrect restoration of grid heights on house slopes)
 			 * we simply reset the grid height to our current height
 			 */
@@ -628,6 +629,11 @@ void grund_t::info(cbuffer_t& buf) const
 	}
 
 	buf.printf("%s\n%s", get_name(), translator::translate( ground_desc_t::get_climate_name_from_bit( welt->get_climate( get_pos().get_2d() ) ) ) );
+	// fork, regions: the regions this tile lies in, from the top
+	if(  const uint16 region = region_manager_t::get_at( get_pos().get_2d() )  ) {
+		buf.append( "\n" );
+		region_manager_t::append_path( buf, region, " > " );
+	}
 #if MSG_LEVEL >= 4
 	buf.printf("\nflags $%0X", flags );
 	buf.printf("\n\npos: (%s)",pos.get_str());

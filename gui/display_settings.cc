@@ -11,6 +11,7 @@
 #include "../simcolor.h"
 #include "../dataobj/settings.h"
 #include "../dataobj/environment.h"
+#include "../dataobj/regions.h"
 #include "../dataobj/translator.h"
 #include "../obj/baum.h"
 #include "../obj/zeiger.h"
@@ -217,6 +218,14 @@ map_settings_t::map_settings_t()
 	scrollspeed.add_listener( this );
 	add_component( &scrollspeed );
 
+	// fork, regions: the region borders on the map
+	new_component<gui_label_t>( "Region borders" );
+	region_borders.set_focusable( false );
+	region_change_count = 0;
+	fill_region_borders();
+	region_borders.add_listener( this );
+	add_component( &region_borders );
+
 	// Toggle simple drawing for debugging
 #ifdef DEBUG
 	buttons[IDBTN_SIMPLE_DRAWING].init(button_t::square_state, "Simple drawing");
@@ -226,8 +235,38 @@ map_settings_t::map_settings_t()
 	end_table();
 }
 
+void map_settings_t::fill_region_borders()
+{
+	region_change_count = region_manager_t::get_change_count();
+	region_borders.clear_elements();
+	region_borders.new_component<gui_scrolled_list_t::const_text_scrollitem_t>( translator::translate( "off" ), SYSCOL_TEXT );
+	for(  uint8 d = 1;  d <= region_manager_t::get_max_depth();  d++  ) {
+		const char *level = region_manager_t::get_level_name( d );
+		region_borders.new_component<gui_scrolled_list_t::const_text_scrollitem_t>( *level ? level : "?", SYSCOL_TEXT );   // the name stays until the regions change, then the list is filled again
+	}
+	region_borders.set_selection( min( (int)env_t::region_borders, (int)region_manager_t::get_max_depth() ) );
+}
+
+
+void map_settings_t::draw( scr_coord offset )
+{
+	if(  region_change_count != region_manager_t::get_change_count()  ) {
+		fill_region_borders();
+	}
+	if(  region_borders.get_selection() != env_t::region_borders  ) {
+		region_borders.set_selection( env_t::region_borders );
+	}
+	gui_aligned_container_t::draw( offset );
+}
+
+
 bool map_settings_t::action_triggered( gui_action_creator_t *comp, value_t v )
 {
+	// fork, regions: borders down to the chosen level
+	if(  comp == &region_borders  &&  v.i >= 0  ) {
+		env_t::region_borders = (uint8)v.i;
+		world()->set_dirty();
+	}
 	// Brightness edit
 	if( &brightness == comp ) {
 		env_t::daynight_level = (sint8)v.i;

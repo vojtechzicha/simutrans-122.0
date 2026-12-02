@@ -178,6 +178,7 @@ tool_t *create_simple_tool(int toolnr)
 		case TOOL_HIDE_UNDER_CURSOR:    tool = new tool_hide_under_cursor_t();    break;
 		case TOOL_CHANGE_PLATFORMS:     tool = new tool_change_platforms_t();     break;
 		case TOOL_PLATFORM_CARDS:       tool = new tool_platform_cards_t();       break;
+		case TOOL_REGION_BORDERS:       tool = new tool_region_borders_t();       break;
 		case UNUSED_WKZ_PWDHASH_TOOL:
 			dbg->warning("create_simple_tool()","deprecated tool [%i] requested", toolnr);
 			return NULL;
@@ -807,6 +808,23 @@ void tool_t::read_menu(const std::string &objfilename)
 		if(  !taken  ) {
 			cards->command_key = 'N';
 			char_to_tool.append( cards );
+		}
+	}
+	// fork, regions: the region borders switch with the first free of B, K, J unless menuconf gives them a key
+	{
+		tool_t *borders = simple_tool[TOOL_REGION_BORDERS & 0xFFF];
+		if(  borders->command_key == 0  ) {
+			static const char keys[] = { 'B', 'K', 'J' };
+			for(  int i = 0;  i < 3  &&  borders->command_key == 0;  i++  ) {
+				bool taken = false;
+				FOR( vector_tpl<tool_t *>, const t, char_to_tool ) {
+					taken |= t->command_key == (uint16)keys[i];
+				}
+				if(  !taken  ) {
+					borders->command_key = keys[i];
+					char_to_tool.append( borders );
+				}
+			}
 		}
 	}
 	toolbar_tool.append( toolbar_last_used_t::last_used_tools );

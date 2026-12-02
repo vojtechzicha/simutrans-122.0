@@ -282,6 +282,9 @@ public:
 	/// fork, platforms: platform cards on the map: 0 off, 1 chosen stops (default), 2 all stops (simuconf platform_cards, not saved)
 	static uint8 platform_cards;
 
+	/// fork, regions: region borders and names on the map down to this depth, 0 off (simuconf region_borders, not saved)
+	static uint8 region_borders;
+
 	/// show station coverage indicators
 	static uint8 station_coverage_show;
 

@@ -38,8 +38,12 @@ public:
 		inp_underground_level,
 		brightness,
 		scrollspeed;
+	gui_combobox_t region_borders;   ///< fork, regions: off, then each level of the regions
+	uint32 region_change_count;      ///< the regions' change count the list was filled for
+	void fill_region_borders();
 	map_settings_t();
 	virtual bool action_triggered( gui_action_creator_t *comp, value_t v ) OVERRIDE;
+	void draw( scr_coord offset ) OVERRIDE;
 };
 
 class station_settings_t : public gui_aligned_container_t, public action_listener_t

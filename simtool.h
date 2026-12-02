@@ -1206,6 +1206,15 @@ public:
 	bool is_init_network_safe() const OVERRIDE { return true; }
 };
 
+// fork, regions: switches the region borders on the map (off, then each level); default_param: the depth
+class tool_region_borders_t : public tool_t {
+public:
+	tool_region_borders_t() : tool_t(TOOL_REGION_BORDERS | SIMPLE_TOOL) {}
+	char const* get_tooltip(player_t const*) const OVERRIDE;
+	bool init(player_t*) OVERRIDE;
+	bool is_init_network_safe() const OVERRIDE { return true; }
+};
+
 // internal tool: send message
 class tool_add_message_t : public tool_t {
 public:

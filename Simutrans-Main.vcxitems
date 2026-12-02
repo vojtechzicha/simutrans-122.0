@@ -156,6 +156,8 @@
     <ClCompile Include="$(MSBuildThisFileDirectory)gui\departure_board.cc" />
     <ClCompile Include="$(MSBuildThisFileDirectory)gui\platform_info.cc" />
     <ClCompile Include="$(MSBuildThisFileDirectory)gui\platform_cards.cc" />
+    <ClCompile Include="$(MSBuildThisFileDirectory)gui\region_overlay.cc" />
+    <ClCompile Include="$(MSBuildThisFileDirectory)gui\regions_frame.cc" />
     <ClCompile Include="$(MSBuildThisFileDirectory)gui\depot_frame.cc" />
     <ClCompile Include="$(MSBuildThisFileDirectory)gui\depotlist_frame.cc" />
     <ClCompile Include="$(MSBuildThisFileDirectory)gui\display_settings.cc" />
@@ -515,6 +517,8 @@
     <ClInclude Include="$(MSBuildThisFileDirectory)gui\departure_board.h" />
     <ClInclude Include="$(MSBuildThisFileDirectory)gui\platform_info.h" />
     <ClInclude Include="$(MSBuildThisFileDirectory)gui\platform_cards.h" />
+    <ClInclude Include="$(MSBuildThisFileDirectory)gui\region_overlay.h" />
+    <ClInclude Include="$(MSBuildThisFileDirectory)gui\regions_frame.h" />
     <ClInclude Include="$(MSBuildThisFileDirectory)gui\depot_frame.h" />
     <ClInclude Include="$(MSBuildThisFileDirectory)gui\depotlist_frame.h" />
     <ClInclude Include="$(MSBuildThisFileDirectory)gui\display_settings.h" />

@@ -5,6 +5,7 @@
 
 #include "../simdebug.h"
 #include "../simcity.h"
+#include "../dataobj/regions.h"
 #include "../simmenu.h"
 #include "../simtool.h"
 #include "../simworld.h"
@@ -181,6 +182,20 @@ void city_info_t::init()
 	// add city name input field
 	name_input.add_listener( this );
 	add_component(&name_input);
+
+	// fork, regions: the town's region and where its passengers go
+	if(  !region_manager_t::is_empty()  ) {
+		add_table(2,1);
+		new_component<gui_label_t>( "Region:" );
+		region_box.set_focusable( false );
+		region_box.add_listener( this );
+		region_change_count = 0;
+		fill_region_box();
+		add_component( &region_box );
+		end_table();
+		add_component( &lb_destinations );
+		update_region_labels();
+	}
 
 	add_table(2,0)->set_alignment(ALIGN_TOP);
 	{
@@ -386,6 +401,74 @@ void city_info_t::update_labels()
 }
 
 
+void city_info_t::fill_region_box()
+{
+	region_change_count = region_manager_t::get_change_count();
+	region_box.clear_elements();
+	region_texts.clear();
+	region_ids.clear();
+	// the texts first, so the items can point to them
+	cbuffer_t buf;
+	buf.printf( "%s", translator::translate( "(from the map)" ) );
+	if(  city->get_region()  &&  !city->is_region_by_hand()  ) {
+		buf.append( ": " );
+		region_manager_t::append_path( buf, city->get_region(), " > " );
+	}
+	region_texts.append( plainstring( buf.get_str() ) );
+	region_ids.append( 0 );
+	const uint8 deepest = region_manager_t::get_max_depth();
+	for(  uint16 id = 1;  id < region_manager_t::get_count();  id++  ) {
+		if(  region_manager_t::get_depth( id ) == deepest  ) {
+			buf.clear();
+			region_manager_t::append_path( buf, id, " > " );
+			region_texts.append( plainstring( buf.get_str() ) );
+			region_ids.append( id );
+		}
+	}
+	int selected = 0;
+	for(  uint32 i = 0;  i < region_texts.get_count();  i++  ) {
+		region_box.new_component<gui_scrolled_list_t::const_text_scrollitem_t>( region_texts[i].c_str(), SYSCOL_TEXT );
+		if(  city->is_region_by_hand()  &&  region_ids[i] == city->get_region()  ) {
+			selected = i;
+		}
+	}
+	region_box.set_selection( selected );
+}
+
+
+void city_info_t::update_region_labels()
+{
+	lb_destinations.buf().clear();
+	uint32 shares[region_manager_t::MAX_DEPTH + 2];
+	const uint8 rings = city->get_destination_shares( shares );
+	lb_destinations.buf().printf( "%s %s %u%%", translator::translate( "Destinations:" ), translator::translate( "in town" ), (shares[0] * 100 + (1 << 15)) >> 16 );
+	if(  rings > 0  ) {
+		uint16 path[region_manager_t::MAX_DEPTH];
+		const uint8 depth = region_manager_t::get_path( city->get_region(), path );
+		for(  uint8 r = 0;  r < rings;  r++  ) {
+			const uint32 pct = (shares[1 + r] * 100 + (1 << 15)) >> 16;
+			if(  pct == 0  ) {
+				continue;
+			}
+			// ring r is the rest of the region r levels up from the town's own; the last one is everywhere else
+			const char *name = r < depth ? region_manager_t::get_name( path[depth - 1 - r] ) : translator::translate( "elsewhere" );
+			lb_destinations.buf().append( ", " );
+			if(  r < depth  ) {
+				lb_destinations.buf().printf( translator::translate( "rest of %s" ), name );
+			}
+			else {
+				lb_destinations.buf().append( name );
+			}
+			lb_destinations.buf().printf( " %u%%", pct );
+		}
+	}
+	else {
+		lb_destinations.buf().printf( ", %s %u%%", translator::translate( "elsewhere" ), (shares[1] * 100 + (1 << 15)) >> 16 );
+	}
+	lb_destinations.update();
+}
+
+
 void city_info_t::update_reassign_button()
 {
 	reassign.pressed = tool_reassign_city_t::is_working_for( city );
@@ -400,6 +483,12 @@ void city_info_t::draw(scr_coord pos, scr_size size)
 	chart.set_seed(welt->get_last_year());
 	update_labels();
 	update_reassign_button();
+	if(  !region_manager_t::is_empty()  &&  region_box.count_elements() > 0  ) {
+		if(  region_change_count != region_manager_t::get_change_count()  ) {
+			fill_region_box();
+		}
+		update_region_labels();   // the shares follow the populations
+	}
 	gui_frame_t::draw(pos, size);
 }
 
@@ -426,6 +515,16 @@ bool city_info_t::action_triggered( gui_action_creator_t *comp,value_t /* */)
 			welt->set_tool( tool, welt->get_active_player() );
 		}
 		update_reassign_button();
+		return true;
+	}
+	if(  comp==&region_box  ) {
+		// fork, regions: through the tool, so a network game changes it everywhere
+		const int sel = region_box.get_selection();
+		if(  sel >= 0  &&  (uint32)sel < region_ids.get_count()  ) {
+			sprintf( param, "r%hi,%hi,%u", city->get_pos().x, city->get_pos().y, (unsigned)region_ids[sel] );
+			tool_t::simple_tool[TOOL_CHANGE_CITY]->set_default_param( param );
+			welt->set_tool( tool_t::simple_tool[TOOL_CHANGE_CITY], welt->get_public_player() );
+		}
 		return true;
 	}
 	if(  comp==&name_input  ) {

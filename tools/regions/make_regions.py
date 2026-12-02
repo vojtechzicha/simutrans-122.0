@@ -84,7 +84,8 @@ def main():
 		g = shape(f['geometry'])
 		okres = p['okres'] if p['okres'] in okresy else ('PRAHA' if p['nazev'] == 'Praha' else p['okres'])
 		obec_okres[p['kod']] = okres
-		obec_shapes[okres].append(g.buffer(0))
+		# on one 5 m grid for all, so that neighbouring okresy keep sharing their border exactly
+		obec_shapes[okres].append(shapely.set_precision(g.buffer(0), 5.0))
 		c = g.centroid
 		places[p['nazev']].append((c.x, c.y, okres))
 	for f in casti:
@@ -148,73 +149,129 @@ def main():
 	n_control = len(X)
 	X = np.r_[X, frame]
 	G = np.r_[G, np.c_[frame, np.ones(len(frame))] @ aff_rg]
-	tri = Delaunay(X)
+	# a control point matched to the wrong place (or placed out of order) folds the warp over itself: a border then
+	# crosses itself and leaves holes. Drop the point most of the folded triangles share until none is left.
+	dropped = []
+	while True:
+		tri = Delaunay(G)
+		v = tri.simplices
+		def area(P):
+			a, b, c = P[v[:, 0]], P[v[:, 1]], P[v[:, 2]]
+			return (b[:, 0] - a[:, 0]) * (c[:, 1] - a[:, 1]) - (b[:, 1] - a[:, 1]) * (c[:, 0] - a[:, 0])
+		ar, ag = area(X), area(G)
+		orient = np.sign(np.median(np.sign(ar * ag)))
+		bad = np.sign(ar * ag) != orient
+		if not bad.any():
+			break
+		counts = np.bincount(v[bad].ravel(), minlength=len(X))
+		counts[n_control:] = 0     # the frame stays
+		worst = int(np.argmax(counts))
+		if counts[worst] == 0:
+			break
+		dropped.append(pairs[worst])
+		X = np.delete(X, worst, axis=0)
+		G = np.delete(G, worst, axis=0)
+		del pairs[worst]
+		n_control -= 1
+	if dropped:
+		print(f'dropped {len(dropped)} control points that fold the map: ' + ', '.join(f'{p[1]} ({p[2]},{p[3]})' for p in dropped[:40]), file=sys.stderr)
 
-	def warp(pts):
+	def to_real(pts):
+		"""game tile coordinates -> real (EPSG:5514), piecewise affine over the control points"""
 		pts = np.asarray(pts, float)
-		out = np.c_[pts, np.ones(len(pts))] @ aff_rg
+		out = np.c_[pts, np.ones(len(pts))] @ aff_gr
 		s = tri.find_simplex(pts)
 		inside = s >= 0
 		if inside.any():
 			T = tri.transform[s[inside]]
 			b = np.einsum('ijk,ik->ij', T[:, :2, :], pts[inside] - T[:, 2, :])
 			bc = np.c_[b, 1 - b.sum(axis=1)]
-			out[inside] = np.einsum('ij,ijk->ik', bc, G[tri.simplices[s[inside]]])
+			out[inside] = np.einsum('ij,ijk->ik', bc, X[tri.simplices[s[inside]]])
 		return out
 
-	# leave-one-out check of the warp on the villages
+	# leave-one-out check of the warp on the control points (game -> real, in tiles of about 77 m)
 	errs = []
 	for i in range(0, n_control, max(1, n_control // 300)):
 		m = np.ones(len(X), bool)
 		m[i] = False
-		t2 = Delaunay(X[m])
-		s = t2.find_simplex(X[i])
+		t2 = Delaunay(G[m])
+		s = t2.find_simplex(G[i])
 		if s < 0:
 			continue
 		T = t2.transform[s]
-		b = T[:2] @ (X[i] - T[2])
+		b = T[:2] @ (G[i] - T[2])
 		bc = np.r_[b, 1 - b.sum()]
-		errs.append(np.hypot(*(bc @ G[m][t2.simplices[s]] - G[i])))
+		errs.append(np.hypot(*(bc @ X[m][t2.simplices[s]] - X[i])) / 77.0)
 	print(f'control points: {len(pairs)} ({sum(p[0] == "town" for p in pairs)} towns); '
 		f'held-out error median {np.median(errs):.1f} tiles, 90 % {np.percentile(errs, 90):.1f} tiles', file=sys.stderr)
 
-	# --- okres polygons as a coverage, simplified together, warped to tile corners
+	# --- the okres of every tile: its centre warped to the real map and looked up there; tiles of the country that
+	# fall in no okres (the municipalities do not tile it exactly) take the nearest okres
 	codes = sorted(obec_shapes, key=str)
 	polys = [clean(shapely.union_all(obec_shapes[c], grid_size=5.0)) for c in codes]
-	polys = list(shapely.coverage_simplify(polys, args.simplify))
-	rings_out = []
+	country = unary_union(polys)
+	country = unary_union([Polygon(p.exterior) for p in (country.geoms if hasattr(country, 'geoms') else [country]) if p.area > 1e7])
+	shapely.prepare(country)
+	for p in polys:
+		shapely.prepare(p)
+	Wmap, Hmap = game['meta']['map']['width'], game['meta']['map']['height']
+	g0 = np.floor(G[:n_control].min(axis=0)).astype(int) - 400
+	g1 = np.ceil(G[:n_control].max(axis=0)).astype(int) + 400
+	x0, y0 = max(g0[0], 0), max(g0[1], 0)
+	x1, y1 = min(g1[0], Wmap), min(g1[1], Hmap)
+	grid = np.zeros((y1 - y0, x1 - x0), np.uint8)
+	inside = np.zeros_like(grid, bool)
+	bounds = np.array([p.bounds for p in polys])
+	xs = np.arange(x0, x1) + 0.5
+	for ya in range(y0, y1, 64):
+		yb = min(ya + 64, y1)
+		gx, gy = np.meshgrid(xs, np.arange(ya, yb) + 0.5)
+		r = to_real(np.c_[gx.ravel(), gy.ravel()])
+		rx, ry = r[:, 0], r[:, 1]
+		inc = shapely.contains_xy(country, rx, ry)
+		got = np.zeros(len(rx), np.uint8)
+		if inc.any():
+			lo, hi = r[inc].min(axis=0), r[inc].max(axis=0)
+			for i, bb in enumerate(bounds):
+				if bb[0] > hi[0] or bb[2] < lo[0] or bb[1] > hi[1] or bb[3] < lo[1]:
+					continue
+				cand = inc & (got == 0) & (rx >= bb[0]) & (rx <= bb[2]) & (ry >= bb[1]) & (ry <= bb[3])
+				if cand.any():
+					idx = np.nonzero(cand)[0]
+					hit = shapely.contains_xy(polys[i], rx[idx], ry[idx])
+					got[idx[hit]] = i + 1
+		grid[ya - y0:yb - y0] = got.reshape(yb - ya, x1 - x0)
+		inside[ya - y0:yb - y0] = inc.reshape(yb - ya, x1 - x0)
+	missing = inside & (grid == 0)
+	if missing.any():
+		from scipy.ndimage import distance_transform_edt
+		_, (iy, ix) = distance_transform_edt(grid == 0, return_indices=True)
+		grid[missing] = grid[iy[missing], ix[missing]]
+	print(f'tiles: {int(inside.sum())} in the country, {int(missing.sum())} of them filled from the nearest okres', file=sys.stderr)
+
 	region_lines = []
-	# the tree: country 1, then each kraj, then its okresy
+	rings_out = []
 	region_lines.append((1, 0, 'CZ', None, args.country))
 	kraj_ids = {}
 	okres_ids = {}
 	okres_of_kraj = defaultdict(list)
-	for c, poly in zip(codes, polys):
+	for i, c in enumerate(codes):
 		kraj = PRAHA_KRAJ if c == 'PRAHA' else okresy[c]['vusc']
-		okres_of_kraj[kraj].append((c, poly))
+		okres_of_kraj[kraj].append((c, i + 1))
 	next_id = 2
 	for kraj in sorted(okres_of_kraj, key=lambda k: kraje[k]):
-		kraj_poly = unary_union([p for _, p in okres_of_kraj[kraj]])
 		kraj_ids[kraj] = next_id
-		region_lines.append((next_id, 1, '', label_point(kraj_poly, warp), kraje[kraj]))
+		region_lines.append((next_id, 1, '', label_tile(np.isin(grid, [v for _, v in okres_of_kraj[kraj]]), x0, y0), kraje[kraj]))
 		next_id += 1
-		for c, poly in sorted(okres_of_kraj[kraj], key=lambda cp: okres_name(cp[0], okresy)):
+		for c, v in sorted(okres_of_kraj[kraj], key=lambda cv: okres_name(cv[0], okresy)):
 			name = okres_name(c, okresy)
 			oid = next_id
 			okres_ids[c] = oid
 			next_id += 1
-			region_lines.append((oid, kraj_ids[kraj], OKRES_CODES.get(name, ''), label_point(poly, warp), name))
-			for ring in poly_rings(poly):
-				pts = warp(np.array(ring.coords[:-1]))
-				corners = []
-				for x, y in np.rint(pts).astype(int):
-					if not corners or corners[-1] != (x, y):
-						corners.append((x, y))
-				while len(corners) > 1 and corners[0] == corners[-1]:
-					corners.pop()
-				corners = drop_collinear(corners)
-				if len(corners) >= 3:
-					rings_out.append((oid, corners))
+			mask = grid == v
+			region_lines.append((oid, kraj_ids[kraj], OKRES_CODES.get(name, ''), label_tile(mask, x0, y0), name))
+			for ring in trace_rings(mask):
+				rings_out.append((oid, [(x + x0, y + y0) for x, y in ring]))
 
 	with open(args.out, 'w', encoding='utf-8') as f:
 		f.write('# regions of Česko from RÚIAN, laid onto the map by tools/regions/make_regions.py\n')
@@ -235,6 +292,40 @@ def main():
 	print(f'{len(region_lines)} regions, {len(rings_out)} rings, {sum(len(c) for _, c in rings_out)} points -> {args.out}', file=sys.stderr)
 
 
+def close_gaps(polys):
+	"""the municipalities do not tile the country exactly: every gap between okresy goes to the okres it shares the
+	longest border with, and overlaps go to the first, so that the okresy form a coverage (no gaps, no overlaps)"""
+	from shapely.strtree import STRtree
+	country = unary_union(polys)
+	parts = country.geoms if hasattr(country, 'geoms') else [country]
+	filled = unary_union([Polygon(p.exterior) for p in parts if p.area > 1e7])
+	gaps = filled.difference(country)
+	gaps = [g for g in (gaps.geoms if hasattr(gaps, 'geoms') else [gaps]) if not g.is_empty and g.area > 0]
+	tree = STRtree(polys)
+	extra = defaultdict(list)
+	for g in gaps:
+		ring = g.buffer(10)
+		best, best_len = None, 0.0
+		for i in tree.query(ring):
+			shared = ring.intersection(polys[i]).area
+			if shared > best_len:
+				best, best_len = i, shared
+		if best is not None:
+			extra[best].append(g)
+	out = []
+	taken = None
+	for i, p in enumerate(polys):
+		if extra[i]:
+			p = unary_union([p] + extra[i])
+		if taken is not None:
+			p = p.difference(taken)
+		p = clean(p.buffer(0))
+		out.append(p)
+		taken = p if taken is None else taken.union(p)
+	print(f'closed {len(gaps)} gaps between okresy', file=sys.stderr)
+	return out
+
+
 def clean(geom, min_area=2e5):
 	"""drops the slivers a union of municipalities leaves: parts and holes under min_area square metres"""
 	parts = geom.geoms if hasattr(geom, 'geoms') else [geom]
@@ -245,6 +336,62 @@ def clean(geom, min_area=2e5):
 		holes = [h for h in p.interiors if Polygon(h).area >= min_area]
 		keep.append(Polygon(p.exterior, holes))
 	return keep[0] if len(keep) == 1 else MultiPolygon(keep)
+
+
+def label_tile(mask, x0, y0):
+	"""the tile of the region farthest from its border (where its name is drawn)"""
+	if not mask.any():
+		return None
+	from scipy.ndimage import distance_transform_edt
+	ys, xs = np.nonzero(mask)
+	a, b, c, d = ys.min(), ys.max() + 1, xs.min(), xs.max() + 1
+	dist = distance_transform_edt(np.pad(mask[a:b, c:d], 1))[1:-1, 1:-1]
+	y, x = np.unravel_index(np.argmax(dist), dist.shape)
+	return (int(x + c + x0), int(y + a + y0))
+
+
+def trace_rings(mask):
+	"""the outlines of a tile mask as closed rings of tile corners (along tile edges, so neighbouring regions share
+	every edge exactly); straight runs are merged"""
+	if not mask.any():
+		return []
+	ys, xs = np.nonzero(mask)
+	a, b, c, d = ys.min(), ys.max() + 1, xs.min(), xs.max() + 1
+	m = np.pad(mask[a:b, c:d], 1)
+	h, w = m.shape
+	nxt = defaultdict(list)
+	core = m[1:-1, 1:-1]
+	# directed edges around each tile of the mask, clockwise on the screen (y down); kept where the neighbour is out
+	for dy, dx, e0, e1 in ((-1, 0, (0, 0), (1, 0)), (0, 1, (1, 0), (1, 1)), (1, 0, (1, 1), (0, 1)), (0, -1, (0, 1), (0, 0))):
+		out = core & ~m[1 + dy:h - 1 + dy, 1 + dx:w - 1 + dx]
+		ty, tx = np.nonzero(out)
+		for y, x in zip(ty.tolist(), tx.tolist()):
+			p = (x + e0[0] + c - 0, y + e0[1] + a)
+			q = (x + e1[0] + c, y + e1[1] + a)
+			nxt[p].append(q)
+	rings = []
+	while nxt:
+		start = next(iter(nxt))
+		ring = [start]
+		p = start
+		while True:
+			q = nxt[p].pop()
+			if not nxt[p]:
+				del nxt[p]
+			if q == start:
+				break
+			ring.append(q)
+			p = q
+		# merge straight runs
+		merged = []
+		n = len(ring)
+		for i in range(n):
+			pa, pb, pc = ring[i - 1], ring[i], ring[(i + 1) % n]
+			if (pb[0] - pa[0]) * (pc[1] - pb[1]) - (pb[1] - pa[1]) * (pc[0] - pb[0]) != 0:
+				merged.append(pb)
+		if len(merged) >= 4:
+			rings.append(merged)
+	return rings
 
 
 def okres_name(code, okresy):

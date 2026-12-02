@@ -124,6 +124,7 @@ enum {
 	TOOL_HIDE_UNDER_CURSOR,
 	TOOL_CHANGE_PLATFORMS, // fork: platform numbers and card settings of a stop
 	TOOL_PLATFORM_CARDS,   // fork: the platform card view: off, chosen stops, all stops
+	TOOL_REGION_BORDERS,   // fork: region borders and names on the map: off, then each level
 	SIMPLE_TOOL_COUNT,
 	SIMPLE_TOOL = 0x2000
 };
