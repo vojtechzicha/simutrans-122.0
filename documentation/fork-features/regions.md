@@ -1,4 +1,4 @@
-# Regions (fork feature, savegame 122.19)
+# Regions (fork feature, savegame 122.19, land as tiles 122.22)
 
 Design, measurements and the owner's decisions: `documentation/fork-regions-plan.md`. A tree of named regions above
 the towns (the owner's game: Česko › kraj › okres), with territory, decides where out-of-town passengers go.
@@ -7,17 +7,24 @@ the towns (the owner's game: Česko › kraj › okres), with territory, decides
 - `region_t`: parent (0 = top), name, code (BN, PZ: added to repeated village names), label point (where the name is
   drawn), depth (1 = top, computed). Index = id; entry 0 is unused (no region). Level names per depth (Country,
   Region, Area) are labels only.
-- Territory: rings (`ring_t`: region, tile corner points) of the leaf regions; the rings of one region combine
-  even-odd. `rasterize` builds a `uint16` region id per tile (`get_at(koord)`, `get_at(koord, depth)` for an
-  ancestor): a scanline over each region's edges at the tiles' centre lines. 13 M tiles on the owner's map: 26 MB,
-  about a second. Run after load, import, `rotate90` (the polygons turn: a corner (x, y) goes to (old_h - y, x)) and
-  `enlarge_map` (new tiles: no region).
-- Saved after the static states in `karte_t::save`/`load` (`region_manager_t::rdwr`, 122.19): levels, regions,
-  rings. Cleared in `karte_t::destroy`. Older saves load with no regions.
-- `stadt_t::region` and `region_source` (`FROM_MAP` its town hall's tile, `FROM_FILE` a city line of the import,
-  `FROM_USER` the town window; saved in `stadt_t::rdwr`, 122.20; 122.19 saved a bool, read as FROM_FILE). A new
-  town takes the region of its tile (constructor). An import resets map and file choices and keeps the owner's own,
-  found again by their path (`find_path`), else the tile's.
+- Land (since 122.22 the saved truth): a byte per tile, the index of its bottom region (`leaf_ids`, at most 255
+  regions with land; `get_at(koord)`, `get_at(koord, depth)` for an ancestor). Only regions without sub-regions own
+  land (`is_bottom`). `rotate90` turns the raster, `resize` (enlarge_map) adds tiles of no region.
+- Ids never shift: a merged region stays as `removed` (`get` returns NULL for it).
+- Saved after the static states in `karte_t::save`/`load` (`region_manager_t::rdwr`): levels, regions (with
+  `removed`), then per row runs of (region id, length) (122.22; the owner's map: about the size of the old outlines,
+  the save 174.8 MB against 175.6 MB). 122.19 to 122.21 saved outlines (`ring_t`, tile corners, even-odd per
+  region): read into `legacy_rings` and rasterized by `finish_load` (a scanline over each region's edges at the
+  tiles' centre lines). Saving as one of those versions writes each row run as a rectangle. Older saves load with no
+  regions. Cleared in `karte_t::destroy`.
+- One rule for towns (the owner, 2 Dec: an import is one-off, no hidden "by hand" state): `stadt_t::region` is the
+  region of its town hall's tile (`assign_cities` after loading and after every change of land; `check_bau_townhall`
+  when the town hall moves; a new town in the constructor). Moving a town gives its ground to the other region
+  (`move_town`, `get_town_ground`: the tiles within its limits and 3 more that lie within 2 tiles of one of its
+  buildings, village halls not counted, and are no other town's building; the town hall's tile always).
+- Saves of 122.19 to 122.21 kept `region_source` (map, import city line, town window); `migrate_towns` at load gives
+  the ground of every town placed apart from its tile to its saved region, once. Owner's save of 2 Dec: Roztoky
+  (Praha-západ by its real namesake, town hall on the Praha-východ side) moves 3,544 tiles; everything else stays.
 
 ## Where passengers go (`stadt_t::recalc_rings`, `find_destination`)
 - Stock: one weighted pick over `target_cities` (all towns, itself included, `weight_by_distance`). That pick still
@@ -56,13 +63,13 @@ the towns (the owner's game: Česko › kraj › okres), with territory, decides
 - `-regions FILE` batch mode (simmain; `-regions-report FILE`, default regions-report.tsv; only with `-saveas`, else
   a dry run) and harness `regions FILE`: `region_manager_t::import_file`. Format: `level DEPTH NAME`, `region ID
   PARENT CODE LABEL_X LABEL_Y NAME` (ids from 1, parents first, `-` for none), `ring ID X,Y X,Y ...`, `city X Y ID`
-  (the town whose town hall is at X,Y, set by hand). The report lists every town with its region and the region of
-  its town hall's tile. Owner's save: every town in its real okres; only Český Těšín's town hall lies outside every
+  (the town whose town hall is at X,Y: its ground goes into that region). An import replaces the tree and the land
+  (it seeds them, the editing is in the game). The report lists every town with its region. Owner's save: every town in its real okres; only Český Těšín's town hall lies outside every
   okres (at the border) and Roztoky's on the Praha-východ side.
-- The raster is a byte per tile (index into `leaf_ids`, at most 255 leaf regions; 39 MB on the owner's 7,192 x 5,403
-  map). `rasterize` collects each edge's crossings with the rows' centre lines per row (an edge stored from its upper
-  end, so both neighbours compute the same crossings), sorts them by region and x and fills the pairs.
-- Export: `region_id`, `region_by_hand` per city, `regions` (tree), `labels` (every marker with `road_ribi`),
+- The raster is a byte per tile (39 MB on the owner's 7,192 x 5,403 map). `rasterize` collects each edge's crossings
+  with the rows' centre lines per row (an edge stored from its upper end, so both neighbours compute the same
+  crossings), sorts them by region and x and fills the pairs.
+- Export: `region_id` per city (`region_by_hand` always false, `region_source` "map" since 122.22, kept for the viewer), `regions` (tree), `labels` (every marker with `road_ribi`),
   `region_share` in the settings.
 
 ## In the game
@@ -76,8 +83,8 @@ the towns (the owner's game: Česko › kraj › okres), with territory, decides
 - Ground info window: the region path of the tile.
 - Minimap: "Show regions" in the background drop-down (`minimap_t::MAP_REGIONS`): each leaf region in its colour,
   the borders of the level above it black.
-- City window: "Region:" drop-down (from the map, or any leaf region by hand; through `TOOL_CHANGE_CITY` with
-  `rX,Y,ID`, 0 = from the map again) and "Destinations: in town 55%, rest of Benešov 22%, rest of Středočeský kraj
+- City window: "Region:" drop-down of the bottom regions; picking one moves the town's ground there (through
+  `TOOL_CHANGE_CITY` with `rX,Y,ID`, one undoable stroke) and "Destinations: in town 55%, rest of Benešov 22%, rest of Středočeský kraj
   11%, rest of Česko 11%" from `get_destination_shares`.
 - City list: the town's region after its numbers, a region filter (the tree, a town counts for its region and every
   region above) and a "Regions" button for the Regions window (`gui/regions_frame.*`): the tree with towns and
@@ -88,8 +95,9 @@ the towns (the owner's game: Česko › kraj › okres), with territory, decides
 in the region of their town hall, the shares against a second implementation of the rule in the harness
 (`expect_destrule`), the full half for a small town, the cap for a big one, the empty middle ring (inward), a town
 alone in its country (outward), 20,000 drawn destinations per town within 15 per mille (`destsample`), save/load,
-rotation, `region_share 0` = stock. Harness commands: `town NAME X Y CITIZENS`, `regions FILE`, `regionshare N`,
-`destshares`, `destsample`, `expect_destrule`, `settownregion NAME REGION|auto` (the town window's drop-down), `expect_destring NAME RING OP PERMILLE` (ring -1: the number of
+rotation, `region_share 0` = stock; a town moved with its ground and undone, a 122.21 save with a town apart from its
+tile (`forcetownregion`, `saveas ... 0.122.21`) moving its ground at load, a new import starting over. Harness commands: `town NAME X Y CITIZENS`, `regions FILE`, `regionshare N`,
+`destshares`, `destsample`, `expect_destrule`, `settownregion NAME REGION` (the town window's drop-down), `undoregion`, `townground NAME`, `forcetownregion NAME REGION`, `expect_destring NAME RING OP PERMILLE` (ring -1: the number of
 rings), `expect_regionat X Y NAME|none`, `expect_townregion NAME REGION|none`, `expect_nogaps X0 Y0 X1 Y1 [HOLE]`
 (the V-shaped border between AreaA1 and AreaA2: 16 tiles fell between them before edges were stored from their upper
 end), `regiongaps [BOX]`, `regionborders DEPTH`, and screenshots `citysnap NAME FILE`, `mapsnap FILE`, `framesnap

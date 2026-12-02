@@ -10,8 +10,9 @@
 # a big town's small okres ring is capped, Pair1's empty kraj ring adds to its okres ring, Lone (alone in its country)
 # sends everything out of town to the rest of the map, Outside has no rings; 20,000 drawn destinations follow the shares
 # within 10 per mille (15 for the big town, whose trips mostly stay at home); a town founded later joins the rings
-# at once (it waited for the next month before); a region chosen in the town window survives a new import; save/load
-# and a rotation keep all of it; region_share 0 is the stock rule. Before: no regions.
+# at once (it waited for the next month before); moving a town gives its ground to the region and undo takes it back;
+# a 122.21 save with a town apart from its tile moves its ground at load; save/load and a rotation keep all of it;
+# region_share 0 is the stock rule. Before: no regions.
 newworld 256 128
 town Big1 20 20 3000
 town Small1 60 25 400
@@ -75,13 +76,31 @@ expect_townregion Late AreaA2
 expect_destrule Small2
 expect_destrule Big1
 expect_destring Small2 0 > 0
-# a region chosen in the town window survives importing the regions again; "auto" gives the tile's back
+# moving a town (the town window, the brush's town click): its ground joins the region, the town follows its town
+# hall's tile; undo gives the ground back
+townground Small3
 settownregion Small3 AreaA1
 expect_townregion Small3 AreaA1
-regions layouts/regions_share.tsv
-expect_townregion Small3 AreaA1
+townground Small3
+expect_regionat 115 95 AreaA1
+expect_regionat 115 30 AreaA3
 expect_destrule Small3
-settownregion Small3 auto
+expect_destrule Big2
+undoregion
+expect_townregion Small3 AreaA3
+expect_regionat 115 95 AreaA3
+# a save before 122.22 could put a town apart from its tile (by hand or by the import's city line): loaded, its
+# ground joins that region once (the land of such a save is outlines; saved as one, row runs)
+forcetownregion Small3 AreaA1
+saveas regions_share_old 0.122.21
+load regions_share_old
+expect_townregion Small3 AreaA1
+expect_regionat 115 95 AreaA1
+expect_regionat 110 45 none
+expect_nogaps 0 0 139 127 100 40 119 49
+expect_destrule Small3
+# importing again starts over from the file
+regions layouts/regions_share.tsv
 expect_townregion Small3 AreaA3
 save regions_share_a
 load regions_share_a

@@ -625,10 +625,12 @@ public:
 public:
 	/// fork, regions: the region of this city (0 = none) and where it came from (region_manager_t::source_t)
 	uint16 get_region() const { return region; }
-	uint8 get_region_source() const { return region_source; }
+	uint8 get_region_source() const { return region_source; }   ///< only as a save before 122.22 had it
 	/// not from the town hall's tile: the import file or the town window chose it
-	bool is_region_by_hand() const { return region_source != region_manager_t::FROM_MAP; }
-	void set_region( uint16 r, uint8 source ) { region = r; region_source = source; }
+	/// the town hall's tile decides it (region_manager_t::assign_cities)
+	void set_region( uint16 r ) { region = r; region_source = region_manager_t::FROM_MAP; }
+	/// tests only: a town placed apart from its tile, as a save before 122.22 could have it
+	void set_region_source_legacy( uint8 s ) { region_source = s; }
 
 	/**
 	 * Fork, regions: where this city's passengers go, in 1/65536: shares[0] in town, shares[1 + r] ring r (as in

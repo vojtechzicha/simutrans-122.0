@@ -2186,8 +2186,8 @@ void karte_t::enlarge_map(settings_t const* sets, sint8 const* const h_field)
 		set_dirty();
 		reset_timer();
 	}
-	// fork: the regions' raster for the new size (new tiles belong to no region)
-	region_manager_t::rasterize( get_size().x, get_size().y );
+	// fork: the regions' land for the new size (new tiles belong to no region)
+	region_manager_t::resize( get_size().x, get_size().y );
 	station_reach_t::resume();
 	// update main menu
 	tool_t::update_toolbars();
@@ -3544,9 +3544,8 @@ DBG_MESSAGE( "karte_t::rotate90()", "called" );
 	// finally recalculate schedules for goods in transit ...
 	set_schedule_counter();
 
-	// fork: the regions' polygons turn with the map (the new width is the old height)
+	// fork: the regions' land turns with the map (the new width is the old height)
 	region_manager_t::rotate90( get_size().x );
-	region_manager_t::rasterize( get_size().x, get_size().y );
 
 	// fork: a factory's pos corner moved, so its far entries sit elsewhere now
 	station_reach_t::update_all( true );
@@ -5644,7 +5643,7 @@ DBG_MESSAGE("karte_t::load()", "init player");
 	if(  file->is_version_atleast(122, 19)  ) {
 		region_manager_t::rdwr(file);
 	}
-	region_manager_t::rasterize( settings.get_size_x(), settings.get_size_y() );
+	region_manager_t::finish_load( settings.get_size_x(), settings.get_size_y() );
 
 	// rdwr cityrules, speedbonus for networkgames
 	if(file->is_version_atleast(102, 3)) {
@@ -5909,6 +5908,14 @@ DBG_MESSAGE("karte_t::load()", "laden_abschliesen for tiles finished" );
 		INT_CHECK("simworld 1278");
 	}
 	swap(stadt, new_weighted_stadt);
+	// fork, regions: every town in the region of its town hall's tile; a save before 122.22 could put a town elsewhere
+	// (by hand or by its real namesake): its ground joins that region once
+	if(  file->is_version_less(122, 22)  ) {
+		region_manager_t::migrate_towns( this );
+	}
+	else {
+		region_manager_t::assign_cities( this );
+	}
 	// fork, villages: the shown names (okres codes of repeated names) are not saved
 	stadt_t::refresh_village_texts();
 	DBG_MESSAGE("karte_t::load()", "cities initialized");

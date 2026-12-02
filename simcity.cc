@@ -1670,7 +1670,14 @@ void stadt_t::rdwr(loadsave_t* file)
 	target_factories_mail.rdwr( file );
 
 	// fork, regions (savegame 122.19)
-	if(  file->is_version_atleast(122, 20)  ) {
+	if(  file->is_version_atleast(122, 22)  ) {
+		// the town hall's tile decides (region_manager_t::assign_cities after loading)
+		file->rdwr_short( region );
+		if(  file->is_loading()  ) {
+			region_source = region_manager_t::FROM_MAP;
+		}
+	}
+	else if(  file->is_version_atleast(122, 20)  ) {
 		file->rdwr_short( region );
 		file->rdwr_byte( region_source );
 	}
@@ -3249,6 +3256,11 @@ void stadt_t::check_bau_townhall(bool new_town)
 			welt->lookup_kartenboden(pos)->set_text( NULL );
 			pos = new_pos;
 			welt->lookup_kartenboden(pos)->set_text( name );
+			// fork, regions: the town belongs to the region of its town hall's tile
+			if(  !neugruendung  &&  region_manager_t::get_at( pos ) != region  ) {
+				region = region_manager_t::get_at( pos );
+				region_manager_t::refresh_cities( welt );
+			}
 		}
 	}
 	// fork, villages: the halls count half the (new) town hall

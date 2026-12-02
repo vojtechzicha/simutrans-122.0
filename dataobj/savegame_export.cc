@@ -1366,9 +1366,9 @@ static void export_cities( json_writer_t &w, karte_t *welt )
 		w.kv_koord( "limits_se", city->get_rechtsunten() );
 		// fork, regions (savegame 122.19): the region id (0 none) and whether it was set by hand
 		w.kv_int( "region_id", city->get_region() );
-		w.kv_bool( "region_by_hand", city->is_region_by_hand() );
-		static const char *const source[] = { "map", "file", "user" };
-		w.kv_string( "region_source", source[ min( (int)city->get_region_source(), 2 ) ] );
+		// since 122.22 the town hall's tile decides; the keys stay for the viewer
+		w.kv_bool( "region_by_hand", false );
+		w.kv_string( "region_source", "map" );
 		// fork, villages (savegame 122.21)
 		w.array_key( "villages" );
 		FOR( vector_tpl<stadt_t::village_t>, const &v, city->get_villages() ) {

@@ -416,30 +416,22 @@ void city_info_t::fill_region_box()
 	region_box.clear_elements();
 	region_texts.clear();
 	region_ids.clear();
-	// the texts first, so the items can point to them
+	// the texts first, so the items can point to them; picking another region moves the town's ground there
 	cbuffer_t buf;
-	buf.printf( "%s", translator::translate( "(automatic)" ) );
-	if(  city->get_region()  &&  city->get_region_source() != region_manager_t::FROM_USER  ) {
-		buf.append( ": " );
-		region_manager_t::append_path( buf, city->get_region(), " > " );
-	}
-	region_texts.append( plainstring( buf.get_str() ) );
-	region_ids.append( 0 );
-	const uint8 deepest = region_manager_t::get_max_depth();
+	int selected = -1;
 	for(  uint16 id = 1;  id < region_manager_t::get_count();  id++  ) {
-		if(  region_manager_t::get_depth( id ) == deepest  ) {
+		if(  region_manager_t::is_bottom( id )  ) {
 			buf.clear();
 			region_manager_t::append_path( buf, id, " > " );
+			if(  id == city->get_region()  ) {
+				selected = region_texts.get_count();
+			}
 			region_texts.append( plainstring( buf.get_str() ) );
 			region_ids.append( id );
 		}
 	}
-	int selected = 0;
 	for(  uint32 i = 0;  i < region_texts.get_count();  i++  ) {
 		region_box.new_component<gui_scrolled_list_t::const_text_scrollitem_t>( region_texts[i].c_str(), SYSCOL_TEXT );
-		if(  city->get_region_source() == region_manager_t::FROM_USER  &&  region_ids[i] == city->get_region()  ) {
-			selected = i;
-		}
 	}
 	region_box.set_selection( selected );
 }

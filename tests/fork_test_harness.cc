@@ -3093,7 +3093,7 @@ static void cmd_expect_townregion(const char *name, const char *region)
 	if(  !s  ) return;
 	const char *have = s->get_region() ? region_manager_t::get_name( s->get_region() ) : "none";
 	const uint16 tile = region_manager_t::get_at( s->get_pos() );
-	const bool ok = region  &&  !strcmp( have, region )  &&  (s->is_region_by_hand()  ||  tile == s->get_region());
+	const bool ok = region  &&  !strcmp( have, region )  &&  tile == s->get_region();
 	logf("%s expect_townregion %s %s: %s (tile %s)\n", ok ? "ok  " : "FAIL", name, region ? region : "?", have, tile ? region_manager_t::get_name( tile ) : "none");
 	if(  !ok  ) failures++;
 }
@@ -3271,17 +3271,42 @@ static void run_command(std::vector<char *> &a)
 	else if(  c=="regions"  ) {   // regions FILE: import a regions file (path from the work dir, e.g. layouts/x.tsv)
 		const char *err = region_manager_t::import_file( W, S(1), NULL );
 		if(  err  ) { logf("ERROR regions %s: %s\n", S(1), err); failures++; }
-		else logf("regions %s: %d regions, %d rings, depth %d\n", S(1), (int)region_manager_t::get_count() - 1, (int)region_manager_t::get_rings().get_count(), (int)region_manager_t::get_max_depth());
+		else logf("regions %s: %d regions, depth %d\n", S(1), (int)region_manager_t::get_count() - 1, (int)region_manager_t::get_max_depth());
 	}
 	else if(  c=="regionborders"  ) {   // regionborders DEPTH: borders and names on the map down to that level (0 off)
 		env_t::region_borders = (uint8)I(1);
 		W->set_dirty();
 		logf("region_borders %d\n", I(1));
 	}
-	else if(  c=="settownregion"  ) {   // settownregion NAME REGION|auto: as the town window's Region drop-down (the tool)
+	else if(  c=="forcetownregion"  ) {   // forcetownregion NAME REGION: the region alone, as a save before 122.22 could have it
 		stadt_t *st = find_town( S(1) );
 		if(  st  ) {
-			const uint16 id = S(2)  &&  strcmp( S(2), "auto" ) ? region_manager_t::find( S(2) ) : 0;
+			st->set_region( region_manager_t::find( S(2) ) );
+			st->set_region_source_legacy( region_manager_t::FROM_USER );
+			logf("forcetownregion %s %s\n", S(1), S(2));
+		}
+	}
+	else if(  c=="undoregion"  ) {   // undoregion: undoes the last stroke (the brush, a town moved)
+		region_manager_t::undo_stroke();
+		region_manager_t::after_change( W );
+		logf("undoregion\n");
+	}
+	else if(  c=="townground"  ) {   // townground NAME: the tiles that move with the town, and their regions now
+		stadt_t *st = find_town( S(1) );
+		if(  st  ) {
+			vector_tpl<koord> g;
+			region_manager_t::get_town_ground( st, g );
+			int other = 0;
+			FOR( vector_tpl<koord>, const &k, g ) {
+				other += region_manager_t::get_at( k ) != st->get_region();
+			}
+			logf("townground %s: %u tiles, %d not in %s\n", S(1), g.get_count(), other, region_manager_t::get_name( st->get_region() ));
+		}
+	}
+	else if(  c=="settownregion"  ) {   // settownregion NAME REGION: the town moves there with its ground (the tool)
+		stadt_t *st = find_town( S(1) );
+		if(  st  ) {
+			const uint16 id = region_manager_t::find( S(2) );
 			static char param[64];
 			sprintf( param, "r%hi,%hi,%u", st->get_pos().x, st->get_pos().y, (unsigned)id );
 			tool_t *t = tool_t::simple_tool[TOOL_CHANGE_CITY];
