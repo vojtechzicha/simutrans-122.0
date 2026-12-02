@@ -46,8 +46,11 @@ struct platform_member_t
 	char number[24];          ///< what the line chip says
 	char destination[96];     ///< the departure board's destination
 	halthandle_t dest_halt;
+	/// its trip starts at this stop (the trip before ended here): stand cards show its destination also without
+	/// destinations (platforms_t::get_runs, starts_only)
+	bool starts;
 
-	platform_member_t() : entry(0), wt(invalid_wt), numbered(false) { number[0] = 0; destination[0] = 0; }
+	platform_member_t() : entry(0), wt(invalid_wt), numbered(false), starts(false) { number[0] = 0; destination[0] = 0; }
 };
 
 
@@ -213,9 +216,12 @@ public:
 	/**
 	 * The chips of a group or of the arrivals: one per line number (lines of the same number, e.g. Ex1/1 and
 	 * Ex1/2, share it). With destinations: each number with the places its lines end, and numbers going to the
-	 * same places in one run ("1, 13 Kaufland"); without: one run of all chips.
+	 * same places in one run ("1, 13 Kaufland"); without: one run of all chips. starts_only (with destinations):
+	 * only the numbers whose lines start here get destinations (theirs), first, and the other numbers follow in
+	 * one run without ("108 Sídliště Řepy, 59, 191"); a line going to named (the stop the card names already) counts
+	 * as one that does not start here.
 	 */
-	static void get_runs(const vector_tpl<platform_member_t> &members, bool with_destinations, vector_tpl<platform_run_t> &runs);
+	static void get_runs(const vector_tpl<platform_member_t> &members, bool with_destinations, vector_tpl<platform_run_t> &runs, bool starts_only = false, halthandle_t named = halthandle_t());
 
 	/**
 	 * The order the numbering walks the platforms of a stop (the number editor, "Number stands"): tracks by number

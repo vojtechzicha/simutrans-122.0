@@ -14,6 +14,7 @@
 
 
 class platform_t;
+class cbuffer_t;
 struct platform_group_t;
 
 
@@ -76,6 +77,10 @@ public:
 
 	/// draws a 7x7 arrow pointing the way dir goes on the screen (one ribi direction) with its top left at x, y
 	static void draw_arrow(scr_coord_val x, scr_coord_val y, uint8 dir, uint32 rgb);
+
+	/// what the card of a platform says at the normal zoom, as text (tests): chips by spaces, a destination in
+	/// brackets after its run, ">" the arrow, then the name; cells by "|", "arr:" the arrivals
+	static void get_card_text(cbuffer_t &buf, const platform_t *p, bool with_destinations);
 
 	/// draws the full form of a platform (a row per next stop, every line with where it ends) at x, y as a
 	/// table; returns its size, draw false only measures

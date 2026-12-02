@@ -2268,7 +2268,7 @@ static void cmd_platforms(int x, int y)
 			platforms_t::get_runs( g->members, true, runs );
 			FOR( vector_tpl<platform_run_t>, const &r, runs ) {
 				logf(" [");
-				for(  uint32 k = 0;  k < r.chips.get_count();  k++  ) logf("%s%s", k ? "," : "", r.chips[k]->number);
+				for(  uint32 k = 0;  k < r.chips.get_count();  k++  ) logf("%s%s%s", k ? "," : "", r.chips[k]->number, r.chips[k]->starts ? "*" : "");
 				logf(" %s]", r.destination);
 			}
 			logf("\n");
@@ -2302,6 +2302,26 @@ static void cmd_expect_lines(int x, int y, const char *d, const std::string &wan
 	}
 	else {
 		logf("FAIL expect_lines %d,%d %s: want '%s', have '%s'\n", x, y, d, want.c_str(), have.c_str());
+		failures++;
+	}
+}
+
+// expect_card X Y D [dest] TEXT: what the card of that platform says at the normal zoom (platform_cards_t::get_card_text),
+// "dest" with destinations
+static void cmd_expect_card(int x, int y, const char *d, bool with_destinations, const std::string &want)
+{
+	halthandle_t halt;
+	const platform_t *p = platform_at( x, y, d, halt );
+	cbuffer_t buf;
+	if(  p  ) {
+		platform_cards_t::get_card_text( buf, p, with_destinations );
+	}
+	const std::string have = p ? std::string( buf.get_str() ) : std::string("no platform");
+	if(  have == want  ) {
+		logf("ok   expect_card %d,%d %s %s\n", x, y, d, want.c_str());
+	}
+	else {
+		logf("FAIL expect_card %d,%d %s: want '%s', have '%s'\n", x, y, d, want.c_str(), have.c_str());
 		failures++;
 	}
 }
@@ -3119,6 +3139,17 @@ static void run_command(std::vector<char *> &a)
 		std::string what;
 		for(  size_t i=4;  i<a.size();  i++  ) what += std::string(i>4 ? " " : "") + a[i];
 		cmd_expect_lines( I(1), I(2), S(3), what );
+	}
+	else if(  c=="platformflags"  ) {   // platformflags X Y FLAGS: the card forms of the stop on that tile (haltestelle_t::PLATFORMS_*)
+		const halthandle_t h = halt_at( I(1), I(2) );
+		if(  h.is_bound()  ) { h->set_platform_flags( (uint8)I(3) ); logf("platformflags %s %d\n", h->get_name(), I(3)); }
+		else { logf("ERROR platformflags: no stop at %d,%d\n", I(1), I(2)); failures++; }
+	}
+	else if(  c=="expect_card"  ) {
+		const bool dest = a.size() > 4  &&  !strcmp( a[4], "dest" );
+		std::string what;
+		for(  size_t i=dest ? 5 : 4;  i<a.size();  i++  ) what += std::string(i>(dest ? 5u : 4u) ? " " : "") + a[i];
+		cmd_expect_card( I(1), I(2), S(3), dest, what );
 	}
 	else if(  c=="expect_heading"  ) {
 		std::string what;

@@ -295,6 +295,30 @@ static bool trip_ends_at(const schedule_t *schedule, uint8 i, const player_t *ow
 }
 
 
+/**
+ * The trip that leaves from entry i starts at this stop: the trip before ended here. Going back from i past this
+ * stop's other stands or tracks (the bus came in at an arrival stand, Praha, Divoká Šárka: 108) and past stops where
+ * nobody boards (a siding), the departure from the stop before goes to this stop, as the boards reckon destinations.
+ * A ring never starts anywhere.
+ */
+static bool trip_starts_at(const schedule_t *schedule, uint8 i, const player_t *owner, linehandle_t line, halthandle_t self)
+{
+	const uint8 n = schedule->get_count();
+	for(  uint8 k = 1;  k < n;  k++  ) {
+		const uint8 j = (i + n - k) % n;
+		const schedule_entry_t &e = schedule->entries[j];
+		const halthandle_t h = haltestelle_t::get_halt( e.pos, owner );
+		if(  e.stop_type == schedule_entry_t::hold  ||  !h.is_bound()  ||  h == self  ||  !e.loads()  ) {
+			continue;
+		}
+		cbuffer_t number, category, destination;
+		halthandle_t dest;
+		return gui_departure_board_view_t::get_departure_texts( schedule, j, owner, line, h, number, category, destination, dest )  &&  dest == self;
+	}
+	return false;
+}
+
+
 // ---------------------------------------------------------------------------------------------
 // directions
 
@@ -513,7 +537,13 @@ static void first_word(char *buf, size_t len, const char *name)
 }
 
 
-void platforms_t::get_runs(const vector_tpl<platform_member_t> &members, bool with_destinations, vector_tpl<platform_run_t> &runs)
+// get_runs, starts_only: a line whose destination the card shows (it starts here and goes further than the card names)
+static bool shows_destination(const platform_member_t &m, halthandle_t named)
+{
+	return m.starts  &&  (!named.is_bound()  ||  m.dest_halt != named);
+}
+
+void platforms_t::get_runs(const vector_tpl<platform_member_t> &members, bool with_destinations, vector_tpl<platform_run_t> &runs, bool starts_only, halthandle_t named)
 {
 	runs.clear();
 	if(  !with_destinations  ) {
@@ -529,8 +559,23 @@ void platforms_t::get_runs(const vector_tpl<platform_member_t> &members, bool wi
 		}
 		return;
 	}
+	// starts_only: the numbers none of whose lines start here go into one run without destinations, after the others
+	platform_run_t plain;
 	// each number with its destinations, in order
 	FOR( vector_tpl<platform_member_t>, const &m, members ) {
+		if(  starts_only  &&  !shows_destination( m, named )  ) {
+			bool starting = false, seen = false;
+			FOR( vector_tpl<platform_member_t>, const &o, members ) {
+				starting |= shows_destination( o, named )  &&  strcmp( o.number, m.number ) == 0;
+			}
+			FOR( vector_tpl<const platform_member_t *>, const c, plain.chips ) {
+				seen |= strcmp( c->number, m.number ) == 0;
+			}
+			if(  !starting  &&  !seen  ) {
+				plain.chips.append( &m );
+			}
+			continue;
+		}
 		sint32 r = -1;
 		for(  uint32 i = 0;  i < runs.get_count();  i++  ) {
 			if(  strcmp( runs[i].chips[0]->number, m.number ) == 0  ) {
@@ -574,6 +619,9 @@ void platforms_t::get_runs(const vector_tpl<platform_member_t> &members, bool wi
 		else {
 			i++;
 		}
+	}
+	if(  !plain.chips.empty()  ) {
+		runs.append( plain );
 	}
 }
 
@@ -720,8 +768,9 @@ static void add_member(platform_t *p, halthandle_t next, const char *next_name, 
 {
 	FOR( vector_tpl<platform_group_t *>, g, p->groups ) {
 		if(  g->next == next  ) {
-			FOR( vector_tpl<platform_member_t>, const &o, g->members ) {
+			FOR( vector_tpl<platform_member_t>, &o, g->members ) {
 				if(  same_member( o, m )  ) {
+					o.starts |= m.starts;
 					return;
 				}
 			}
@@ -1198,6 +1247,7 @@ void platforms_t::add_lines(haltestelle_t *halt, vector_tpl<platform_t *> &list)
 				}
 				tstrncpy( m.destination, destination, lengthof(m.destination) );
 				m.dest_halt = dest;
+				m.starts = trip_starts_at( schedule, i, owner, line, self );
 				const halthandle_t next_halt = haltestelle_t::get_halt( schedule->entries[next].pos, owner );
 				cbuffer_t next_name;
 				board_names_t::get_stop_name( next_name, next_halt->get_name(), train, train ? train_town : town );

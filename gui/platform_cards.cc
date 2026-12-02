@@ -188,7 +188,9 @@ static void add_chips(vector_tpl<card_item_t> &items, const platform_run_t &run,
 
 /**
  * The items of a platform's card: per group a cell (chips, or runs of chips with their destination, then the
- * arrow and the next stop when it is named), the arrivals, at most four cells. compact: chips and arrows only.
+ * arrow and the next stop when it is named), the arrivals, at most four cells. compact: chips and arrows only. A
+ * stand's card without destinations still gives them for the lines that start there (owner's request 2026-12-02,
+ * Praha, Divoká Šárka: 108 begins there, 59 and 191 run through).
  */
 static void build_items(const platform_t *p, bool with_destinations, bool compact, vector_tpl<card_item_t> &items)
 {
@@ -208,7 +210,9 @@ static void build_items(const platform_t *p, bool with_destinations, bool compac
 			add( items, IT_CELL );
 		}
 		cells++;
-		platforms_t::get_runs( g->members, with_destinations  &&  !compact, runs );
+		const bool starts = p->kind == platform_t::STAND  &&  !with_destinations;
+		// a line going where the card names already needs no destination ("B1 Bay > Bay")
+		platforms_t::get_runs( g->members, (with_destinations  ||  starts)  &&  !compact, runs, starts, g->name_shown ? g->heading : halthandle_t() );
 		uint32 in_row = 0;
 		FOR( vector_tpl<platform_run_t>, const &r, runs ) {
 			add_chips( items, r, in_row );
@@ -232,6 +236,29 @@ static void build_items(const platform_t *p, bool with_destinations, bool compac
 		platforms_t::get_runs( p->arrivals, false, runs );
 		uint32 in_row = 0;
 		add_chips( items, runs[0], in_row );
+	}
+}
+
+
+void platform_cards_t::get_card_text(cbuffer_t &buf, const platform_t *p, bool with_destinations)
+{
+	vector_tpl<card_item_t> items;
+	build_items( p, with_destinations, false, items );
+	FOR( vector_tpl<card_item_t>, const &it, items ) {
+		switch(  it.type  ) {
+			case IT_CHIP: {
+				const char last = buf.len() ? buf.get_str()[buf.len()-1] : '|';
+				buf.append( last == '|'  ||  last == ':' ? "" : " " );
+				buf.append( it.get_text() );
+				break;
+			}
+			case IT_DEST:  buf.append( " (" ); buf.append( it.get_text() ); buf.append( ")" ); break;
+			case IT_ARROW: buf.append( ">" ); break;
+			case IT_NAME:  buf.append( it.get_text() ); break;
+			case IT_PRE:   buf.append( "arr:" ); break;
+			case IT_CELL:  buf.append( "|" ); break;
+			default: break;
+		}
 	}
 }
 

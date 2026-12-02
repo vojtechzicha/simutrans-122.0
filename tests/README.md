@@ -48,6 +48,7 @@ line per scenario, PASS or FAIL, the `FAIL`/`ERROR` lines of the failed ones, an
 | `sign_stand_change` | Two stands of one stop: a bus that lets everybody off on one (All off) and boards on another is not in service on the way (Praha, Kačerov); a bus that boards on both (no All off) shows its trip and is listed with its next stop at both. Fails on the build before (2026-11-22). |
 | `platforms_number_stands` | Platforms: "Stands 1, 2, 3" / "A, B, C" number the stands as you read the map; a click keeps the numbers already there and fills only the gaps, Shift+click (`all`) numbers every stand anew; save and load. |
 | `platforms_heading` | Platforms: a card names the nearest clearly more important stop ahead of all lines of a group (Poliklinika Černý Most -> Rajská zahrada), else the next stop; the group stays the lines with that next stop. |
+| `platforms_starts` | Platforms: a stand's card without destinations gives them for the lines whose trip starts there (Praha, Divoká Šárka: the 108 comes in at an All off stand and boards at another; 59 and 191 run through), not when it is the stop the card names. Fails before 2026-12-02. |
 | `coupling_r18` | Coupling and parting of two lines every hour (R18 at Staré Město). |
 | `coupling_s4` | A unit coupled for part of the way only, left and taken back at the far station (S4 Kralupy). |
 | `layover_cluster` | Timetabled buses in a cluster of dead-end layover bays: every bus parks, no bay errors. |
@@ -138,6 +139,10 @@ Checking (each failed one logs `FAIL ...` and makes the result FAIL):
   (`*` any) as the boards show it: `planned`, `confirmed` or `changed`.
 - `numberstands X Y digits|letters [empty] [all]`: the Platforms tab's "Stands 1, 2, 3" / "A, B, C" for the stop on that tile,
   through the platform tool; `empty` also the stands no line uses, `all` every stand anew (Shift+click).
+- `expect_card X Y D [dest] TEXT`: what the card of that platform says at the normal zoom, `dest` in the form with
+  destinations (`platform_cards_t::get_card_text`: chips by spaces, a destination in brackets after its run, `>` the
+  arrow and the name, cells by `|`, `arr:` the arrivals; `20 26>Nádraží Veleslavín|108 (Dejvická)>Nádraží Ruzyně`).
+  `platformflags X Y FLAGS` sets the card forms of the stop (`haltestelle_t::PLATFORMS_*`, 4 stands with destinations).
 - `expect_heading X Y D TEXT`: the groups of that platform as `next>heading|next>heading` (the heading is what the cards
   call the group).
 - `expect_sign PATTERN TEXT...`: some matching convoy shows TEXT in the destination of its sign (over the vehicle

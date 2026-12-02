@@ -49,7 +49,12 @@ list lines at stops. All four phases of the plan are in (cards, numbers, boards,
 - Cards (`gui/platform_cards.*`, drawn by `main_view_t::display` after the overlays): number box, then per group the
   chips (train navy, bus blue, tram red, six to a row, "+N" after three rows, four cells at most), the arrow and the
   next stop. Tracks default to the table (a row per next stop, every line with where it ends), `PLATFORMS_TRACKS_COMPACT`
-  the compact form; stands default to next stop, `PLATFORMS_STANDS_DEST` adds destinations. A tab on top of each card
+  the compact form; stands default to next stop, `PLATFORMS_STANDS_DEST` adds destinations. Without them a stand's card
+  still gives the destination of a line whose trip starts there (`platform_member_t::starts`, `trip_starts_at`: back
+  from the boarding entry past this stop's other stands and tracks and past stops where nobody boards, the departure
+  from the stop before goes to this stop; owner's request 2026-12-02, Praha, Divoká Šárka: "108 Dejvická ↘ Nádraží
+  Ruzyně", the bus comes in at an All off stand, 59 and 191 run through and keep the next stop only), first in the
+  group and not when it is the stop the card names already (`get_runs`, `starts_only`). A tab on top of each card
   names its stop (normal zoom and closer, the board's short name for the card's kind: `Praha-Vršovice` on a track, `Praha,
   Nádraží Vršovice` on a stand; owner's request 2026-11-29: cards of neighbouring stops mix). Stops and cards are
   checked against the view in 32 bits first (`near_view`): `viewport_t::get_screen_coord` gives 16 bits, so on the
