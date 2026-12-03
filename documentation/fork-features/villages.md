@@ -74,6 +74,15 @@ a town around a village hall; it does not change where passengers go (it counts 
   Existing stop names do not change.
 - A building's info window says "Village: ...".
 
+## On the map
+- The main view shows a village's name as the text of its hall's tile, like a town's on its town hall.
+- The map window (minimap) in town mode (owner, 3 Dec: "villages on map, less visible than towns"):
+  `minimap_t::draw_village_names` draws each village's shown name in grey (`COL_GREY4`, the towns' are white) beside a
+  small mark on its hall, after the towns. Only at 1:1 and closer (zoomed out further they crowd out the towns'
+  names). The town names take their room first, then the villages by size (buildings, counted once per change of
+  villages or month): a name that would cover another name, with a few pixels around it, is left out. Checked with
+  `minisnap` on a copy of the owner's save (Benešov at 1:1 and 2:1, Praha's east at 1:1).
+
 ## Windows and tools
 - Village window (`gui/village_info.*`, opened by the hall's info click and the town window's Villages tab; one per
   village, magic = town address + 1 + id): the name (renamed through `TOOL_CHANGE_CITY` "NX,Y,name"), its town (a
@@ -97,7 +106,7 @@ new stop starts with "Beta [BB]"; a name repeated by hand stays plain, also afte
 when saved as 0.122.22 and loaded; the village window's reassign of a box (town hall stays); the town window's reassign of another town's
 hall moves its village; New village, rename, other look, remove; a new stop among buildings moved into a village takes
 its name; save/load. Harness: `villagereassign TOWN VILLAGE|core X0 Y0 X1 Y1`, `townreassign TOWN X0 Y0 X1 Y1`,
-`newvillage TOWN X Y`, `renametown TOWN = NAME`, `expect_townshown TOWN = TEXT`, `villagetool L|X|N VILLAGE [= NAME]`, `expect_shown VILLAGE = TEXT`, `expect_boxvillage X0 Y0
+`newvillage TOWN X Y`, `minisnap X Y IN OUT FILE`, `renametown TOWN = NAME`, `expect_townshown TOWN = TEXT`, `villagetool L|X|N VILLAGE [= NAME]`, `expect_shown VILLAGE = TEXT`, `expect_boxvillage X0 Y0
 X1 Y1 VILLAGE|core TOWN`, `stopin X0 Y0 X1 Y1 STOPDESC`, `expect_stopname TEXT`, `villagesnap FILE VILLAGE`,
 `citysnap NAME FILE TAB`.
 

@@ -236,6 +236,9 @@ public:
 
 	void draw(scr_coord pos) OVERRIDE;
 
+	/// fork, villages: their names in town mode, quieter than the towns' and only where they cover no other name
+	void draw_village_names(scr_coord pos, bool dark);
+
 	void set_selected_cnv( convoihandle_t c );
 
 	void set_selected_city( const stadt_t* _city );

@@ -1235,6 +1235,112 @@ void minimap_t::set_selected_cnv( convoihandle_t c )
 
 
 // draw the map (and the overlays!)
+// fork, villages: the villages in the order their names get room on the map (the larger first); rebuilt when villages
+// change and every month (buildings come and go)
+namespace {
+	struct village_label_t {
+		const stadt_t *town;
+		uint16 id;
+		koord hall;
+		uint32 buildings;
+	};
+	vector_tpl<village_label_t> village_labels;
+	uint32 village_labels_change = 0xFFFFFFFFu;
+	sint32 village_labels_month = -1;
+	uint32 village_labels_towns = 0;
+
+	bool larger_village(const village_label_t &a, const village_label_t &b)
+	{
+		return a.buildings != b.buildings ? a.buildings > b.buildings : a.hall.x != b.hall.x ? a.hall.x < b.hall.x : a.hall.y < b.hall.y;
+	}
+}
+
+
+void minimap_t::draw_village_names(scr_coord pos, bool dark)
+{
+	if(  zoom_out > 1  ) {
+		// zoomed out further they crowd out the towns' names: those only
+		return;
+	}
+	const weighted_vector_tpl<stadt_t*> &towns = world->get_cities();
+	if(  village_labels_change != stadt_t::village_change_count  ||  village_labels_month != world->get_current_month()  ||  village_labels_towns != towns.get_count()  ) {
+		village_labels.clear();
+		FOR( weighted_vector_tpl<stadt_t*>, const s, towns ) {
+			const vector_tpl<stadt_t::village_t> &vs = s->get_villages();
+			if(  vs.empty()  ) {
+				continue;
+			}
+			// one pass over the town's buildings counts every village
+			vector_tpl<uint32> count( vs.get_count() );
+			for(  uint32 i = 0;  i < vs.get_count();  i++  ) {
+				count.append( 0 );
+			}
+			FOR( weighted_vector_tpl<gebaeude_t*>, const gb, s->get_city_buildings() ) {
+				if(  gb->get_village()  &&  gb->get_tile()->get_offset() == koord(0, 0)  ) {
+					for(  uint32 i = 0;  i < vs.get_count();  i++  ) {
+						if(  vs[i].id == gb->get_village()  ) {
+							count[i]++;
+							break;
+						}
+					}
+				}
+			}
+			for(  uint32 i = 0;  i < vs.get_count();  i++  ) {
+				village_label_t l = { s, vs[i].id, vs[i].hall, count[i] };
+				village_labels.insert_ordered( l, larger_village );
+			}
+		}
+		village_labels_change = stadt_t::village_change_count;
+		village_labels_month = world->get_current_month();
+		village_labels_towns = towns.get_count();
+	}
+	if(  village_labels.empty()  ) {
+		return;
+	}
+
+	const clip_dimension clip = display_get_clip_wh();
+	const scr_rect visible( clip.x, clip.y, clip.w, clip.h );
+	// the town names come first; a village's name only where it covers none of them and no larger village's
+	vector_tpl<scr_rect> taken;
+	FOR( weighted_vector_tpl<stadt_t*>, const s, towns ) {
+		const scr_coord p = map_to_screen_coord( s->get_pos() ) + pos;
+		const scr_rect r( p.x - 2, p.y - 1, proportional_string_width( s->get_name() ) + 4, LINESPACE + 2 );
+		if(  visible.is_overlapping( r )  ) {
+			taken.append( r );
+		}
+	}
+	const PIXVAL col = color_idx_to_rgb( dark ? COL_GREY2 : COL_GREY4 );
+	const PIXVAL dot = color_idx_to_rgb( dark ? COL_GREY1 : COL_GREY5 );
+	FOR( vector_tpl<village_label_t>, const &l, village_labels ) {
+		const scr_coord p = map_to_screen_coord( l.hall ) + pos;
+		if(  !visible.contains( p )  ) {
+			continue;
+		}
+		const stadt_t::village_t *v = l.town->get_village( l.id );
+		if(  !v  ) {
+			continue;   // changed since the list was made; the next change rebuilds it
+		}
+		const char *name = l.town->get_village_display_name( l.id );
+		// a small mark on the hall, the name beside it (the towns' names start on their town hall)
+		// with some room around it, so that the names do not form a carpet
+		const scr_rect r( p.x - 6, p.y - 3, proportional_string_width( name ) + 16, LINESPACE + 6 );
+		bool free = true;
+		FOR( vector_tpl<scr_rect>, const &t, taken ) {
+			if(  t.is_overlapping( r )  ) {
+				free = false;
+				break;
+			}
+		}
+		if(  !free  ) {
+			continue;
+		}
+		taken.append( r );
+		display_fillbox_wh_clip_rgb( p.x - 1, p.y + LINESPACE / 2 - 1, 3, 3, dot, true );
+		display_proportional_clip_rgb( p.x + 4, p.y, name, ALIGN_LEFT, col, true );
+	}
+}
+
+
 void minimap_t::draw(scr_coord pos)
 {
 	// sanity check, needed for overlarge maps
@@ -1668,6 +1774,9 @@ void minimap_t::draw(scr_coord pos)
 			p += pos;
 			display_proportional_clip_rgb( p.x, p.y, name, ALIGN_LEFT, col, true );
 		}
+
+		// fork, villages: their names, quieter than the towns' and only where they cover no other name
+		draw_village_names( pos, showing_schedule );
 	}
 
 	// draw city limit

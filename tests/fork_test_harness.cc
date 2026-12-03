@@ -2773,6 +2773,38 @@ static void cmd_mapsnap(const char *file)
 	logf("mapsnap -> %s\n", file);
 }
 
+// minisnap X Y IN OUT FILE: the map window in town mode at zoom IN:OUT, centred on X,Y, filling the display;
+// screenshot of the whole display
+static void cmd_minisnap(int x, int y, int zin, int zout, const char *file)
+{
+	destroy_all_win( true );
+	minimap_t *mm = minimap_t::get_instance();
+	for(  int i = 0;  i < 40;  i++  ) {
+		sint16 o, n;
+		mm->get_zoom_factors( o, n );
+		if(  n == zin  &&  o == zout  ) break;
+		// magnify while the target is larger
+		const bool magnify = zin * o > n * zout;
+		if(  !mm->change_zoom_factor( magnify )  ) break;
+	}
+	grund_t *gr = W->lookup_kartenboden( koord(x, y) );
+	W->get_viewport()->change_world_position( gr ? gr->get_pos() : koord3d(x, y, 0) );
+	env_t::default_mapmode = minimap_t::MAP_TOWN;
+	map_frame_t *f = new map_frame_t();
+	create_win( 0, 0, f, w_info, magic_reliefmap );
+	f->set_windowsize( scr_size( display_get_width(), display_get_height() - 16 ) );
+	mm->set_display_mode( minimap_t::MAP_TOWN );
+	mm->calc_map();
+	for(  int i = 0;  i < 3;  i++  ) {
+		W->get_view()->display( true );
+		win_display_flush( 0.0 );
+	}
+	dr_screenshot( file, 0, 0, display_get_width(), display_get_height() );
+	sint16 o, n;
+	mm->get_zoom_factors( o, n );
+	logf("minisnap %d,%d %d:%d -> %s\n", x, y, n, o, file);
+}
+
 // framesnap citylist|regions FILE: that window, screenshot of the whole display
 static void cmd_framesnap(const char *what, const char *file)
 {
@@ -3591,6 +3623,7 @@ static void run_command(std::vector<char *> &a)
 	}
 	else if(  c=="mapsnap"  ) cmd_mapsnap( S(1) );
 	else if(  c=="framesnap"  ) cmd_framesnap( S(1), S(2) );
+	else if(  c=="minisnap"  ) cmd_minisnap( I(1), I(2), I(3), I(4), S(5) );
 	else if(  c=="regionsnap"  ) cmd_regionsnap( I(1), I(2), I(3), S(4), S(5), I(6), I(7), S(8) );
 	else if(  c=="regiongaps"  ) cmd_regiongaps( I(1), I(2), I(3), I(4) );   // regiongaps [X0 Y0 X1 Y1]
 	else if(  c=="expect_nogaps"  ) cmd_expect_nogaps( I(1), I(2), I(3), I(4), I(5), I(6), I(7), I(8), S(8) != NULL );
