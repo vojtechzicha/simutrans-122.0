@@ -3827,6 +3827,8 @@ static void run_command(std::vector<char *> &a)
 	else if(  c=="roadjam"  ) cmd_roadjam( I(1), I(2), I(3), I(4) );
 	else if(  c=="rotate"  ) { W->rotate90(); logf("rotated the map\n"); }
 	else if(  c=="delcnv"  ) { convoihandle_t cv = find_cnv( S(1) ); if(  cv.is_bound()  ) { cv->self_destruct(); logf("  [%lld] DELETE %s\n", (long long)W->get_calendar_minutes(), S(1)); } else { logf("ERROR no convoy %s\n", S(1)); failures++; } }
+	// killcnv NAME|id:N: the convoy destroys itself (to take a train out of a locked save)
+	else if(  c=="killcnv"  ) { convoihandle_t cv = find_cnv( S(1) ); if(  cv.is_bound()  ) { logf("  KILL %s\n", cv->get_name()); cv->self_destruct(); W->sync_step( 100, true, false ); W->step(); } }
 	else if(  c=="todepot"  ) { convoihandle_t cv = find_cnv( S(1) ); if(  cv.is_bound()  ) { const char *m = cv->send_to_depot( true ); logf("  [%lld] TODEPOT %s: %s\n", (long long)W->get_calendar_minutes(), S(1), m ? translator::translate(m) : "-"); } else { logf("ERROR no convoy %s\n", S(1)); failures++; } }
 	else if(  c=="stoptype"  ) {   // stoptype LINE IDX TYPE: change the stop type of a line entry
 		linehandle_t l = lines[S(1)];
