@@ -180,7 +180,8 @@ are described in documentation/fork-features/, feature by feature; rebuild them 
 - Villages: `placeholder X Y NAME`, `villages convert|dry|revert`, `villageinfo`, `villagestats`, `expect_village`,
   `expect_villages`, `expect_hall`, `expect_hallnamed`, `expect_nearest`, `marklimits`/`expect_limits`,
   `expect_placeholder(s)`, `removehall(named)`, `villagereassign`, `townreassign`, `newvillage`, `villagetool`,
-  `expect_shown`, `expect_boxvillage`, `stopin`, `expect_stopname`, `renametown`, `expect_townshown`, `minisnap`. Details in
+  `expect_shown`, `expect_boxvillage`, `stopin`, `expect_stopname`, `renametown`, `expect_townshown`, `minisnap`.
+  Road listings of a box on any save: `roads X0 Y0 X1 Y1` (grid and tiles in the log), `roadsjson X0 Y0 X1 Y1 FILE`. Details in
   `documentation/fork-features/villages.md`.
 - Bay platforms: trains turning back take bays, through trains do not (`bay_t1`-`bay_t9`).
 - `P`/`LT` single-track sections: claims, last free track, longest waiter first, the loop claim

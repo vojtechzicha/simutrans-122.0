@@ -1201,6 +1201,159 @@ static void cmd_summary()
 	}
 }
 
+// roads X0 Y0 X1 Y1: every road tile in the box (height, connections N E S W, stop, bridge or tunnel, sign), then
+// the stops, town buildings and markers in it; a grid with '#' road, '=' road stop, 'o' dead end, 'H' town building
+static void cmd_roads(int x0, int y0, int x1, int y1)
+{
+	logf("roads %d,%d - %d,%d\n", x0, y0, x1, y1);
+	logf("     ");
+	for(  int x=x0;  x<=x1;  x++  ) logf("%d", (x % 10 + 10) % 10);
+	logf("\n");
+	for(  int y=y0;  y<=y1;  y++  ) {
+		char row[1024];
+		int n = sprintf(row, "%4d ", y);
+		for(  int x=x0;  x<=x1  &&  n<1000;  x++  ) {
+			const grund_t *gr = W->lookup_kartenboden(koord(x, y));
+			char c = ' ';
+			if(  gr  ) {
+				const weg_t *w = gr->get_weg(road_wt);
+				const gebaeude_t *gb = gr->find<gebaeude_t>();
+				if(  w  ) {
+					const ribi_t::ribi r = w->get_ribi_unmasked();
+					c = gr->get_halt().is_bound() ? '=' : ribi_t::is_single(r)  ||  r == 0 ? 'o' : '#';
+				}
+				else if(  gr->get_halt().is_bound()  ) c = '=';
+				else if(  gb  &&  gb->get_stadt()  ) c = 'H';
+				else if(  gb  ) c = 'b';
+				else if(  gr->get_weg(track_wt)  ) c = 'r';
+				else if(  gr->get_typ()==grund_t::wasser  ) c = '~';
+				else c = '.';
+			}
+			row[n++] = c;
+		}
+		row[n] = 0;
+		logf("%s\n", row);
+	}
+	for(  int y=y0;  y<=y1;  y++  ) for(  int x=x0;  x<=x1;  x++  ) {
+		const planquadrat_t *pl = W->access(koord(x, y));
+		if(  !pl  ) continue;
+		for(  uint8 bi=0;  bi<pl->get_boden_count();  bi++  ) {
+			const grund_t *gr = pl->get_boden_bei(bi);
+			const weg_t *w = gr ? gr->get_weg(road_wt) : NULL;
+			if(  !w  ) continue;
+			const ribi_t::ribi r = w->get_ribi_unmasked();
+			char dirs[8] = "";
+			if(  r & ribi_t::north  ) strcat(dirs, "N");
+			if(  r & ribi_t::east  ) strcat(dirs, "E");
+			if(  r & ribi_t::south  ) strcat(dirs, "S");
+			if(  r & ribi_t::west  ) strcat(dirs, "W");
+			std::string extra;
+			if(  gr->get_halt().is_bound()  ) extra += std::string(" stop ") + std::to_string(gr->get_halt().get_id()) + " \"" + gr->get_halt()->get_name() + "\"";
+			if(  gr->ist_bruecke()  ) extra += " bridge";
+			if(  gr->ist_tunnel()  ) extra += " tunnel";
+			if(  gr->get_weg_hang()  ) extra += " slope";
+			if(  const roadsign_t *rs = gr->find<roadsign_t>()  ) extra += std::string(" sign ") + rs->get_desc()->get_name();
+			if(  gr->get_text()  &&  !gr->get_halt().is_bound()  ) extra += std::string(" text \"") + gr->get_text() + "\"";
+			logf("  road %d,%d,%d %s%s%s owner %d %s\n", x, y, gr->get_hoehe(), dirs[0] ? dirs : "-", ribi_t::is_single(r) ? " (dead end)" : "", extra.c_str(),
+				w->get_owner() ? w->get_owner()->get_player_nr() : -1, w->get_desc()->get_name());
+		}
+	}
+	vector_tpl<halthandle_t> seen;
+	vector_tpl<const stadt_t*> towns;
+	for(  int y=y0;  y<=y1;  y++  ) for(  int x=x0;  x<=x1;  x++  ) {
+		const grund_t *gr = W->lookup_kartenboden(koord(x, y));
+		if(  !gr  ) continue;
+		const halthandle_t h = gr->get_halt();
+		if(  h.is_bound()  &&  !seen.is_contained( h )  ) {
+			seen.append( h );
+			logf("  stop %d \"%s\" basis %s tiles %u\n", h.get_id(), h->get_name(), h->get_basis_pos().get_str(), h->get_tiles().get_count());
+		}
+		const gebaeude_t *gb = gr->find<gebaeude_t>();
+		if(  gb  &&  gb->get_stadt()  &&  gb->get_tile()->get_offset() == koord(0, 0)  ) {
+			logf("  building %d,%d %s of %s%s%s\n", x, y, gb->is_village_hall() ? "village hall" : gb->is_townhall() ? "town hall" : "house",
+				gb->get_stadt()->get_name(), gb->get_village() ? ", village " : "", gb->get_village() ? gb->get_stadt()->get_village_display_name( gb->get_village() ) : "");
+			towns.append_unique( gb->get_stadt() );
+		}
+		else if(  gb  &&  gb->get_tile()->get_offset() == koord(0, 0)  &&  !h.is_bound()  ) {
+			logf("  building %d,%d %s (no town)\n", x, y, gb->get_tile()->get_desc()->get_name());
+		}
+		if(  const label_t *l = gr->find<label_t>()  ) {
+			(void)l;
+			logf("  marker %d,%d \"%s\"\n", x, y, gr->get_text() ? gr->get_text() : "");
+		}
+	}
+	FOR(weighted_vector_tpl<stadt_t*>, const s, W->get_cities()) {
+		const koord p = s->get_pos();
+		if(  p.x >= x0 - 40  &&  p.x <= x1 + 40  &&  p.y >= y0 - 40  &&  p.y <= y1 + 40  ) {
+			logf("  town nearby: %s town hall %s, limits %s - %s\n", s->get_name(), p.get_str(), s->get_linksoben().get_str(), s->get_rechtsunten().get_str());
+		}
+	}
+}
+
+// roadsjson X0 Y0 X1 Y1 FILE: every road tile in the box as JSON (x, y, z, ribi and its letters, way name, max speed,
+// owner, stop id and name, bridge/tunnel, tile text)
+static void json_str(FILE *f, const char *t)
+{
+	// game texts are UTF-8; pak object names are raw 8-bit bytes: a byte that does not start a valid UTF-8 sequence is
+	// written as the Latin-1 character of that byte
+	fputc( '"', f );
+	const unsigned char *c = (const unsigned char *)(t ? t : "");
+	while(  *c  ) {
+		if(  *c == '"'  ||  *c == '\\'  ) { fputc( '\\', f ); fputc( *c++, f ); continue; }
+		if(  *c < 0x20  ) { fprintf( f, "\\u%04x", *c++ ); continue; }
+		if(  *c < 0x80  ) { fputc( *c++, f ); continue; }
+		const int len = (*c & 0xE0) == 0xC0 ? 2 : (*c & 0xF0) == 0xE0 ? 3 : (*c & 0xF8) == 0xF0 ? 4 : 0;
+		bool valid = len > 0;
+		for(  int i = 1;  valid  &&  i < len;  i++  ) {
+			valid = (c[i] & 0xC0) == 0x80;
+		}
+		if(  valid  ) { fwrite( c, 1, len, f ); c += len; }
+		else { fprintf( f, "\\u%04x", *c++ ); }
+	}
+	fputc( '"', f );
+}
+
+static void cmd_roadsjson(int x0, int y0, int x1, int y1, const char *file)
+{
+	FILE *f = fopen( file, "w" );
+	if(  !f  ) { logf("ERROR roadsjson: cannot write %s\n", file); failures++; return; }
+	fprintf( f, "{\"box\": {\"x0\": %d, \"y0\": %d, \"x1\": %d, \"y1\": %d},\n \"ticks\": %u,\n \"tiles\": [", x0, y0, x1, y1, W->get_ticks() );
+	int n = 0;
+	for(  int y=y0;  y<=y1;  y++  ) for(  int x=x0;  x<=x1;  x++  ) {
+		const planquadrat_t *pl = W->access(koord(x, y));
+		if(  !pl  ) continue;
+		for(  uint8 bi=0;  bi<pl->get_boden_count();  bi++  ) {
+			const grund_t *gr = pl->get_boden_bei(bi);
+			const weg_t *w = gr ? gr->get_weg(road_wt) : NULL;
+			if(  !w  ) continue;
+			const ribi_t::ribi r = w->get_ribi_unmasked();
+			char dirs[8] = "";
+			if(  r & ribi_t::north  ) strcat(dirs, "N");
+			if(  r & ribi_t::east  ) strcat(dirs, "E");
+			if(  r & ribi_t::south  ) strcat(dirs, "S");
+			if(  r & ribi_t::west  ) strcat(dirs, "W");
+			fprintf( f, "%s\n  {\"x\": %d, \"y\": %d, \"z\": %d, \"ribi\": %d, \"dirs\": \"%s\", \"dead_end\": %s, \"way\": ", n++ ? "," : "", x, y, gr->get_hoehe(), (int)r, dirs, ribi_t::is_single(r) ? "true" : "false" );
+			json_str( f, w->get_desc()->get_name() );
+			fprintf( f, ", \"max_speed\": %d, \"owner\": %d", w->get_max_speed(), w->get_owner() ? w->get_owner()->get_player_nr() : -1 );
+			if(  gr->get_halt().is_bound()  ) {
+				fprintf( f, ", \"stop_id\": %d, \"stop\": ", gr->get_halt().get_id() );
+				json_str( f, gr->get_halt()->get_name() );
+			}
+			if(  gr->ist_bruecke()  ) fprintf( f, ", \"bridge\": true" );
+			if(  gr->ist_tunnel()  ) fprintf( f, ", \"tunnel\": true" );
+			if(  gr->get_weg_hang()  ) fprintf( f, ", \"slope\": %d", (int)gr->get_weg_hang() );
+			if(  gr->get_text()  &&  !gr->get_halt().is_bound()  ) {
+				fprintf( f, ", \"text\": " );
+				json_str( f, gr->get_text() );
+			}
+			fprintf( f, "}" );
+		}
+	}
+	fprintf( f, "\n ]}\n" );
+	fclose( f );
+	logf("roadsjson %d,%d - %d,%d: %d road tiles -> %s\n", x0, y0, x1, y1, n, file);
+}
+
 static void cmd_dump(int x0, int y0, int x1, int y1)
 {
 	for(  int y=y0;  y<=y1;  y++  ) {
@@ -3365,6 +3518,8 @@ static void run_command(std::vector<char *> &a)
 	else if(  c=="run_until_claim"  ) cmd_run_until_claim( I(1) );
 	else if(  c=="route"  ) cmd_route( S(1) );
 	else if(  c=="dump"  ) cmd_dump( I(1), I(2), I(3), I(4) );
+	else if(  c=="roads"  ) cmd_roads( I(1), I(2), I(3), I(4) );
+	else if(  c=="roadsjson"  ) cmd_roadsjson( I(1), I(2), I(3), I(4), S(5) );
 	else if(  c=="signs"  ) cmd_signs();
 	else if(  c=="town"  ) cmd_town( S(1), I(2), I(3), I(4) );
 	else if(  c=="placeholder"  ) { std::string n; for(size_t i=3;i<a.size();i++) n += std::string(i>3?" ":"")+a[i]; cmd_placeholder( I(1), I(2), n ); }
