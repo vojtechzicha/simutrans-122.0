@@ -1,7 +1,8 @@
 # addons: fork-villages-placeholder
-# Villages, the windows' tools (documentation/fork-features/villages.md): a name that two villages share is shown with
-# the code of the okres each hall stands in ("Lhota [AA]"), on the hall's tile too, and plain again once the other is
-# renamed. The village window's Reassign buildings moves the buildings of a box into the village (town halls stay);
+# Villages, the windows' tools (documentation/fork-features/villages.md): the conversion writes the okres code into
+# the names of new halls that share a name ("Lhota [AA]"); the map shows names without their code, the rename field and
+# new stops keep it, also for towns ("Beta [BB]"). A name repeated by hand gets no code; a save from before 122.23
+# (which showed the codes without writing them) gets them written into its repeated names at load. The village window's Reassign buildings moves the buildings of a box into the village (town halls stay);
 # the town window's moves a hall of another town with its whole village. The town window's New village builds a hall
 # ("New village"), which the village window renames, gives another look and removes (its buildings go to the nearest
 # other hall). New stops take the name of the village of the nearest building (moved by hand or not). Save and load keep all of it. Before: no
@@ -17,7 +18,8 @@ placeholder 128 126 Lhota
 villages convert
 expect_villages Alpha 2
 expect_villages Beta 1
-expect_shown Lhota = Lhota [AA]
+expect_shown Lhota [AA] = Lhota
+expect_shown Lhota [BB] = Lhota
 expect_shown Ves = Ves
 expect_nearest Alpha
 # a box around Alpha's centre into Ves (the town hall stays in the core)
@@ -29,10 +31,10 @@ townreassign Beta 27 27 29 29
 expect_villages Alpha 1
 expect_villages Beta 2
 villageinfo Beta
-# rename one Lhota: both shown plain
-villagetool N Lhota = Horní Lhota
+# rename one Lhota: the other keeps its code
+villagetool N Lhota [BB] = Horní Lhota
 expect_shown Horní Lhota = Horní Lhota
-expect_shown Lhota = Lhota
+expect_shown Lhota [AA] = Lhota
 # a new village in Alpha, renamed, another look, then removed
 newvillage Alpha 62 40
 expect_villages Alpha 2
@@ -52,9 +54,26 @@ expect_boxvillage 34 34 46 46 Ves
 # a stop among the buildings moved into Ves takes its name
 stopin 37 37 43 43 CZR-Stops-ODIS_Bus-Empty-L
 expect_stopname Ves
+# a code written by hand: the map and the windows leave it out, new stops start with it
+renametown Beta = Beta [BB]
+expect_townshown Beta [BB] = Beta
+stopin 116 116 124 124 CZR-Stops-ODIS_Bus-Empty-L
+expect_stopname Beta [BB]
+# a name repeated by hand gets no code by itself
+villagetool N Horní Lhota = Ves
+expect_shown Ves = Ves
 save villages_t
 load villages_t
 expect_villages Beta 2
-expect_shown Horní Lhota = Horní Lhota
+expect_shown Ves = Ves
+expect_townshown Beta [BB] = Beta
 expect_boxvillage 34 34 46 46 Ves
 expect_nearest Beta
+# a save from before 122.23: its repeated village names get their okres code written in once
+saveas villages_old 0.122.22
+load villages_old
+expect_shown Ves [AA] = Ves
+expect_shown Ves [BB] = Ves
+expect_shown Lhota [AA] = Lhota
+expect_shown Nová Lhota = Nová Lhota
+expect_townshown Beta [BB] = Beta

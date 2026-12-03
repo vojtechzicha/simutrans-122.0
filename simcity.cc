@@ -675,7 +675,41 @@ const stadt_t::village_t *stadt_t::get_village( uint16 id ) const
 const char *stadt_t::get_village_name( uint16 id ) const
 {
 	const village_t *v = id ? get_village( id ) : NULL;
-	return v  &&  v->name.c_str() ? v->name.c_str() : get_name();
+	return v  &&  v->name.c_str() ? v->name.c_str() : get_full_name();
+}
+
+
+plainstring stadt_t::strip_name_code( const char *name )
+{
+	if(  !name  ) {
+		return plainstring();
+	}
+	size_t len = strlen( name );
+	while(  len > 0  &&  name[len - 1] == ' '  ) {
+		len--;
+	}
+	if(  len == 0  ||  name[len - 1] != ']'  ) {
+		return plainstring( name );
+	}
+	// the last '[' before it
+	size_t open = len - 1;
+	while(  open > 0  &&  name[open] != '['  ) {
+		open--;
+	}
+	if(  name[open] != '['  ) {
+		return plainstring( name );
+	}
+	size_t end = open;
+	while(  end > 0  &&  name[end - 1] == ' '  ) {
+		end--;
+	}
+	if(  end == 0  ) {
+		// nothing but the code: keep it
+		return plainstring( name );
+	}
+	cbuffer_t buf;
+	buf.append( name, end );
+	return plainstring( buf.get_str() );
 }
 
 
@@ -820,39 +854,16 @@ const char *stadt_t::get_village_display_name( uint16 id ) const
 	if(  v  &&  v->display.c_str()  &&  *v->display.c_str()  ) {
 		return v->display.c_str();
 	}
-	return get_village_name( id );
+	return v  &&  v->name.c_str() ? v->name.c_str() : get_name();
 }
 
 
 void stadt_t::refresh_village_texts()
 {
 	village_change_count++;
-	// how often each name occurs among the villages and towns of the map
-	stringhashtable_tpl<uint32> count;
-	FOR( weighted_vector_tpl<stadt_t*>, const s, welt->get_cities() ) {
-		count.set( s->get_name(), count.get( s->get_name() ) + 1 );
-		FOR( vector_tpl<village_t>, const &v, s->villages ) {
-			if(  v.name.c_str()  ) {
-				count.set( v.name.c_str(), count.get( v.name.c_str() ) + 1 );
-			}
-		}
-	}
 	FOR( weighted_vector_tpl<stadt_t*>, const s, welt->get_cities() ) {
 		FOR( vector_tpl<village_t>, &v, s->villages ) {
-			const char *name = v.name.c_str() ? v.name.c_str() : "";
-			cbuffer_t buf;
-			buf.append( name );
-			if(  count.get( name ) > 1  ) {
-				// the code of the okres the hall stands in (the deepest region with a code)
-				for(  uint16 r = region_manager_t::get_at( v.hall );  r != 0;  r = region_manager_t::get_parent( r )  ) {
-					const char *code = region_manager_t::get( r )->code.c_str();
-					if(  code  &&  *code  ) {
-						buf.printf( " [%s]", code );
-						break;
-					}
-				}
-			}
-			v.display = buf.get_str();
+			v.display = strip_name_code( v.name.c_str() ? v.name.c_str() : "" );
 			if(  grund_t *gr = welt->lookup_kartenboden( v.hall )  ) {
 				const gebaeude_t *gb = gr->find<gebaeude_t>();
 				if(  gb  &&  gb->is_village_hall()  &&  (!gr->get_text()  ||  strcmp( gr->get_text(), v.display.c_str() ))  ) {
@@ -861,6 +872,51 @@ void stadt_t::refresh_village_texts()
 			}
 		}
 	}
+}
+
+
+uint32 stadt_t::write_village_codes( const vector_tpl<koord> *only )
+{
+	// how often each shown name occurs among the villages and towns of the map
+	stringhashtable_tpl<uint32> count;
+	vector_tpl<plainstring> keys;   // the table keeps the pointers it is given
+	FOR( weighted_vector_tpl<stadt_t*>, const s, welt->get_cities() ) {
+		keys.append( strip_name_code( s->get_full_name() ) );
+		FOR( vector_tpl<village_t>, const &v, s->villages ) {
+			keys.append( strip_name_code( v.name.c_str() ? v.name.c_str() : "" ) );
+		}
+	}
+	FOR( vector_tpl<plainstring>, const &k, keys ) {
+		if(  k.c_str()  ) {
+			count.set( k.c_str(), count.get( k.c_str() ) + 1 );
+		}
+	}
+	uint32 changed = 0;
+	FOR( weighted_vector_tpl<stadt_t*>, const s, welt->get_cities() ) {
+		FOR( vector_tpl<village_t>, &v, s->villages ) {
+			if(  !v.name.c_str()  ||  (only  &&  !only->is_contained( v.hall ))  ) {
+				continue;
+			}
+			const plainstring shown = strip_name_code( v.name.c_str() );
+			if(  strcmp( shown.c_str(), v.name.c_str() )  ||  count.get( shown.c_str() ) < 2  ) {
+				// has a code already, or the name is unique
+				continue;
+			}
+			for(  uint16 r = region_manager_t::get_at( v.hall );  r != 0;  r = region_manager_t::get_parent( r )  ) {
+				const char *code = region_manager_t::get( r )->code.c_str();
+				if(  code  &&  *code  ) {
+					cbuffer_t buf;
+					buf.printf( "%s [%s]", v.name.c_str(), code );
+					dbg->message( "stadt_t::write_village_codes()", "%s at %s: %s", v.name.c_str(), v.hall.get_str(), buf.get_str() );
+					v.name = buf.get_str();
+					changed++;
+					break;
+				}
+			}
+		}
+	}
+	refresh_village_texts();
+	return changed;
 }
 
 
@@ -1436,6 +1492,7 @@ stadt_t::stadt_t(player_t* player, koord pos, sint32 citizens) :
 	}
 	DBG_MESSAGE("stadt_t::stadt_t()", "founding new city named '%s'", n);
 	name = n;
+	shown_name = strip_name_code( n );
 	has_townhall = false;
 
 	// 1. Rathaus bei 0 Leuten bauen
@@ -1510,6 +1567,9 @@ void stadt_t::rdwr(loadsave_t* file)
 		owner_n = welt->sp2num(owner);
 	}
 	file->rdwr_str(name);
+	if(  file->is_loading()  ) {
+		shown_name = strip_name_code( name );
+	}
 	pos.rdwr(file);
 	uint32 lli = lo.x;
 	uint32 lob = lo.y;
@@ -1733,6 +1793,13 @@ void stadt_t::finish_rd()
 		set_name( "simcity" );
 	}
 
+	// fork: the map shows the name without its code (saves before 122.23 may have it on the tile)
+	if(  grund_t *gr = welt->lookup_kartenboden( pos )  ) {
+		if(  gr->get_text()  &&  !strcmp( gr->get_text(), get_full_name() )  &&  strcmp( get_full_name(), get_name() )  ) {
+			gr->set_text( get_name() );
+		}
+	}
+
 	if (!has_townhall) {
 		dbg->warning("stadt_t::finish_rd()", "City %s has no valid townhall after loading the savegame, try to build a new one.", get_name());
 		check_bau_townhall(true);
@@ -1835,9 +1902,10 @@ void stadt_t::set_name(const char *new_name)
 		return;
 	}
 	name = new_name;
+	shown_name = strip_name_code( new_name );
 	grund_t *gr = welt->lookup_kartenboden(pos);
 	if(gr) {
-		gr->set_text( new_name );
+		gr->set_text( get_name() );
 	}
 	city_info_t *win = dynamic_cast<city_info_t*>(win_get_magic((ptrdiff_t)this));
 	if (win) {
@@ -3218,11 +3286,11 @@ void stadt_t::check_bau_townhall(bool new_town)
 		// if not during initialization
 		if (!new_town) {
 			cbuffer_t buf;
-			buf.printf(translator::translate("%s wasted\nyour money with a\nnew townhall\nwhen it reached\n%i inhabitants."), name.c_str(), get_einwohner());
+			buf.printf(translator::translate("%s wasted\nyour money with a\nnew townhall\nwhen it reached\n%i inhabitants."), get_name(), get_einwohner());
 			welt->get_message()->add_message(buf, best_pos, message_t::city, CITY_KI, desc->get_tile(layout, 0, 0)->get_background(0, 0, 0));
 		}
 		else {
-			welt->lookup_kartenboden(best_pos + offset)->set_text( name );
+			welt->lookup_kartenboden(best_pos + offset)->set_text( get_name() );
 		}
 
 		if (neugruendung || umziehen) {
@@ -3255,7 +3323,7 @@ void stadt_t::check_bau_townhall(bool new_town)
 			// update position (where the name is)
 			welt->lookup_kartenboden(pos)->set_text( NULL );
 			pos = new_pos;
-			welt->lookup_kartenboden(pos)->set_text( name );
+			welt->lookup_kartenboden(pos)->set_text( get_name() );
 			// fork, regions: the town belongs to the region of its town hall's tile
 			if(  !neugruendung  &&  region_manager_t::get_at( pos ) != region  ) {
 				region = region_manager_t::get_at( pos );

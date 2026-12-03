@@ -51,13 +51,27 @@ a town around a village hall; it does not change where passengers go (it counts 
 - Export: `villages` per city (id, name, hall, buildings).
 
 ## Names
-- `village_t::display`: the name, with the code of the okres the hall stands in (the deepest region with a code) when
-  the name occurs more than once among the map's villages and towns ("Bystřice [BN]", the owner's stop-name
-  convention). `refresh_village_texts` (after loading, a regions import, the conversion and every village change;
-  bumps `stadt_t::village_change_count` for windows) sets it and the hall tile's text.
-- New stops (`haltestelle_t::create_name`) use the shown name of `village_at( k )`: the village of the nearest
-  building of the town within 4 tiles (so buildings moved by hand count), else of the nearest hall. Existing stop
-  names do not change.
+- Codes by hand (savegame 122.23, the owner, 3 Dec): a town or village name may end in a code in brackets
+  ("Bystřice [BN]", the owner's stop-name convention). The map, the windows, lists and messages leave it out
+  (`stadt_t::strip_name_code`: the last " [...]" at the end, unless the name is nothing else); the rename fields of
+  the town and village windows, new stop names, the export and the rename list keep it. Nothing adds a code by itself:
+  a second "Lhota" stays plain until it is given one (the owner did not want the first one's stops named without a
+  code until a second appeared).
+- Towns: `stadt_t::get_name()` is the shown name (`shown_name`, not saved), `get_full_name()` the written one. The
+  town hall's tile text is the shown name (`set_name`, `finish_rd` for older saves whose tile has the full name).
+- Villages: `village_t::name` as written, `village_t::display` without the code; `get_village_name` and
+  `get_village_display_name` (the town's for the core). `refresh_village_texts` (after loading, a regions import, the
+  conversion and every village change; bumps `stadt_t::village_change_count` for windows) sets the display and the
+  hall tile's text.
+- `stadt_t::write_village_codes`: a village whose name has no code and whose shown name occurs more than once among
+  the map's villages and towns gets " [CODE]" of the okres its hall stands in (the deepest region with a code). Runs
+  once when a save before 122.23 loads (those showed the code without writing it), and for the new halls of a
+  placeholder conversion. On a copy of the owner's save of 2 Dec: 152 of 1,474 names ("Sedlec [PH]", "Chrášťany
+  [KO]"). Left as they were: two towns named Jesenice (towns never got a code) and pairs in one okres, which get the
+  same code ("Ovčáry [KO]" twice at 3237,2096 and 3239,2095, "Karlštejn [BE]", "Lety [PZ]").
+- New stops (`haltestelle_t::create_name`) use the written name of `village_at( k )` (with its code): the village of
+  the nearest building of the town within 4 tiles (so buildings moved by hand count), else of the nearest hall.
+  Existing stop names do not change.
 - A building's info window says "Village: ...".
 
 ## Windows and tools
@@ -77,11 +91,13 @@ a town around a village hall; it does not change where passengers go (it counts 
   along (`stadt_t::move_village_to`: the village gets a new id in the new town, its buildings follow).
 
 ## Tests
-`tests/scenarios/villages_tools.txt`: a name in two okresy shown with their codes (and on the hall's tile), plain after
-renaming one; the village window's reassign of a box (town hall stays); the town window's reassign of another town's
+`tests/scenarios/villages_tools.txt`: the conversion writes the codes into a name in two okresy, shown without them
+(and on the hall's tile), the other keeps its code after renaming one; a town named "Beta [BB]" shows "Beta" and its
+new stop starts with "Beta [BB]"; a name repeated by hand stays plain, also after save/load, and gets its okres codes
+when saved as 0.122.22 and loaded; the village window's reassign of a box (town hall stays); the town window's reassign of another town's
 hall moves its village; New village, rename, other look, remove; a new stop among buildings moved into a village takes
 its name; save/load. Harness: `villagereassign TOWN VILLAGE|core X0 Y0 X1 Y1`, `townreassign TOWN X0 Y0 X1 Y1`,
-`newvillage TOWN X Y`, `villagetool L|X|N VILLAGE [= NAME]`, `expect_shown VILLAGE = TEXT`, `expect_boxvillage X0 Y0
+`newvillage TOWN X Y`, `renametown TOWN = NAME`, `expect_townshown TOWN = TEXT`, `villagetool L|X|N VILLAGE [= NAME]`, `expect_shown VILLAGE = TEXT`, `expect_boxvillage X0 Y0
 X1 Y1 VILLAGE|core TOWN`, `stopin X0 Y0 X1 Y1 STOPDESC`, `expect_stopname TEXT`, `villagesnap FILE VILLAGE`,
 `citysnap NAME FILE TAB`.
 

@@ -5916,8 +5916,15 @@ DBG_MESSAGE("karte_t::load()", "laden_abschliesen for tiles finished" );
 	else {
 		region_manager_t::assign_cities( this );
 	}
-	// fork, villages: the shown names (okres codes of repeated names) are not saved
-	stadt_t::refresh_village_texts();
+	// fork, villages: before 122.23 a repeated village name was shown with its okres code; now that code is written
+	// into the name once and shown nowhere but in the rename field and new stop names
+	if(  file->is_version_less(122, 23)  ) {
+		const uint32 n = stadt_t::write_village_codes();
+		DBG_MESSAGE( "karte_t::load()", "%u village names got their okres code", n );
+	}
+	else {
+		stadt_t::refresh_village_texts();
+	}
 	DBG_MESSAGE("karte_t::load()", "cities initialized");
 
 	ls.set_progress( (get_size().y*3)/2+256+get_size().y/4 );

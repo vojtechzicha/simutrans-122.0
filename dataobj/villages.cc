@@ -129,6 +129,7 @@ uint32 village_tools_t::convert( karte_t *welt, const char *report_path, bool dr
 	vector_tpl<stadt_t*> towns;
 	struct new_village_t { stadt_t *town; uint16 id; };
 	vector_tpl<new_village_t> new_ids;   // the new villages, so that buildings moved by hand before stay where they are
+	vector_tpl<koord> new_halls;
 	FOR( vector_tpl<todo_t>, const &t, todo ) {
 		const char *result = dry_run ? "would be a village" : "village";
 		if(  !dry_run  ) {
@@ -147,6 +148,7 @@ uint32 village_tools_t::convert( karte_t *welt, const char *report_path, bool dr
 				towns.append_unique( t.town );
 				new_village_t nv = { t.town, hall->get_village() };
 				new_ids.append( nv );
+				new_halls.append( t.k );
 			}
 		}
 		done++;
@@ -164,7 +166,9 @@ uint32 village_tools_t::convert( karte_t *welt, const char *report_path, bool dr
 		}
 		s->assign_villages_by_distance( &mine );
 	}
-	stadt_t::refresh_village_texts();
+	// the new halls whose name the map has more than once get the code of their okres in it (savegames before
+	// 122.23 showed it without writing it); it refreshes the texts
+	stadt_t::write_village_codes( &new_halls );
 	if(  !towns.empty()  ) {
 		// the halls' inhabitants count in the rings of every town
 		region_manager_t::refresh_cities( welt );

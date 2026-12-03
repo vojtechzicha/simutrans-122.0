@@ -168,9 +168,10 @@ const uint8 hist_type_color[MAX_CITY_HISTORY] =
 
 
 city_info_t::city_info_t(stadt_t* city) :
-	gui_frame_t( name, NULL ),
+	gui_frame_t( title, NULL ),
 	city(city)
 {
+	title[0] = 0;
 	if (city) {
 		init();
 	}
@@ -335,7 +336,7 @@ void city_info_t::rename_city()
 		const char *t = name_input.get_text();
 		// only change if old name and current name are the same
 		// otherwise some unintended undo if renaming would occur
-		if(  t  &&  t[0]  &&  strcmp(t, city->get_name())!=0  &&  strcmp(old_name, city->get_name())==0  ) {
+		if(  t  &&  t[0]  &&  strcmp(t, city->get_full_name())!=0  &&  strcmp(old_name, city->get_full_name())==0  ) {
 			// text changed => call tool
 			cbuffer_t buf;
 			buf.printf( "t%u,%s", welt->get_cities().index_of(city), name );
@@ -355,8 +356,9 @@ void city_info_t::reset_city_name()
 {
 	// change text input
 	if(  welt->get_cities().is_contained(city)  ) {
-		tstrncpy(old_name, city->get_name(), sizeof(old_name));
-		tstrncpy(name, city->get_name(), sizeof(name));
+		tstrncpy(old_name, city->get_full_name(), sizeof(old_name));
+		tstrncpy(name, city->get_full_name(), sizeof(name));
+		tstrncpy(title, city->get_name(), sizeof(title));
 		name_input.set_text(name, sizeof(name));
 	}
 }
@@ -681,9 +683,11 @@ bool city_info_t::infowin_event(const event_t *ev)
 void city_info_t::update_data()
 {
 	allow_growth.pressed = city->get_citygrowth();
-	if(  strcmp(old_name, city->get_name())!=0  ) {
+	if(  strcmp(old_name, city->get_full_name())!=0  ) {
 		reset_city_name();
 	}
+	// the rename sets old_name itself: the title follows here
+	tstrncpy(title, city->get_name(), sizeof(title));
 	set_dirty();
 }
 

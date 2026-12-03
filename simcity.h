@@ -125,6 +125,7 @@ private:
 	static karte_ptr_t welt;
 	player_t *owner;
 	plainstring name;
+	plainstring shown_name;   ///< fork: name without a code in brackets at its end (not saved)
 
 	weighted_vector_tpl <gebaeude_t *> buildings;
 
@@ -472,8 +473,14 @@ public:
 	sint32 get_unemployed() const { return bev - arb; }
 	sint32 get_homeless()   const { return bev - won; }
 
-	const char *get_name() const { return name; }
+	/// the name as shown on the map and in windows: a code in brackets at its end ("Lhota [BN]") is left out
+	const char *get_name() const { return shown_name.c_str() ? shown_name.c_str() : name.c_str(); }
+	/// fork: the name as written, with its code: the rename field, new stop names, the save and the export
+	const char *get_full_name() const { return name; }
 	void set_name( const char *name );
+
+	/// fork: @p name without a code in brackets at its end ("Lhota [BN]" -> "Lhota"; "[BN]" alone stays)
+	static plainstring strip_name_code( const char *name );
 
 	/// @returns a random point within city borders.
 	koord get_zufallspunkt() const;
@@ -572,8 +579,8 @@ public:
 	struct village_t {
 		uint16 id;          ///< stable within the town; buildings keep it
 		koord hall;         ///< the hall's tile
-		plainstring name;
-		plainstring display;   ///< the name, with the code of its okres when the name occurs more than once (not saved)
+		plainstring name;      ///< as written, with a code in brackets at its end if any ("Lhota [BN]")
+		plainstring display;   ///< the name without that code (not saved)
 	};
 
 private:
@@ -583,7 +590,7 @@ private:
 public:
 	const vector_tpl<village_t> &get_villages() const { return villages; }
 	const village_t *get_village( uint16 id ) const;
-	/// the village's name, the town's for the core (0) or an unknown id
+	/// the village's name as written (with its code), the town's for the core (0) or an unknown id
 	const char *get_village_name( uint16 id ) const;
 	/// the village whose hall is nearest to k (the town hall stands for the core, 0)
 	uint16 nearest_village( koord k ) const;
@@ -607,14 +614,20 @@ public:
 	/// the halls' weight follows the town hall (after it changed)
 	void refresh_village_hall_weights();
 
-	/// the name to show: "Chrášťany [KO]" where several places on the map share the name, the town's for the core
+	/// the name to show: without a code in brackets at its end ("Chrášťany [KO]" shows "Chrášťany"), the town's for
+	/// the core
 	const char *get_village_display_name( uint16 id ) const;
 
-	/**
-	 * Every village's shown name (with its okres code where the name occurs more than once among the villages and
-	 * towns of the map) and the text on its hall's tile; after loading, importing regions and any village change.
-	 */
+	/// Every village's shown name and the text on its hall's tile; after loading, importing regions and any village change.
 	static void refresh_village_texts();
+
+	/**
+	 * Writes " [CODE]" (the okres the hall stands in: the deepest region with a code) into the name of every village
+	 * whose name has no code and occurs more than once among the shown names of the map's villages and towns. Once,
+	 * when a save from before 122.23 loads (those added the code when showing), and for the halls a placeholder
+	 * conversion built (@p only: their tiles). @returns how many names changed.
+	 */
+	static uint32 write_village_codes( const vector_tpl<koord> *only = NULL );
 
 	/// bumped on every change of villages anywhere (windows that list them)
 	static uint32 village_change_count;

@@ -1355,7 +1355,7 @@ static void export_cities( json_writer_t &w, karte_t *welt )
 		}
 		w.newline();
 		w.start_object();
-		w.kv_string( "name", city->get_name() );
+		w.kv_string( "name", city->get_full_name() );
 		w.kv_koord( "pos", city->get_pos() );
 		w.kv_koord( "center", city->get_center() );
 		w.kv_int( "population", city->get_einwohner() );

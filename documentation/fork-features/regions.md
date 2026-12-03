@@ -4,7 +4,7 @@ Design, measurements and the owner's decisions: `documentation/fork-regions-plan
 the towns (the owner's game: Česko › kraj › okres), with territory, decides where out-of-town passengers go.
 
 ## Data (`dataobj/regions.*`, `region_manager_t`, static)
-- `region_t`: parent (0 = top), name, code (BN, PZ: added to repeated village names), label point (where the name is
+- `region_t`: parent (0 = top), name, code (BN, PZ: written into repeated village names once, `stadt_t::write_village_codes`), label point (where the name is
   drawn), depth (1 = top, computed). Index = id; entry 0 is unused (no region). Level names per depth (Country,
   Region, Area) are labels only.
 - Land (since 122.22 the saved truth): a byte per tile, the index of its bottom region (`leaf_ids`, at most 255
@@ -109,7 +109,7 @@ the towns (the owner's game: Česko › kraj › okres), with territory, decides
   it changed ("Roztoky now belongs to Praha-západ." — a brush stroke may cross a town hall), every town rebuilds its
   rings (a moved or merged region changes them without any town changing region), regions with land and no name
   point get one (`place_missing_labels`: the centre of their land if it lies in it, else the nearest tile of it),
-  the villages' okres codes are redone. Shift leaves tiles whose old owner was merged or got sub-regions since.
+  the villages' texts are refreshed. Shift leaves tiles whose old owner was merged or got sub-regions since.
 - Not verified live with the mouse on the Mac (the harness drives the tool's check_pos/move/work as the
   interaction does); editing is single player only, not through network tools.
 - City window (`gui/city_info.*`): "Region:" a badge in the region's colour (`gui_region_swatch_t`) with its name; a

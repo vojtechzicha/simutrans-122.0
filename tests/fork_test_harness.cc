@@ -2523,7 +2523,7 @@ static void cmd_expect_front(const char *pat, int x, int y)
 static stadt_t *find_town(const char *name)
 {
 	FOR(weighted_vector_tpl<stadt_t*>, const s, W->get_cities()) {
-		if(  name  &&  !strcmp( s->get_name(), name )  ) return s;
+		if(  name  &&  (!strcmp( s->get_full_name(), name )  ||  !strcmp( s->get_name(), name ))  ) return s;
 	}
 	logf("ERROR no town %s\n", name ? name : "?");
 	failures++;
@@ -3066,6 +3066,32 @@ static void cmd_expect_shown(const std::string &village, const std::string &text
 	if(  !ok  ) failures++;
 }
 
+// renametown TOWN... = NAME...: renames the town as its window does (the rename tool)
+static void cmd_renametown(const std::string &town, const std::string &name)
+{
+	stadt_t *s = find_town( town.c_str() );
+	if(  !s  ) return;
+	cbuffer_t buf;
+	buf.printf( "t%u,%s", W->get_cities().index_of( s ), name.c_str() );
+	tool_t *t = create_tool( TOOL_RENAME | SIMPLE_TOOL );
+	t->set_default_param( buf );
+	W->set_tool( t, W->get_public_player() );
+	delete t;
+	logf("renametown %s: %s\n", town.c_str(), s->get_full_name());
+}
+
+// expect_townshown TOWN... = TEXT...: the town's shown name (and the text on its town hall's tile) is TEXT
+static void cmd_expect_townshown(const std::string &town, const std::string &text)
+{
+	stadt_t *s = find_town( town.c_str() );
+	if(  !s  ) return;
+	const grund_t *gr = W->lookup_kartenboden( s->get_pos() );
+	const char *ground_text = gr  &&  gr->get_text() ? gr->get_text() : "";
+	const bool ok = text == s->get_name()  &&  text == ground_text;
+	logf("%s expect_townshown %s = %s: %s (full %s, tile %s)\n", ok ? "ok  " : "FAIL", town.c_str(), text.c_str(), s->get_name(), s->get_full_name(), ground_text);
+	if(  !ok  ) failures++;
+}
+
 // stopin X0 Y0 X1 Y1 STOPDESC: a stop on the first road tile in the box (from its centre out) that takes one; logs the
 // stop's default name
 static std::string last_stop_name;
@@ -3332,6 +3358,11 @@ static void run_command(std::vector<char *> &a)
 		std::string v, n; bool second = false;
 		for(size_t i=2;i<a.size();i++) { if(  !strcmp(a[i], "=")  ) { second = true; continue; } std::string &t = second ? n : v; t += std::string(t.empty()?"":" ")+a[i]; }
 		cmd_villagetool( S(1) ? S(1)[0] : '?', v, n );
+	}
+	else if(  c=="renametown"  ||  c=="expect_townshown"  ) {
+		std::string v, n; bool second = false;
+		for(size_t i=1;i<a.size();i++) { if(  !strcmp(a[i], "=")  ) { second = true; continue; } std::string &t = second ? n : v; t += std::string(t.empty()?"":" ")+a[i]; }
+		if(  c=="renametown"  ) cmd_renametown( v, n ); else cmd_expect_townshown( v, n );
 	}
 	else if(  c=="expect_shown"  ) {
 		std::string v, n; bool second = false;

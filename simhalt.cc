@@ -693,7 +693,8 @@ char* haltestelle_t::create_name(koord const k, char const* const typ)
 	}
 
 	// now we have a city; fork, villages: the name of the village of the nearest building (or hall)
-	const char *city_name = stadt->get_village_display_name( stadt->village_at( k ) );
+	// written with its code ("Lhota [BN]"), which the map and windows leave out
+	const char *city_name = stadt->get_village_name( stadt->village_at( k ) );
 	sint16 li_gr = stadt->get_linksoben().x - 2;
 	sint16 re_gr = stadt->get_rechtsunten().x + 2;
 	sint16 ob_gr = stadt->get_linksoben().y - 2;

@@ -35,6 +35,7 @@ class city_info_t : public gui_frame_t, private action_listener_t, public region
 {
 private:
 	char name[256], old_name[256]; ///< Name and old name of the city.
+	char title[256];   ///< fork: the shown name (without a code in brackets at its end), the edited name has it
 
 	stadt_t *city;                 ///< City for which the information is displayed
 

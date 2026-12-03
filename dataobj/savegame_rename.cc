@@ -105,7 +105,7 @@ static bool find_target( karte_t *welt, const char *kind, const char *id, rename
 			if(  city  &&  city->get_pos()==koord(x,y)  ) {
 				t.player = welt->get_public_player();
 				t.param.printf( "t%u,", i );
-				t.name = city->get_name();
+				t.name = city->get_full_name();
 				return true;
 			}
 		}

@@ -149,9 +149,9 @@ player, with a marker naming the village. The save has 1,476 of them in 136 of t
     their traffic rises 1.3-2.6 times.
   - That is the intent, since the villages stand for the real places, but it is the effect to watch after the
     conversion.
-- Names may repeat. When a name occurs more than once on the map (villages and cities together), it is shown with
-  the code of the okres the hall stands in: "Chrášťany [KO]" and "Chrášťany [PZ]", the owner's own stop-name
-  convention.
+- Names may repeat. A name may end in a code by hand, "Chrášťany [KO]" and "Chrášťany [PZ]", the owner's own
+  stop-name convention, which the map and windows leave out and new stop names keep (owner, 3 Dec; until 122.22 the
+  game added the okres code to repeated names itself, now it wrote them in once: villages.md).
 
 ### What the game does with them
 - Default names of new stops use the village: "Neveklov …" instead of "Benešov …". Existing names do not change.
