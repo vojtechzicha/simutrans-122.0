@@ -1,0 +1,38 @@
+# The first train of a new line at a later stop (2026-12-03, the owner, a new bus line: it left its first stop on
+# time, came 2 minutes late to the next timetabled stop and waited there a whole interval). On a new line a train
+# coming out of the depot waits for a whole slot at its first stop (it never leaves late there), but one that left
+# the stop before in its slot is late for real and takes the slot still open, as on a running line (if that slot is not older than the one it
+# left in: timetable_first_dwell).
+# A road ring 10..34 x 6..22, stops North 27,6 and South 27,22, depot 12,5. Line L every 30 minutes: North at :00,
+# South at :10 (the bus needs about 12). Expect: the bus leaves South a few minutes late in the slot it came for and
+# is back at North for the next slot, three stops by minute 65 (before: it waited at South a whole interval, one stop), never more than
+# a few minutes late later on.
+newworld 64 64
+waydesc Road_050
+track 10 6 34 6
+track 34 6 34 22
+track 34 22 10 22
+track 10 22 10 6
+track 12 5 12 6
+depot roaddepot_2000 12 5
+station CZR-Stops-ODIS_Bus-Empty-L 27 6
+station CZR-Stops-ODIS_Bus-Empty-L 27 22
+haltname 27 6 North
+haltname 27 22 South
+vehicles CZ-ODIS-SOR_BN95-Green
+busline L
+stop 27 6 0 0 R
+timetable 30 0
+stop 27 22 0 0 R
+timetable 30 10
+endline
+freshline L
+stops on
+baywatch on
+convoy 12 5 L 1
+run 65 0
+expect L stops >= 3
+run 175 0
+summary
+expect L stops >= 14
+expect_each L maxdelay <= 5

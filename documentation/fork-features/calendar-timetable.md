@@ -41,7 +41,12 @@ stop came back with one tick); a slot already in `last_departure_slot` is never 
 depot's new line call `fresh_slots`; a line made empty in the GUI gets it with its first schedule) the first train at
 each entry never leaves late: it takes only a slot it already stood there for and that came after the line was made,
 else it waits for the next whole slot (`is_full_slot`; the entry's `last_departure_slot` is -2 - that minute,
-`fresh_slot_mark`, saved as before). Edits keep that for entries that stayed, and give changed entries a new mark only
+`fresh_slot_mark`, saved as before). A train that left a timetabled stop of the line in a slot
+(`convoi_t::get_anchor_entry`, `get_anchor_slot`) also takes a slot that opened before it came, if that slot is not
+older than the one it left in: it is late for real, as on a running line (the owner, 2026-12-03: a new bus line left
+on time, came 2 minutes late to the next stop and waited there a whole interval; scenario `timetable_first_late`).
+An older slot was never meant for this trip, so it waits for its own (`timetable_first_dwell`); a train from the
+depot (anchor 255) keeps the whole-slot rule everywhere. Edits keep that for entries that stayed, and give changed entries a new mark only
 while no train of the line has left anywhere; edits of a running line reset changed entries to -1 as before (an
 edit-wide version waited a whole interval too often). Convoys without a line and
 convoys with `no_load` ignore the timetable. The schedule dialog shows the two inputs only with the

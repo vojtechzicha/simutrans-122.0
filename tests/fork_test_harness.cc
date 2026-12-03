@@ -3520,7 +3520,7 @@ static void run_command(std::vector<char *> &a)
 	else if(  c=="takemissed"  ) { sint64 sl = -1; const bool ok = lines[S(1)]->take_missed_coupling( I(2), sl ); logf("  take missed coupling %s entry %d: %s slot %lld\n", S(1), I(2), ok ? "found" : "none", (long long)sl); }
 	else if(  c=="holdline"  ) { lines[S(1)]->set_hold_marker( I(2)!=0 ); logf("holdline %s %d\n", S(1), I(2)); }
 	else if(  c=="vstates"  ) env_t::show_vehicle_states = I(1);
-	else if(  c=="timetable"  ) { cur_sched->entries.back().departure_interval = I(1); cur_sched->entries.back().departure_offset = I(2); }
+	else if(  c=="timetable"  ) { cur_sched->entries.back().departure_interval = I(1); cur_sched->entries.back().departure_offset = I(2); if(  S(3)  ) cur_sched->entries.back().departure_window = I(3); }   /* timetable INTERVAL OFFSET [WINDOW] */
 	else if(  c=="boardline"  ) {   // boardline TEXT|auto: the line number boards show from the last stop added on
 		schedule_entry_t &e = cur_sched->entries.back();
 		if(  strcmp( S(1), "auto" ) == 0  ) e.board_auto |= 1 << schedule_entry_t::BOARD_LINE;
@@ -3843,6 +3843,7 @@ static void run_command(std::vector<char *> &a)
 	else if(  c=="mergehalt"  ) cmd_mergehalt( I(1), I(2), I(3), I(4) );
 	else if(  c=="halts"  ) cmd_halts();
 	else if(  c=="useline"  ) cmd_useline( I(1), S(2) );
+	else if(  c=="freshline"  ) {   /* freshline NAME: the line counts as just made, as by the line tool or the depot (simline_t::fresh_slots) */ if(  lines.find(S(1))==lines.end()  ) { logf("ERROR no line %s\n", S(1)); failures++; } else { lines[S(1)]->fresh_slots(); logf("freshline %s\n", S(1)); } }
 	else if(  c=="cnvveh"  ) cmd_cnvveh( S(1) );
 	else if(  c=="copyveh"  ) cmd_copyveh( I(1) );
 	else if(  c=="watchonly"  ) watch_filter = S(1) ? S(1) : "";

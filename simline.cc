@@ -374,10 +374,15 @@ static sint64 first_departure_slot(const schedule_entry_t &entry, sint64 now)
 
 
 // fork: on a new line, until a train left at this entry (fresh_slot_mark), a slot counts only when the
-// line existed then and the convoy already stood there, so the first train never leaves late
+// line existed then and the convoy already stood there, so the first train never leaves late. A train that
+// left a timetabled stop of the line in its slot is late for real in a slot not older than that one, and
+// takes it as on a running line; an older one was never meant for this trip
 static bool is_full_slot(convoihandle_t cnv, sint64 last, sint64 slot)
 {
 	if(  last > -2  ) {
+		return true;
+	}
+	if(  cnv->get_anchor_entry() != 255  &&  slot >= cnv->get_anchor_slot()  ) {
 		return true;
 	}
 	if(  slot < -2 - last  ) {

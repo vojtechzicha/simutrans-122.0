@@ -63,6 +63,8 @@ line per scenario, PASS or FAIL, the `FAIL`/`ERROR` lines of the failed ones, an
 | `layover_long_deadend` | A long bus at a layover of dead ends only stands in the lane and keeps running, short buses park. Passes before too. |
 | `standbays_pulse` | Stand bays (the Pelhřimov plan, 2026-11-29): 21 stands on 2 × 7 tiles, a departure on every stand within 12 minutes, terminating buses waiting in waiting bays, through buses: every bus in its own stand bay, nobody loading in the lane, every departure within a minute. Uses the test objects in `addons/`. Fails before. |
 | `standbays_setdown` | Buses set down at a stand (All off) and then wait (Hold) on one waiting tile at the same minutes: each gets a waiting bay (the gate gives a free one on another tile), none holds in the lane, every departure within a minute. Fails before the fix. |
+| `timetable_first_late` | The first bus of a new line (`freshline`) waits for a whole slot at its first stop, but at the next one, 2 minutes late after leaving in its slot, it leaves late in that slot instead of waiting a whole interval (the owner, 2026-12-03). Fails before (1 stop by minute 65, not 3). |
+| `timetable_first_dwell` | The other side: that bus, coming to the next stop while a slot there that opened before it left the first stop is still open (a 45 minute window), waits for its own slot instead of leaving 32 minutes late every hour (the rule of 2026-10-10). Fails with the first version of the fix above. |
 | `standbays_pullout` | A bus in a stand bay leaves on time past a later bus loading in the lane beside it (it pulls out in front of it). Fails before (11 min late). |
 | `regions_share` | Regions (2026-12-02): out-of-town passengers by ring (rest of okres, kraj, country, map), each taking half of what is left times min(1, ring population / own), an empty middle ring inward, a lone town outward; the shares against a second implementation, 100,000 drawn destinations, a V-shaped border without gap tiles, a town founded later, a town moved with its ground and undone, a 122.21 save with a town apart from its tile moving its ground at load, a new import starting over, save/load, rotation. Fails before (no regions; then the gap, the late town and the migration). |
 | `regions_edit` | Editing regions (2026-12-02): the editor's real tool painting a 3-wide brush along a fast drag without holes, Shift giving tiles back to their region at the snapshot, undo, Ctrl+click and the town window's badge moving a whole town, the outline filling only land of no region, a first sub-region taking its parent's land and towns, refusals (cycle, under a region with land, merges across levels, a ninth level, a 256th region with land), merging a bottom and a middle region, save/load after a merge, the Regions window. Fails before (no editing). |
@@ -90,7 +92,7 @@ Building a world:
 - `sign NAME X Y DIR` a signal or sign applying to trains heading DIR (N, S, E, W, B = both)
 - `depot NAME X Y` at a track end; `list ways|depots|stations|signs|vehicles|road|tram` names in the pakset
 - `line NAME` / `tramline` / `busline`, then `stop X Y MINLOAD WAIT TYPE` (TYPE R, T, A, L, U, H as in
-  the schedule dialog), `timetable INTERVAL OFFSET`, `boardline TEXT|auto` (the line number boards show from there on) and `couple LINE MAXWAIT` for the last stop, `endline`
+  the schedule dialog), `timetable INTERVAL OFFSET [WINDOW]`, `boardline TEXT|auto` (the line number boards show from there on) and `couple LINE MAXWAIT` for the last stop, `endline`
 - `sign NAME X Y DIR` also places road one-way signs (DIR: the one way through the tile)
 - `vehicles NAME...` then `convoy DEPOT_X DEPOT_Y LINE COUNT` (named LINE#1, LINE#2, ...)
 
@@ -107,7 +109,7 @@ Running and looking:
   `dump X0 Y0 X1 Y1` an ASCII map, `res`, `signs`, `bays`, `roadjam`, `linelayout`, `stationmaps`
 - `save NAME`, `load NAME`, `lineedit`, `stoptype`, `retarget`, `delcnv`, `todepot`, `rotate`, `remove`,
   `pax`, `loads`, `snap` (screenshot), `hoverscan` (platform cards under the mouse must not blink) and more: see `run_command` in `fork_test_harness.cc`. On a loaded game,
-  `useline ID NAME` names a line for them, and `lineedit NAME interval IDX MINUTES OFFSET` sets an entry's
+  `useline ID NAME` names a line for them, `freshline NAME` makes a line count as just made (as the line tool does: first trains wait for whole slots), and `lineedit NAME interval IDX MINUTES OFFSET` sets an entry's
   timetable (0: none). A convoy is named
   by part of its name (one word: arguments split at spaces) or as `id:ID`; `#` starts a comment anywhere
 - `ltentries` lists every signal (no P or block post) that leads onto a single-track section through a
