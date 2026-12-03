@@ -93,7 +93,9 @@ a town around a village hall; it does not change where passengers go (it counts 
   "LX,Y": the next hall of those available that year and climate, the same layout), Remove village ("XX,Y": the hall
   is torn down). Closes itself when the village is gone.
 - Town window: a Villages tab beside the charts: New village (`TOOL_BUILD_VILLAGE_HALL`, default_param the town's
-  index: a hall on the clicked free flat tile, named "New village", facing a road; its window opens on the client that
+  index: a hall on the clicked flat tile, named "New village", facing a road; trees, bushes and smoke on the tile go (a
+  power line stays), anything else refuses with "needs a free tile", a slope with "needs a flat tile" (until 3 Dec any
+  object refused it with "No suitable ground!", so most tiles of the owner's wooded map); its window opens on the client that
   built it; public service only in network games), the core and every village with its building count, a button to
   its hall and one to its window.
 - Reassign tool (`tool_reassign_city_t`): default_param "TOWN" (the town window, as before) or "TOWN,VILLAGE" (the
@@ -119,6 +121,6 @@ one 90 tiles out, one "jih: směr Alpha"); a dry run changes nothing; the conver
 half the town hall, customers of the far reach), the fourth stays; every building with its nearest hall; the far hall
 leaves the limits alone; save/load and rotation; tearing a hall down; revert gives the placeholders back. Harness:
 `placeholder X Y NAME` (the nearest free flat tile without a road beside it), `villages`, `expect_village X Y NAME`,
-`expect_villages TOWN N`, `villageinfo TOWN`, `expect_hall X Y`, `expect_hallnamed NAME`, `expect_nearest TOWN`,
+`expect_villages TOWN N`, `villageinfo TOWN`, `newvillage_tree TOWN X Y` (a tree on the tile first), `expect_hall X Y`, `expect_hallnamed NAME`, `expect_nearest TOWN`,
 `marklimits`/`expect_limits TOWN`, `expect_placeholder X Y 0|1`, `expect_placeholders N`, `removehall X Y`,
 `removehallnamed NAME`. (`koord::get_str` returns one static buffer: one call per printf.)

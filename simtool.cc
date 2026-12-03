@@ -1697,8 +1697,27 @@ const char *tool_build_village_hall_t::work( player_t *player, koord3d pos )
 	}
 	const koord k = pos.get_2d();
 	grund_t *gr = welt->lookup_kartenboden( k );
-	if(  !gr  ||  gr->is_water()  ||  !gr->ist_natur()  ||  gr->hat_wege()  ||  gr->obj_count() > 0  ||  gr->get_grund_hang() != slope_t::flat  ) {
+	if(  !gr  ||  gr->is_water()  ) {
 		return NOTICE_UNSUITABLE_GROUND;
+	}
+	if(  gr->get_grund_hang() != slope_t::flat  ) {
+		return "A village hall needs a flat tile.";
+	}
+	if(  gr->get_typ() != grund_t::boden  ||  !gr->ist_natur()  ) {
+		return "A village hall needs a free tile: no building, road, track or stop.";
+	}
+	// trees, bushes and smoke go when the hall is built (hausbauer_t::build), a power line stays
+	for(  uint8 i = 0;  i < gr->obj_count();  i++  ) {
+		switch(  gr->obj_bei( i )->get_typ()  ) {
+			case obj_t::baum:
+			case obj_t::groundobj:
+			case obj_t::wolke:
+			case obj_t::leitung:
+			case obj_t::zeiger:
+				break;
+			default:
+				return "A village hall needs a free tile: no building, road, track or stop.";
+		}
 	}
 	const building_desc_t *desc = hausbauer_t::get_village_hall( welt->get_timeline_year_month(), welt->get_climate( k ), (uint32)k.x * 7919u + (uint32)k.y * 104729u );
 	if(  !desc  ) {

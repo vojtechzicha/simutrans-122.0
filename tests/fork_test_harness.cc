@@ -54,6 +54,7 @@
 #include "../gui/regions_frame.h"
 #include "../gui/region_edit.h"
 #include "../obj/zeiger.h"
+#include "../obj/baum.h"
 #include "../gui/minimap.h"
 #include <math.h>
 #include "../descriptor/way_obj_desc.h"
@@ -3179,6 +3180,26 @@ static koord free_tile_near(int x, int y)
 	return koord::invalid;
 }
 
+// newvillage_tree TOWN X Y: a tree planted on the nearest free flat tile, then the New village tool there; the hall
+// must stand and the tree be gone (until 3 Dec 2026 any object on the tile refused it: "No suitable ground!")
+static void cmd_newvillage_tree(const char *town, int x, int y)
+{
+	stadt_t *s = find_town( town );
+	if(  !s  ) return;
+	const koord k = free_tile_near( x, y );
+	if(  k == koord::invalid  ) { logf("ERROR newvillage_tree: no free tile near %d,%d\n", x, y); failures++; return; }
+	if(  !baum_t::plant_tree_on_coordinate( k, 1, 1 )  ||  !ground( k.x, k.y )->find<baum_t>()  ) {
+		logf("ERROR newvillage_tree: no tree planted at %s\n", k.get_str()); failures++; return;
+	}
+	char param[16];
+	sprintf( param, "%u", W->get_cities().index_of( s ) );
+	const char *err = use_tool( TOOL_BUILD_VILLAGE_HALL, param, ground( k.x, k.y )->get_pos() );
+	const gebaeude_t *gb = building_at( k.x, k.y );
+	const bool ok = !(err  &&  *err)  &&  gb  &&  gb->is_village_hall()  &&  !ground( k.x, k.y )->find<baum_t>();
+	logf("%s newvillage_tree %s at %s: %s\n", ok ? "ok  " : "FAIL", town, k.get_str(), err && *err ? err : (ok ? "hall built, tree gone" : "no hall or tree left"));
+	if(  !ok  ) failures++;
+}
+
 // villagereassign TOWN VILLAGE...|core X0 Y0 X1 Y1: the reassign tool of the village window (the core: of the town in
 // the village mode with id 0) dragged over the box; townreassign TOWN X0 Y0 X1 Y1: the town window's
 static void cmd_villagereassign(const char *town, const std::string &village, int x0, int y0, int x1, int y1)
@@ -3541,6 +3562,7 @@ static void run_command(std::vector<char *> &a)
 		cmd_villagereassign( S(1), v, atoi(a[last]), atoi(a[last+1]), atoi(a[last+2]), atoi(a[last+3]) );
 	}
 	else if(  c=="newvillage"  ) cmd_newvillage( S(1), I(2), I(3) );
+	else if(  c=="newvillage_tree"  ) cmd_newvillage_tree( S(1), I(2), I(3) );
 	else if(  c=="villagetool"  ) {
 		std::string v, n; bool second = false;
 		for(size_t i=2;i<a.size();i++) { if(  !strcmp(a[i], "=")  ) { second = true; continue; } std::string &t = second ? n : v; t += std::string(t.empty()?"":" ")+a[i]; }

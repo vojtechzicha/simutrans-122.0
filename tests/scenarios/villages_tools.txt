@@ -79,3 +79,5 @@ expect_shown Ves [BB] = Ves
 expect_shown Lhota [AA] = Lhota
 expect_shown Nová Lhota = Nová Lhota
 expect_townshown Beta [BB] = Beta
+# a new village on a tile with a tree: the tree goes, the hall stands (the owner, 3 Dec: "No suitable ground!")
+newvillage_tree Alpha 62 40
