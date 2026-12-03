@@ -77,8 +77,11 @@ a town around a village hall; it does not change where passengers go (it counts 
 ## On the map
 - The main view shows a village's name as the text of its hall's tile, like a town's on its town hall.
 - The map window (minimap) in town mode (owner, 3 Dec: "villages on map, less visible than towns"):
-  `minimap_t::draw_village_names` draws each village's shown name in grey (`COL_GREY4`, the towns' are white) beside a
-  small mark on its hall, after the towns. Only at 1:1 and closer (zoomed out further they crowd out the towns'
+  `minimap_t::draw_village_names` draws each village's shown name in light grey (`COL_GREY5`) with a thin black outline
+  beside a small mark on its hall, after the towns. The towns' names are now bold white (two copies a pixel apart) with
+  a black outline. The first version had plain grey villages over the plain white stock town names: the owner found it
+  "totally unreadable" on the light green (Mladá Vožice, Pacov at 2:1); the outline reads on any ground and the
+  weight keeps towns above villages. Only at 1:1 and closer (zoomed out further they crowd out the towns'
   names). The town names take their room first, then the villages by size (buildings, counted once per change of
   villages or month): a name that would cover another name, with a few pixels around it, is left out. Checked with
   `minisnap` on a copy of the owner's save (Benešov at 1:1 and 2:1, Praha's east at 1:1).

@@ -1304,12 +1304,13 @@ void minimap_t::draw_village_names(scr_coord pos, bool dark)
 	vector_tpl<scr_rect> taken;
 	FOR( weighted_vector_tpl<stadt_t*>, const s, towns ) {
 		const scr_coord p = map_to_screen_coord( s->get_pos() ) + pos;
-		const scr_rect r( p.x - 2, p.y - 1, proportional_string_width( s->get_name() ) + 4, LINESPACE + 2 );
+		const scr_rect r( p.x - 2, p.y - 2, proportional_string_width( s->get_name() ) + 6, LINESPACE + 4 );
 		if(  visible.is_overlapping( r )  ) {
 			taken.append( r );
 		}
 	}
-	const PIXVAL col = color_idx_to_rgb( dark ? COL_GREY2 : COL_GREY4 );
+	const PIXVAL col = color_idx_to_rgb( dark ? COL_GREY2 : COL_GREY5 );
+	const PIXVAL outline = color_idx_to_rgb( dark ? COL_WHITE : COL_BLACK );
 	const PIXVAL dot = color_idx_to_rgb( dark ? COL_GREY1 : COL_GREY5 );
 	FOR( vector_tpl<village_label_t>, const &l, village_labels ) {
 		const scr_coord p = map_to_screen_coord( l.hall ) + pos;
@@ -1336,7 +1337,8 @@ void minimap_t::draw_village_names(scr_coord pos, bool dark)
 		}
 		taken.append( r );
 		display_fillbox_wh_clip_rgb( p.x - 1, p.y + LINESPACE / 2 - 1, 3, 3, dot, true );
-		display_proportional_clip_rgb( p.x + 4, p.y, name, ALIGN_LEFT, col, true );
+		// light grey with a thin outline: readable on any ground, lighter than the towns' bold white
+		display_outline_proportional_rgb( p.x + 4, p.y, col, outline, name, true );
 	}
 }
 
@@ -1772,7 +1774,17 @@ void minimap_t::draw(scr_coord pos)
 
 			scr_coord p = map_to_screen_coord( stadt->get_pos() );
 			p += pos;
+			// fork: bold (two copies a pixel apart) with an outline, readable on any ground and above the villages' names
+			const PIXVAL outline = color_idx_to_rgb( showing_schedule ? COL_WHITE : COL_BLACK );
+			for(  int dy = -1;  dy <= 1;  dy++  ) {
+				for(  int dx = -1;  dx <= 2;  dx++  ) {
+					if(  dy != 0  ||  dx == -1  ||  dx == 2  ) {
+						display_proportional_clip_rgb( p.x + dx, p.y + dy, name, ALIGN_LEFT, outline, true );
+					}
+				}
+			}
 			display_proportional_clip_rgb( p.x, p.y, name, ALIGN_LEFT, col, true );
+			display_proportional_clip_rgb( p.x + 1, p.y, name, ALIGN_LEFT, col, true );
 		}
 
 		// fork, villages: their names, quieter than the towns' and only where they cover no other name
