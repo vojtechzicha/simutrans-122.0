@@ -1,0 +1,41 @@
+# A bus with waypoints before its layover follows them and then takes a free bay of the layover's area;
+# if it has to queue, it queues in front of that area, not in front of another stop's layover tiles on the
+# way (Pelhřimov, 2026-12-03: PHD 350410 goes from the bus station over three waypoints to a Hold at ICOM,
+# whose scheduled tile had both bays taken by line 3; it queued on the bus station's stop tile, in front of
+# the station's waiting bays, with five ICOM tiles free).
+# Layout: tests/layouts/layover_gate.inc (layover tiles 50,20 and 51,20, one stop) plus a layover tile of
+# another stop at 30,20 on the way. Line H holds two buses at 51,20 for most of the hour (both bays). Line W
+# loads at 20,20, passes 30,20, goes over a waypoint at 45,20 and holds at 51,20.
+# Expect: W#1 books the free bay of 50,20 as it sets off and parks there within minutes. Then every bay is
+# taken and W#2 queues: in front of 50,20 (at 49,20), after its waypoint. Before: W#1 queued at 29,20 (in
+# front of 30,20) with a bay of 50,20 free, until an H bus left; W#2 queued there too.
+include ../layouts/layover_gate.inc
+station VZ-Stations-BusLayover-OneSide 30 20
+busline H
+stop 51 20 0 0 H
+timetable 60 59
+stop 40 26 0 0 R
+endline
+busline W
+stop 20 20 0 0 R
+stop 45 20 0 0 R
+stop 51 20 0 0 H
+timetable 60 58
+stop 40 26 0 0 R
+endline
+baywatch on
+waits on
+convoy 47 18 H 3
+run 5 0
+bays
+convoy 11 18 W 1
+run 30 0
+bays
+expect_parkedat W 50 20 >= 1
+expect_each W offstation < 5
+convoy 11 18 W 1
+run 20 0
+bays
+summary
+expect_wait W Waiting for a free layover bay
+expect_front W 49 20

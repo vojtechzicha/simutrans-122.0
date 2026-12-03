@@ -56,6 +56,7 @@ line per scenario, PASS or FAIL, the `FAIL`/`ERROR` lines of the failed ones, an
 | `layover_side` | Layover tiles beside the lane with through buses driving past both ways. |
 | `layover_gate` | A bus queued at the only way into a layover takes the bay of a bus behind it (Praha-Uhříněves, 2026-11-02): every bus parks. Fails before the fix. |
 | `layover_gate_near` | A bus queued for one layover tile takes a free bay of the tile in front of the gate. Fails before the fix. |
+| `layover_waypoints` | A bus with a waypoint before its layover (Pelhřimov, ICOM, 2026-12-03) follows it and then takes a free bay of another tile of the area; queued, it waits in front of that area, not in front of another stop's layover tile on the way. Fails before the fix. |
 | `layover_long_pair` | 24 m buses (line 59, Praha, 2026-11-07) park in a bay of two layover tiles in a row; short buses take the single tile beside it, never the pair. Fails before. |
 | `layover_long_west` | The same heading west (the front stops halfway, the rear on the second tile), with save/load and rotation while parked. Fails before. |
 | `layover_long_row` | A row of three layover tiles: long buses pull up to its end, a short bus takes an end tile, not the middle one. Fails before. |
@@ -126,6 +127,7 @@ Checking (each failed one logs `FAIL ...` and makes the result FAIL):
   X,Y (`baywatch on`). With `baywatch on`, `expect` also takes `stands` (parks in a stand bay), `waits` (in a waiting
   bay of a stand tile), `lanes` (loaded in the lane at a stand tile) and `maxdelay` (the largest departure delay,
   minutes); a bus parked in a bay of the wrong role or side, or away from its stop, is a `BAY-ERROR`.
+- `expect_front PATTERN X Y`: some matching convoy has its front vehicle on that tile now.
 - `expect_state PATTERN STATE` (e.g. `LOADING`, `CAN_START`) and `expect_wait PATTERN TEXT...` (part of
   the wait text the convoy window shows): some matching convoy, now.
 - `expect_tracks X Y OP N`: the tracks the single-track and keep-a-track rules count at the halt on that tile.

@@ -41,6 +41,14 @@ in the lane and others pass it (passing standing buses, only while LOADING/ROUTI
   next tile. 30 calendar minutes there: one warning. Convoy window "Waiting for a free layover bay at X".
   On a one-side or both-sides tile along a main road the queued bus waits in that road's lane, so more
   buses than bays there hold up the traffic behind them; a cluster on a side road keeps them off it.
+- Waypoints on the way to the layover (2026-12-03, Pelhřimov: PHD 350410 from the bus station over three waypoints to
+  a Hold at ICOM): the bus follows them and only the way after the last one changes (`get_layover_splice`), so it books
+  a free bay of another tile of the area when it sets off and, queued, takes one at the gate as without waypoints; the
+  "next stop" checks look past the waypoints (`get_stop_after_route`). It queues only in front of the waiting area it
+  queues for and only past its waypoints (`is_at_layover_group` in `layover_gate`). Before, it booked only the
+  scheduled tile (both bays taken by line 3), queued with five ICOM tiles free, and stood at the gate of the first
+  layover area on its way: on the bus station's stop tile 3224,3015, in front of the station's waiting bays, with line 1
+  behind it. Scenario `layover_waypoints` (fails before: queued at 29,20 in front of another stop's layover tile).
 - Parked (`is_parked_in_bay`, from arrival in `ziel_erreicht` until it moves): the bus is off the lane
   (`vehicle_base_t::is_off_lane`, skipped by `no_cars_blocking`, `is_free_for_passing` and the
   overtaking checks, so through traffic, city cars and other buses drive past) and drawn in its bay at
@@ -78,8 +86,8 @@ in the lane and others pass it (passing standing buses, only while LOADING/ROUTI
   up to the end of the row: no place whose next tile of the row has that bay free (`find_place`); schedule the Hold
   on the row's last tile, else it moves on to it (`find_other_layover`). It is drawn centred on the bay's tiles.
   An area without a row long enough that it can drive into along the row and go on from to its next stop (dead
-  ends, single tiles: `has_bay_run_for_us`, owners ignored; with waypoints pending, the scheduled tile must be a
-  row's end) leaves it in the lane as before, never queued for good.
+  ends, single tiles: `has_bay_run_for_us`, owners ignored; with waypoints, reached from the last of them, before
+  2026-12-03 only the scheduled tile as a row's end) leaves it in the lane as before, never queued for good.
 - Short buses keep the rows free (`get_long_places_lost`: pairs of free bays of a row before and after taking a
   bay): they take the bay that costs the fewest long places, so single tiles, dead ends and a row's end tile first,
   and another tile of the area instead of their scheduled one when that costs fewer (at most 16 tiles further,

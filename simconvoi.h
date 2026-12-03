@@ -458,8 +458,16 @@ private:
 	/// there longer than we do), other than not_here with a bay for us costing at most max_loss long places
 	/// (fewest first) and the shortest way there from start, at most max_count tiles (and on to the next stop
 	/// of the schedule); its bay, tiles and cost; false if none
+	/// (behind: the tile the bus comes to start from, not to turn back onto; invalid: the tile it stands on)
 	bool find_other_layover(const vector_tpl<koord3d> &group, koord3d start, koord3d not_here, uint8 max_loss, uint32 max_count,
-		koord3d &pos, route_t &way, sint8 &bay, vector_tpl<koord3d> &tiles, uint8 &loss);
+		koord3d &pos, route_t &way, sint8 &bay, vector_tpl<koord3d> &tiles, uint8 &loss, koord3d behind = koord3d::invalid);
+	/// the route index from which the way to the layover may be replaced by one to another tile: from, or the
+	/// last waypoint still ahead on the route if it lies beyond (the bus follows its waypoints first)
+	uint32 get_layover_splice(uint32 from) const;
+	/// the schedule entry after the stop the route ends at (over the waypoints on the way), invalid if none
+	koord3d get_stop_after_route() const;
+	/// gr is a tile of that waiting area or a road tile next to one of them
+	static bool is_at_layover_group(const grund_t *gr, const vector_tpl<koord3d> &group);
 
 	/**
 	* the convoi caches its freight info; it is only recalculation after loading or resorting

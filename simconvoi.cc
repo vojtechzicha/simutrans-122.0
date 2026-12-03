@@ -8034,10 +8034,7 @@ bool convoi_t::has_bay_run_for_us(const vector_tpl<koord3d> &group, koord3d star
 		}
 	}
 	// the next stop after the layover, to check that we can go on from there (as find_other_layover)
-	koord3d next = koord3d::invalid;
-	if(  schedule  &&  schedule->get_count()>1  ) {
-		next = schedule->entries[ (schedule->get_current_stop()+1) % schedule->get_count() ].pos;
-	}
+	const koord3d next = get_stop_after_route();
 	const sint32 speed = speed_to_kmh( min_top_speed );
 	vector_tpl<koord3d> run;
 	FOR( vector_tpl<koord3d>, const p, candidates ) {
@@ -8223,16 +8220,13 @@ static ribi_t::ribi get_arrival_dir(const route_t &r)
 
 
 bool convoi_t::find_other_layover(const vector_tpl<koord3d> &group, koord3d start, koord3d not_here, uint8 max_loss, uint32 max_count,
-	koord3d &pos, route_t &way, sint8 &bay, vector_tpl<koord3d> &tiles, uint8 &loss)
+	koord3d &pos, route_t &way, sint8 &bay, vector_tpl<koord3d> &tiles, uint8 &loss, koord3d behind)
 {
 	if(  anz_vehikel==0  ) {
 		return false;
 	}
 	// the next stop after the layover, to check that we can go on from there
-	koord3d next = koord3d::invalid;
-	if(  schedule  &&  schedule->get_count()>1  ) {
-		next = schedule->entries[ (schedule->get_current_stop()+1) % schedule->get_count() ].pos;
-	}
+	const koord3d next = get_stop_after_route();
 	// also the layover tiles of the same stops beyond the waiting area (rows of bays round a stop with
 	// plain road between them); the queue stays that of our waiting area
 	vector_tpl<koord3d> candidates( group );
@@ -8281,8 +8275,8 @@ bool convoi_t::find_other_layover(const vector_tpl<koord3d> &group, koord3d star
 		if(  r.get_count() > max_count  ) {
 			continue;
 		}
-		if(  start!=here  &&  r.get_count()>1  &&  r.at(1)==here  ) {
-			// would turn round on the road behind us
+		if(  start!=here  &&  r.get_count()>1  &&  r.at(1)==(behind!=koord3d::invalid ? behind : here)  ) {
+			// would turn round on the road behind us (or at the waypoint the way starts from)
 			continue;
 		}
 		// the way in (a way of one tile: from our tile)
@@ -8316,6 +8310,38 @@ bool convoi_t::find_other_layover(const vector_tpl<koord3d> &group, koord3d star
 		way.append( &r );
 	}
 	return best != 0xFFFFFFFFu;
+}
+
+
+uint32 convoi_t::get_layover_splice(uint32 from) const
+{
+	const uint32 last = get_last_waypoint_index( route, from );
+	return last!=INVALID_INDEX  &&  last>from ? last : from;
+}
+
+
+koord3d convoi_t::get_stop_after_route() const
+{
+	if(  !schedule  ||  schedule->get_count()<2  ) {
+		return koord3d::invalid;
+	}
+	return schedule->entries[ (get_route_entry()+1) % schedule->get_count() ].pos;
+}
+
+
+bool convoi_t::is_at_layover_group(const grund_t *gr, const vector_tpl<koord3d> &group)
+{
+	if(  group.is_contained( gr->get_pos() )  ) {
+		return true;
+	}
+	const weg_t *w = gr->get_weg( road_wt );
+	for(  uint8 i=0;  w  &&  i<4;  i++  ) {
+		grund_t *to;
+		if(  (w->get_ribi_unmasked() & ribi_t::nsew[i])  &&  gr->get_neighbour( to, road_wt, ribi_t::nsew[i] )  &&  group.is_contained( to->get_pos() )  ) {
+			return true;
+		}
+	}
+	return false;
 }
 
 
@@ -8354,20 +8380,14 @@ void convoi_t::plan_layover()
 	}
 	vector_tpl<koord3d> group;
 	get_layover_group( target, owner, group );
-	const bool may_move = schedule_target==koord3d::invalid;
+	// with waypoints on the way, another tile only by a way from the last of them (Pelhřimov, ICOM, 2026-12-03:
+	// a bus over three waypoints to a full tile queued with five tiles of its area free)
+	const uint32 splice = get_layover_splice( 0 );
+	const koord3d start = route.at( splice );
 	if(  get_bay_tiles_needed()>1  ) {
 		// longer than a tile: a bay on a row of layover tiles; with none in reach (dead ends, single tiles) it
 		// stands in the lane as before rather than wait for good
-		bool possible = may_move  &&  has_bay_run_for_us( group, route.front() );
-		if(  !may_move  ) {
-			// waypoints on the way: only the scheduled tile, which must be the end of a row (find_place)
-			const ribi_t::ribi dir = get_arrival_dir( route );
-			vector_tpl<koord3d> run;
-			grund_t *ahead;
-			possible = get_bay_run( target, dir, get_bay_tiles_needed(), owner, run )
-				&&  !(ribi_t::is_single( dir )  &&  gr->get_neighbour( ahead, road_wt, dir )  &&  continues_bay_row( gr, ahead, dir, owner ));
-		}
-		if(  !possible  ) {
+		if(  !has_bay_run_for_us( group, start )  ) {
 			release_layover();
 			return;
 		}
@@ -8384,16 +8404,17 @@ void convoi_t::plan_layover()
 			take_bay( target, bay, LAYOVER_APPROACHING, tiles );
 			return;
 		}
-		// another layover tile of the area with a free bay (only without waypoints: the new route would skip
-		// them); with a bay here, only one that costs the longer buses fewer places and is not far out of the way
+		// another layover tile of the area with a free bay (the way to it from the last waypoint on the way);
+		// with a bay here, only one that costs the longer buses fewer places and is not far out of the way
 		koord3d pos;
 		route_t way;
 		vector_tpl<koord3d> other_tiles;
 		sint8 other_bay;
 		uint8 other_loss;
-		if(  may_move  &&  find_other_layover( group, route.front(), target, bay>=0 ? loss-1 : 255, bay>=0 ? route.get_count()+16 : 0xFFFFFFFFu,
-				pos, way, other_bay, other_tiles, other_loss )  ) {
-			route.clear();
+		if(  find_other_layover( group, start, target, bay>=0 ? loss-1 : 255, bay>=0 ? route.get_count()-splice+16 : 0xFFFFFFFFu,
+				pos, way, other_bay, other_tiles, other_loss, splice>0 ? route.at( splice-1 ) : koord3d::invalid )  ) {
+			// the way starts at the tile it is spliced on
+			route.remove_koord_from( splice );
 			route.append( &way );
 			take_bay( pos, other_bay, LAYOVER_APPROACHING, other_tiles );
 			return;
@@ -8434,7 +8455,7 @@ bool convoi_t::take_bay_at_gate(const vector_tpl<koord3d> &group, const grund_t 
 	uint8 other_loss;
 	// with a bay at our tile, another only if it costs the longer buses fewer places and is not far out of the way
 	const uint32 left = route.get_count() > next_index ? route.get_count() - next_index : 0;
-	if(  schedule_target==koord3d::invalid  &&  next_index < route.get_count()  &&  route.at(next_index)==next->get_pos()
+	if(  next_index < route.get_count()  &&  route.at(next_index)==next->get_pos()  &&  get_layover_splice( next_index )==next_index
 		&&  find_other_layover( group, next->get_pos(), target, bay>=0 ? loss-1 : 255, bay>=0 ? left+16 : 0xFFFFFFFFu,
 			pos, way, other_bay, other_tiles, other_loss )  ) {
 		// the next tile stays the same, only the way after it changes
@@ -8534,6 +8555,11 @@ bool convoi_t::layover_gate(const grund_t *next, uint32 next_index)
 	}
 	vector_tpl<koord3d> group;
 	get_layover_group( layover_pos, owner, group );
+	// only in front of the waiting area it queues for, and past its waypoints: not in front of the waiting bays of
+	// another stop on the way (Pelhřimov, 2026-12-03: a bus for ICOM queued on the bus station's stop tile)
+	if(  !is_at_layover_group( next, group )  ||  get_layover_splice( next_index )!=next_index  ) {
+		return true;
+	}
 	if(  layover_since==0  ) {
 		// arrived in front of the waiting area: in the queue from now on
 		layover_since = nonzero_ticks( welt->get_ticks() );

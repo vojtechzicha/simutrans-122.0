@@ -2501,6 +2501,23 @@ static void cmd_expect_now(const char *pat, const std::string &what, bool wait_t
 	failures++;
 }
 
+// expect_front PATTERN X Y: some matching convoy has its front vehicle on tile X,Y now
+static void cmd_expect_front(const char *pat, int x, int y)
+{
+	std::string seen;
+	FOR(vector_tpl<convoihandle_t>, const cnv, W->convoys()) {
+		if(  cnv->get_vehicle_count()==0  ||  !cnv_matches( cnv, pat )  ) continue;
+		const koord3d p = cnv->front()->get_pos();
+		if(  p.x==x  &&  p.y==y  ) {
+			logf("ok   expect_front %s %d,%d (%s)\n", pat, x, y, cnv->get_name());
+			return;
+		}
+		if(  seen.size()<400  ) seen += std::string(" ") + cnv->get_name() + ": " + p.get_str() + ";";
+	}
+	logf("FAIL expect_front %s %d,%d:%s\n", pat ? pat : "?", x, y, seen.empty() ? " no convoy matches" : seen.c_str());
+	failures++;
+}
+
 // --- regions (documentation/fork-regions-plan.md) ---------------------------------------------
 
 static stadt_t *find_town(const char *name)
@@ -3235,6 +3252,7 @@ static void run_command(std::vector<char *> &a)
 		for(  size_t i=4;  i<a.size();  i++  ) what += std::string(i>4 ? " " : "") + a[i];
 		cmd_expect_heading( I(1), I(2), S(3), what );
 	}
+	else if(  c=="expect_front"  ) cmd_expect_front( S(1), I(2), I(3) );
 	else if(  c=="expect_state"  ||  c=="expect_wait"  ) {
 		std::string what;
 		for(  size_t i=2;  i<a.size();  i++  ) what += std::string(i>2 ? " " : "") + a[i];
