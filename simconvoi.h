@@ -235,6 +235,9 @@ private:
 	 */
 	bool hold_divert;
 
+	/// test harness (offroute): the next drive_to() starts its route a tile ahead of the train
+	bool test_off_front = false;
+
 	/**
 	 * Fork, rail: waiting at a stop for this passing train to go by since passing_hold_since (ticks),
 	 * see rail_vehicle_t::is_held_for_passing_train(); passing_hold_released: done waiting at this
@@ -585,6 +588,9 @@ private:
 	*/
 	bool can_go_alte_richtung();
 
+	/// fork: the route does not start on the front vehicle's tile
+	bool route_off_front() const;
+
 	/**
 	 * remove all track reservations (trains only)
 	 */
@@ -693,6 +699,10 @@ public:
 	void hat_gehalten(halthandle_t halt);
 
 	const route_t* get_route() const { return &route; }
+
+	/// test harness: the next drive_to() leaves its route not starting under the front vehicle, as in the owner's
+	/// game on 4 Dec 2026 (the guard in can_go_alte_richtung() must set the train on it anew)
+	void test_route_off_front() { test_off_front = true; }
 	route_t* access_route() { return &route; }
 
 	const koord3d get_schedule_target() const { return schedule_target; }

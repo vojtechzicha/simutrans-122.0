@@ -24,6 +24,7 @@
 
 #include "../simworld.h"
 #include "../simmenu.h"
+#include "../simmesg.h"
 #include "../simconvoi.h"
 #include "../simline.h"
 #include "../simlinemgmt.h"
@@ -3445,6 +3446,18 @@ static void run_command(std::vector<char *> &a)
 	else if(  c=="expect"  ) cmd_expect( S(1), S(2), S(3), I(4), false );
 	else if(  c=="expect_each"  ) cmd_expect( S(1), S(2), S(3), I(4), true );
 	else if(  c=="expect_stuck"  ) cmd_expect_stuck( S(1), I(2) );
+	else if(  c=="expect_messages"  ) {   // expect_messages TEXT OP N: news messages containing TEXT (one word, _ for a space)
+		std::string t = S(1);
+		for(  size_t i=0;  i<t.size();  i++  ) if(  t[i]=='_'  ) t[i] = ' ';
+		int n = 0;
+		FOR( slist_tpl<message_t::node *>, const m, W->get_message()->get_list() ) {
+			if(  strstr( m->msg, t.c_str() )  ) {
+				n++;
+			}
+		}
+		if(  !compare( n, S(2), I(3) )  ) { logf("FAIL expect_messages %s %s %d: %d\n", S(1), S(2), I(3), n); failures++; }
+		else { logf("ok   expect_messages %s %s %d (%d)\n", S(1), S(2), I(3), n); }
+	}
 	else if(  c=="expect_parkedat"  ) cmd_expect_parkedat( S(1), I(2), I(3), S(4), I(5) );
 	else if(  c=="expect_tracks"  ) cmd_expect_tracks( I(1), I(2), S(3), I(4) );
 	else if(  c=="platforms"  ) cmd_platforms( I(1), I(2) );
@@ -3851,6 +3864,11 @@ static void run_command(std::vector<char *> &a)
 	else if(  c=="rotate"  ) { W->rotate90(); logf("rotated the map\n"); }
 	else if(  c=="delcnv"  ) { convoihandle_t cv = find_cnv( S(1) ); if(  cv.is_bound()  ) { cv->self_destruct(); logf("  [%lld] DELETE %s\n", (long long)W->get_calendar_minutes(), S(1)); } else { logf("ERROR no convoy %s\n", S(1)); failures++; } }
 	// killcnv NAME|id:N: the convoy destroys itself (to take a train out of a locked save)
+	else if(  c=="offroute"  ) {   // offroute NAME: its next route starts a tile ahead of it (the crash of 2026-12-04, convoi_t::can_go_alte_richtung)
+		convoihandle_t cv = find_cnv( S(1) );
+		if(  cv.is_bound()  ) { cv->test_route_off_front(); logf("  [%lld] OFFROUTE %s at %s\n", (long long)W->get_calendar_minutes(), cv->get_name(), cv->front()->get_pos().get_str()); }
+		else { logf("ERROR no convoy %s\n", S(1)); failures++; }
+	}
 	else if(  c=="killcnv"  ) { convoihandle_t cv = find_cnv( S(1) ); if(  cv.is_bound()  ) { logf("  KILL %s\n", cv->get_name()); cv->self_destruct(); W->sync_step( 100, true, false ); W->step(); } }
 	else if(  c=="todepot"  ) { convoihandle_t cv = find_cnv( S(1) ); if(  cv.is_bound()  ) { const char *m = cv->send_to_depot( true ); logf("  [%lld] TODEPOT %s: %s\n", (long long)W->get_calendar_minutes(), S(1), m ? translator::translate(m) : "-"); } else { logf("ERROR no convoy %s\n", S(1)); failures++; } }
 	else if(  c=="stoptype"  ) {   // stoptype LINE IDX TYPE: change the stop type of a line entry

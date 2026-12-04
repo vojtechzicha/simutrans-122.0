@@ -2063,6 +2063,18 @@ sync_result convoi_t::sync_step(uint32 delta_t)
 }
 
 
+// fork: the step of drive_to() that left the route not starting under the front vehicle (read by
+// can_go_alte_richtung() during the vorfahren() right after it)
+static const char *route_off_front_by = NULL;
+
+
+// the route does not start on the front vehicle's tile (a depot start is on it too)
+bool convoi_t::route_off_front() const
+{
+	return anz_vehikel>0  &&  !route.empty()  &&  fahr[0]->get_pos()!=route.front();
+}
+
+
 /**
  * Berechne route von Start- zu Zielkoordinate
  */
@@ -2241,13 +2253,37 @@ bool convoi_t::drive_to()
 				release_claim( true );
 			}
 			if(  route_ok  ) {
+				// which step left the route not starting under the front vehicle, for can_go_alte_richtung()
+				const char *off_by = route_off_front() ? "route search" : NULL;
 				// fork, rail: not out through the throat and back into the next platform
 				avoid_throat_turn();
+				if(  !off_by  &&  route_off_front()  ) {
+					off_by = "avoid_throat_turn";
+				}
 				// fork, bus layover: a bay at the stop the route ends at (may change the route)
 				plan_layover();
+				if(  !off_by  &&  route_off_front()  ) {
+					off_by = "plan_layover";
+				}
 				// fork, coupling: the train we parted from may stand in our way out of the platform
 				pass_standing_partner();
+				if(  !off_by  &&  route_off_front()  ) {
+					off_by = "pass_standing_partner";
+				}
+				if(  test_off_front  &&  route.get_count()>2  ) {
+					// test harness: as if a step above had moved the route on by a tile
+					test_off_front = false;
+					route_t on;
+					for(  uint32 i=1;  i<route.get_count();  i++  ) {
+						on.append( route.at(i) );
+					}
+					route.clear();
+					route.append( &on );
+					off_by = "test";
+				}
+				route_off_front_by = off_by;
 				vorfahren();
+				route_off_front_by = NULL;
 				return true;
 			}
 		}
@@ -3208,7 +3244,19 @@ bool convoi_t::can_go_alte_richtung()
 	// we continue our journey; however later cars need also a correct route entry
 	// eventually we need to add their positions to the convois route
 	koord3d pos = fahr[0]->get_pos();
-	assert(pos == route.front());
+	if(  pos!=route.front()  ) {
+		// fork: stock asserted here, and the game stopped (the owner's game, 4 Dec 2026, a train starting from a stop;
+		// not reproduced). The route does not start under the front vehicle: lay the train out on it anew, as for the
+		// broken convoys above, and say so with what changed the route last (drive_to)
+		const char *by = route_off_front_by ? route_off_front_by : "unknown";
+		dbg->warning( "convoi_t::can_go_alte_richtung()", "%s (id %i): front at %s, route starts at %s (%s) => fixing!",
+			get_name(), self.get_id(), pos.get_str(), route.front().get_str(), by );
+		cbuffer_t buf;
+		buf.printf( translator::translate("%s did not stand where its route starts and was set on it anew (%s)."), get_name(), by );
+		welt->get_message()->add_message( buf, pos.get_2d(), message_t::problems, PLAYER_FLAG | get_owner()->get_player_nr(), fahr[0]->get_base_image() );
+		akt_speed = 8;
+		return false;
+	}
 	if(welt->lookup(pos)->get_depot()) {
 		return false;
 	}
