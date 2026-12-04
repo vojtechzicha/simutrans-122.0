@@ -23,16 +23,18 @@ wagons). It also posts a message under Problems, at the train:
 
 STEP says which part of `drive_to()` first left the route off the train, checked after each of them:
 `route search` (the route as found), `avoid_throat_turn`, `plan_layover`, `pass_standing_partner`; `unknown` if
-none did (then the train moved after them). If the message shows up in the game, the step and the place are where
-to look for the cause.
+none did (then the train moved after them). The app writes no log, and the message can be filtered away, so each
+one also adds a line to `route-fixes.txt` in the user dir (time, calendar minute, train and id, front tile, the
+route's first two tiles, line, step). If that file appears, it is where to start looking for the cause.
 
 ## The rescue save
 
 While the world runs interactively (`arm_rescue` around `welt->interactive()` in `simmain.cc`), a SIGABRT (a failed
 assert, `dbg->fatal`), SIGSEGV, SIGBUS, SIGFPE or SIGILL on the main thread first saves the game in the autosave
 format (zipped, level 1: about 8 s for the owner's 400 MB game, a normal bzip2 save takes about 57 s) to
-`save/rescue-<pak>-<YYYYMMDD-HHMMSS>.sve`, then the game ends as before (the signal is raised again with the
-default handler, so macOS still writes its crash report). `rescue.txt` in the user dir names the file; the next
+`save/rescue-<pak>-<YYYYMMDD-HHMMSS>.sve` in the user dir (a path from `env_t::user_dir`: the current dir need not
+be it), then the game ends as before (the signal is raised again with the default handler, so macOS still writes its
+crash report). `rescue.txt` in the user dir names the file, written only when the save is there; the next
 interactive start shows "The game stopped on an error last time. It was saved just before as ...: load it from the
 load dialog." and removes `rescue.txt` (batch modes leave it).
 
@@ -55,10 +57,14 @@ no `.sve`, `-load` does not find it and the game makes a new world.
 ## Tested
 
 - `tests/scenarios/route_off_front.txt`: the harness command `offroute NAME` (`convoi_t::test_route_off_front`)
-  makes the train's next route start a tile ahead of it, as a step of `drive_to()` might. Three times, on the way to
-  a through stop (a train reversing at an end leaves the function before the check): the train keeps running and
-  three messages say "(test)" (`expect_messages`). With the old assert put back the scenario stops with the owner's
-  "Assertion failed: (pos == route.front())".
-- The rescue on the owner's 15:49 save, interactive with `SDL_VIDEODRIVER=dummy`: `kill -ABRT` wrote
-  `save/rescue-pak128.cs-20261204-204542.sve` and `rescue.txt`, the process ended with 134; the rescue save loads
-  and runs on; a batch run left `rescue.txt`, an interactive start showed the note and removed it.
+  makes the train's routes start a tile ahead of it, as a step of `drive_to()` might, until the guard catches one
+  (a train reversing at an end leaves the function before the check). Three times, with a second train on the line:
+  both keep running, nothing stands still (no reservation left behind), three messages say "(test)"
+  (`expect_messages`) and `route-fixes.txt` has three lines. With the old assert put back the scenario stops with
+  the owner's "Assertion failed: (pos == route.front())".
+- The rescue on the owner's 15:49 save, interactive with `SDL_VIDEODRIVER=dummy`, both with `-singleuser` and as
+  the app has it (user dir apart from the game's folder: `HOME` in a scratch folder, no `-singleuser`): `kill -ABRT`
+  wrote `save/rescue-pak128.cs-<time>.sve` and `rescue.txt` in the user dir, the process ended with 134; the rescue
+  save loads and runs on; a batch run left `rescue.txt`, an interactive start showed the note and removed it.
+- Not tested: a real assert in the release app (only the signal from outside, on the test build), and the Windows
+  build (`signal()` for SIGSEGV catches access violations in the MinGW runtime, no SIGBUS or alarm there).

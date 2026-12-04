@@ -510,7 +510,8 @@ static bool take_last_game(const std::string &autosave_name)
  * is saved once, quickly (the autosave format), to save/rescue-<pak>-<time>.sve, before it ends as before.
  * The world may be broken by then, so the rescue is a new file only: never loaded at start, nothing overwritten,
  * and a second error during it ends the game at once (the handler is reset first; on POSIX an alarm ends a save
- * that hangs). rescue.txt in the user dir names it, and the next start says so (show_rescue_note).
+ * that hangs). rescue.txt in the user dir names it (written only when the save is there), and the next start says so
+ * (show_rescue_note). Paths from env_t::user_dir: the current dir need not be it.
  * Not in batch modes (-forktest, -export, ...) or network games.
  */
 static const char *RESCUE_NOTE = "rescue.txt";
@@ -536,13 +537,20 @@ static void rescue_handler(int sig)
 			if(  !pak.empty()  &&  (pak[pak.length()-1]=='/'  ||  pak[pak.length()-1]=='\\')  ) {
 				pak.erase( pak.length()-1 );
 			}
+			// in the user dir, as the save on quit (the current dir need not be it)
+			const std::string base = env_t::user_dir;
 			const std::string name = "save/rescue-" + pak + "-" + stamp + ".sve";
-			fprintf( stderr, "Simutrans stopped on signal %d: rescue save to %s\n", sig, name.c_str() );
-			dr_mkdir( "save" );
-			w->save( name.c_str(), true, SAVEGAME_VER_NR, true );
-			if(  FILE *f = dr_fopen( RESCUE_NOTE, "wb" )  ) {
-				fprintf( f, "%s\n", name.c_str() );
-				fclose( f );
+			const std::string path = base + name;
+			fprintf( stderr, "Simutrans stopped on signal %d: rescue save to %s\n", sig, path.c_str() );
+			dr_mkdir( (base + "save").c_str() );
+			w->save( path.c_str(), true, SAVEGAME_VER_NR, true );
+			// the note only for a save that is there (a failed one leaves NAME.sve_ at most)
+			if(  FILE *test = dr_fopen( path.c_str(), "rb" )  ) {
+				fclose( test );
+				if(  FILE *f = dr_fopen( (base + RESCUE_NOTE).c_str(), "wb" )  ) {
+					fprintf( f, "%s\n", name.c_str() );
+					fclose( f );
+				}
 			}
 		}
 	}
@@ -570,7 +578,8 @@ static void arm_rescue(bool on)
 // the session before ended on an error and was saved (rescue_handler): say where, once
 static void show_rescue_note()
 {
-	FILE *f = dr_fopen( RESCUE_NOTE, "rb" );
+	const std::string note = std::string( env_t::user_dir ) + RESCUE_NOTE;
+	FILE *f = dr_fopen( note.c_str(), "rb" );
 	if(  f==NULL  ) {
 		return;
 	}
@@ -579,7 +588,7 @@ static void show_rescue_note()
 		name[0] = 0;
 	}
 	fclose( f );
-	dr_remove( RESCUE_NOTE );
+	dr_remove( note.c_str() );
 	size_t len = strlen( name );
 	while(  len>0  &&  (name[len-1]=='\n'  ||  name[len-1]=='\r')  ) {
 		name[--len] = 0;

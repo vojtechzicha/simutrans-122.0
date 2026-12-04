@@ -235,7 +235,7 @@ private:
 	 */
 	bool hold_divert;
 
-	/// test harness (offroute): the next drive_to() starts its route a tile ahead of the train
+	/// test harness (offroute): drive_to() starts its route a tile ahead of the train until the guard catches it
 	bool test_off_front = false;
 
 	/**
@@ -700,7 +700,7 @@ public:
 
 	const route_t* get_route() const { return &route; }
 
-	/// test harness: the next drive_to() leaves its route not starting under the front vehicle, as in the owner's
+	/// test harness: drive_to() leaves its route not starting under the front vehicle until the guard catches it, as in the owner's
 	/// game on 4 Dec 2026 (the guard in can_go_alte_richtung() must set the train on it anew)
 	void test_route_off_front() { test_off_front = true; }
 	route_t* access_route() { return &route; }

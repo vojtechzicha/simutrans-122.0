@@ -1,9 +1,10 @@
 # A train whose new route does not start under its front vehicle (the owner's game, 2026-12-04: the game stopped at
 # assert(pos == route.front()) in convoi_t::can_go_alte_richtung() as a train left a stop; not reproduced on the save).
-# The harness command offroute makes the next route start a tile ahead of the train, as a step of drive_to() might.
+# The harness command offroute makes the train's routes start a tile ahead of it, as a step of drive_to() might, until
+# the guard catches one (a train turning back at an end leaves the function before the check).
 # This tests the guard, not the cause: it fails only as a crash. Expect: the train is set on its route anew and keeps
-# running. Set on the way to the through stop (a train reversing at an end leaves before the check and only clears it),
-# three times, both directions. Nothing stands still.
+# running, three times. A second train on the line runs into nothing the first one left reserved: nothing
+# stands still. route-fixes.txt in the work dir gets a line for each.
 include ../layouts/r18.inc
 line A
 stop 12 40
@@ -13,17 +14,19 @@ stop 68 40
 endline
 vehicles 1Benst162t Passagierwagen Passagierwagen
 convoy 6 41 A
+convoy 6 41 A
 stops on
 stuck
 run 10 0
-offroute A
-run 22 0
-offroute A
-run 23 0
-offroute A
-run 120 0
+offroute A#1
+run 40 0
+offroute A#1
+run 40 0
+offroute A#1
+run 100 0
 stuck
 summary
-expect A stops >= 5
+expect A stops >= 10
+expect_each A stops >= 5
 expect_messages was_set_on_it_anew_(test) >= 3
 expect_stuck <= 0

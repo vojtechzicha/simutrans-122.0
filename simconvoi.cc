@@ -44,6 +44,7 @@
 #include "dataobj/loadsave.h"
 #include "dataobj/translator.h"
 #include "dataobj/environment.h"
+#include "sys/simsys.h"
 
 #include "display/viewport.h"
 
@@ -2271,8 +2272,8 @@ bool convoi_t::drive_to()
 					off_by = "pass_standing_partner";
 				}
 				if(  test_off_front  &&  route.get_count()>2  ) {
-					// test harness: as if a step above had moved the route on by a tile
-					test_off_front = false;
+					// test harness: as if a step above had moved the route on by a tile (until the guard in
+					// can_go_alte_richtung() catches it: a train turning back leaves that before the check)
 					route_t on;
 					for(  uint32 i=1;  i<route.get_count();  i++  ) {
 						on.append( route.at(i) );
@@ -3249,8 +3250,21 @@ bool convoi_t::can_go_alte_richtung()
 		// not reproduced). The route does not start under the front vehicle: lay the train out on it anew, as for the
 		// broken convoys above, and say so with what changed the route last (drive_to)
 		const char *by = route_off_front_by ? route_off_front_by : "unknown";
+		test_off_front = false;
+		// koord3d::get_str() has one buffer: copies
+		const std::string front_at = pos.get_str(), starts_at = route.front().get_str();
+		const std::string next_at = route.get_count()>1 ? route.at(1).get_str() : "-";
 		dbg->warning( "convoi_t::can_go_alte_richtung()", "%s (id %i): front at %s, route starts at %s (%s) => fixing!",
-			get_name(), self.get_id(), pos.get_str(), route.front().get_str(), by );
+			get_name(), self.get_id(), front_at.c_str(), starts_at.c_str(), by );
+		// the app writes no log: one line for each in the user dir, to find the cause from
+		if(  FILE *f = dr_fopen( (std::string( env_t::user_dir ) + "route-fixes.txt").c_str(), "ab" )  ) {
+			char stamp[32];
+			const time_t now = time( NULL );
+			strftime( stamp, sizeof(stamp), "%Y-%m-%d %H:%M:%S", localtime( &now ) );
+			fprintf( f, "%s\tminute %lld\t%s (id %i)\tfront %s\troute starts %s\tnext %s\t%s\t%s\n", stamp, (long long)welt->get_calendar_minutes(),
+				get_name(), self.get_id(), front_at.c_str(), starts_at.c_str(), next_at.c_str(), line.is_bound() ? line->get_name() : "-", by );
+			fclose( f );
+		}
 		cbuffer_t buf;
 		buf.printf( translator::translate("%s did not stand where its route starts and was set on it anew (%s)."), get_name(), by );
 		welt->get_message()->add_message( buf, pos.get_2d(), message_t::problems, PLAYER_FLAG | get_owner()->get_player_nr(), fahr[0]->get_base_image() );
