@@ -18,3 +18,5 @@ start (it happened, 2026-11-29). The fork never deletes it (`take_last_game` in 
 copied): with an autosave, the old `temp-load.sve` goes to `save/backup/autosave-<pak>-previous.sve`; without one,
 `temp-load.sve` of the same pakset is loaded again; if its load did not finish the last time (`temp-load.loading`
 still there), it goes to `save/autosave-<pak>-crashed-<time>.sve` and the game starts without it (no crash loop).
+A session that stops on an error saves itself first to `save/rescue-<pak>-<time>.sve` (never loaded at start; the
+next start says where it is): `crash-rescue.md`.

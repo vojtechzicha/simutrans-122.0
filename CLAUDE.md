@@ -196,6 +196,9 @@ Road:
 - `stand-bays.md`: loading stands off the lane (`standbay` flag), roles of bays, Pelhřimov layout lessons.
 
 Map and tools:
+- `crash-rescue.md`: an error (assert, crash) in a running game saves it first to `save/rescue-<pak>-<time>.sve`
+  (`arm_rescue` in `simmain.cc`, never loaded at start); a train whose route does not start under it is set on it anew
+  with a message naming the step of `drive_to` that moved it (was an assert, 4 Dec 2026, cause open).
 - `reassign-city.md`: moving buildings to another town.
 - `landscaping.md`: level, raise, lower, ramp, smooth, gentle area tools (`bauer/landscaper.*`).
 

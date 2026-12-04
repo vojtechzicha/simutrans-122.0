@@ -14,6 +14,11 @@
 #include <string>
 #include <time.h>
 #include <new>
+#include <signal.h>
+#include <thread>
+#ifndef _WIN32
+#include <unistd.h>
+#endif
 
 #include "pathes.h"
 
@@ -495,6 +500,96 @@ static bool take_last_game(const std::string &autosave_name)
 	dbg->warning( "take_last_game()", "no %s (the last session did not save on quit), loading %s again", autosave_name.c_str(), TEMP_LOAD );
 	mark_loading();
 	return true;
+}
+
+
+/*
+ * Fork: a rescue save when the game stops on an error. A failed assert (abort) or a crash ended the session
+ * without its save on quit, so the play since the last save was lost (the owner's game, 4 Dec 2026: 13 minutes).
+ * While the world runs interactively, on SIGABRT, SIGSEGV, SIGBUS, SIGFPE and SIGILL in the main thread the game
+ * is saved once, quickly (the autosave format), to save/rescue-<pak>-<time>.sve, before it ends as before.
+ * The world may be broken by then, so the rescue is a new file only: never loaded at start, nothing overwritten,
+ * and a second error during it ends the game at once (the handler is reset first; on POSIX an alarm ends a save
+ * that hangs). rescue.txt in the user dir names it, and the next start says so (show_rescue_note).
+ * Not in batch modes (-forktest, -export, ...) or network games.
+ */
+static const char *RESCUE_NOTE = "rescue.txt";
+static volatile sig_atomic_t rescue_armed = 0;
+static volatile sig_atomic_t rescue_running = 0;
+static std::thread::id main_thread_id;
+
+static void rescue_handler(int sig)
+{
+	signal( sig, SIG_DFL );
+	if(  rescue_armed  &&  !rescue_running  &&  std::this_thread::get_id()==main_thread_id  ) {
+		rescue_running = 1;
+#ifdef SIGALRM
+		signal( SIGALRM, SIG_DFL );
+		alarm( 180 );
+#endif
+		karte_t *const w = world();
+		if(  w  &&  !w->is_destroying()  &&  !env_t::networkmode  ) {
+			char stamp[32];
+			const time_t now = time( NULL );
+			strftime( stamp, sizeof(stamp), "%Y%m%d-%H%M%S", localtime( &now ) );
+			std::string pak = env_t::objfilename;
+			if(  !pak.empty()  &&  (pak[pak.length()-1]=='/'  ||  pak[pak.length()-1]=='\\')  ) {
+				pak.erase( pak.length()-1 );
+			}
+			const std::string name = "save/rescue-" + pak + "-" + stamp + ".sve";
+			fprintf( stderr, "Simutrans stopped on signal %d: rescue save to %s\n", sig, name.c_str() );
+			dr_mkdir( "save" );
+			w->save( name.c_str(), true, SAVEGAME_VER_NR, true );
+			if(  FILE *f = dr_fopen( RESCUE_NOTE, "wb" )  ) {
+				fprintf( f, "%s\n", name.c_str() );
+				fclose( f );
+			}
+		}
+	}
+	raise( sig );
+}
+
+
+// while the world runs interactively: an error saves it first (rescue_handler)
+static void arm_rescue(bool on)
+{
+	if(  on  &&  main_thread_id==std::thread::id()  ) {
+		main_thread_id = std::this_thread::get_id();
+		signal( SIGABRT, rescue_handler );
+		signal( SIGSEGV, rescue_handler );
+		signal( SIGFPE, rescue_handler );
+		signal( SIGILL, rescue_handler );
+#ifdef SIGBUS
+		signal( SIGBUS, rescue_handler );
+#endif
+	}
+	rescue_armed = on;
+}
+
+
+// the session before ended on an error and was saved (rescue_handler): say where, once
+static void show_rescue_note()
+{
+	FILE *f = dr_fopen( RESCUE_NOTE, "rb" );
+	if(  f==NULL  ) {
+		return;
+	}
+	char name[256] = "";
+	if(  fgets( name, sizeof(name), f )==NULL  ) {
+		name[0] = 0;
+	}
+	fclose( f );
+	dr_remove( RESCUE_NOTE );
+	size_t len = strlen( name );
+	while(  len>0  &&  (name[len-1]=='\n'  ||  name[len-1]=='\r')  ) {
+		name[--len] = 0;
+	}
+	if(  len==0  ) {
+		return;
+	}
+	char buf[512];
+	snprintf( buf, sizeof(buf), translator::translate( "The game stopped on an error last time.\nIt was saved just before as %s:\nload it from the load dialog." ), name );
+	create_win( new news_img( buf ), w_info, magic_none );
 }
 
 
@@ -1674,6 +1769,9 @@ DBG_MESSAGE("simmain","loadgame file found at %s",path.c_str());
 		snprintf( buf, sizeof(buf), translator::translate( "Loading the last game did not finish last time.\nIt is kept as %s." ), autosave_note.c_str() );
 		create_win( new news_img( buf ), w_info, magic_none );
 	}
+	if(  !batch_mode  ) {
+		show_rescue_note();
+	}
 	while(  !env_t::quit_simutrans  ) {
 		// play next tune?
 		check_midi();
@@ -1706,8 +1804,10 @@ DBG_MESSAGE("simmain","loadgame file found at %s",path.c_str());
 		dbg->message("simmain()", "Running world, pause=%i, fast forward=%i ... ", welt->is_paused(), welt->is_fast_forward() );
 		loadgame = ""; // only first time
 
-		// run the loop
+		// run the loop (an error in it saves the game first: rescue_handler)
+		arm_rescue( true );
 		welt->interactive(quit_month);
+		arm_rescue( false );
 
 		new_world = true;
 		welt->get_message()->get_message_flags(&env_t::message_flags[0], &env_t::message_flags[1], &env_t::message_flags[2], &env_t::message_flags[3]);
