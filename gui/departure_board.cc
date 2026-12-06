@@ -195,6 +195,58 @@ void board_names_t::get_line_number(cbuffer_t &buf, const char *line_name)
 }
 
 
+uint8 board_names_t::split_line_number(const char *number, char parts[][LINE_PART_LEN])
+{
+	uint8 n = 0;
+	const char *p = number;
+	while(  true  ) {
+		const char *end = strchr( p, '/' );
+		const char *b = skip_spaces( p );
+		const char *e = end ? end : p + strlen( p );
+		while(  e > b  &&  e[-1] == ' '  ) {
+			e--;
+		}
+		// a part begins with a letter (Czech ones too): Ex1/1 is a line variant, 100242/243 two licence numbers
+		if(  e == b  ||  n == MAX_LINE_PARTS  ||  !(is_alpha( *b )  ||  (uint8)*b >= 0x80)  ) {
+			n = 0;
+			break;
+		}
+		const size_t len = min( (int)(e - b), LINE_PART_LEN - 1 );
+		memcpy( parts[n], b, len );
+		parts[n][len] = 0;
+		n++;
+		if(  end == NULL  ) {
+			break;
+		}
+		p = end + 1;
+	}
+	if(  n < 2  ) {
+		tstrncpy( parts[0], number, LINE_PART_LEN );
+		return 1;
+	}
+	return n;
+}
+
+
+const char *board_names_t::get_line_part_now(const char *number, char *buf, size_t size, bool slow)
+{
+	if(  strchr( number, '/' ) == NULL  ) {
+		return number;
+	}
+	char parts[MAX_LINE_PARTS][LINE_PART_LEN];
+	const uint8 n = split_line_number( number, parts );
+	if(  n < 2  ) {
+		return number;
+	}
+	uint32 turn = dr_time() / LINE_TURN_MS;
+	if(  slow  ) {
+		turn /= 2;
+	}
+	tstrncpy( buf, parts[turn % n], size );
+	return buf;
+}
+
+
 void board_names_t::get_line_category(cbuffer_t &buf, const char *line_name)
 {
 	const char *code, *bracket;
@@ -1768,6 +1820,21 @@ uint32 gui_departure_board_view_t::get_badge_color(waytype_t wt)
 }
 
 
+scr_coord_val gui_departure_board_view_t::get_line_text_width(const char *number)
+{
+	if(  strchr( number, '/' ) == NULL  ) {
+		return proportional_string_width( number );
+	}
+	char parts[board_names_t::MAX_LINE_PARTS][board_names_t::LINE_PART_LEN];
+	const uint8 n = board_names_t::split_line_number( number, parts );
+	scr_coord_val w = 0;
+	for(  uint8 i = 0;  i < n;  i++  ) {
+		w = max( w, proportional_string_width( parts[i] ) );
+	}
+	return w;
+}
+
+
 void gui_departure_board_view_t::format_time(cbuffer_t &buf, const row_t &row) const
 {
 	const sint64 t = is_train_board() ? row_time( row.scheduled, row.expected ) : row.expected;
@@ -1804,7 +1871,7 @@ void gui_departure_board_view_t::measure_row(const row_t &r, bool &any_via)
 		buf.printf( translator::translate(train ? "+%d min" : "+%d"), (int)r.delay );
 	}
 	const scr_coord_val dw = proportional_string_width( buf );
-	const scr_coord_val lw = s.line_number[0] ? proportional_string_width( s.line_number ) + 2*pad : 0;
+	const scr_coord_val lw = s.line_number[0] ? get_line_text_width( s.line_number ) + 2*pad : 0;
 	const scr_coord_val destw = proportional_string_width( s.destination );
 	const scr_coord_val pw = r.platform_number[0] ? proportional_string_width( r.platform_number ) + 2*pad : 0;
 	any_via |= s.via[0] != 0;
@@ -2022,15 +2089,19 @@ void gui_departure_board_view_t::draw(scr_coord offset)
 			display_proportional_clip_rgb( cx[dc] + cw[dc], ty, buf, ALIGN_RIGHT, delay_col, true );
 		}
 
-		// the line number on a badge: inverted on the train board, in the colour of the vehicle type on the other
+		// the line number on a badge: inverted on the train board, in the colour of the vehicle type on the other;
+		// several numbers ("Ex1/R62") in turn, on a badge as wide as the widest (a coupled pair: a turn of two)
 		if(  s.line_number[0]  ) {
 			const int lc = train ? 2 : 0;
-			const scr_coord_val bw = proportional_string_width( s.line_number ) + 2*pad;
+			const scr_coord_val tw = get_line_text_width( s.line_number );
+			const scr_coord_val bw = tw + 2*pad;
+			char part[board_names_t::LINE_PART_LEN];
+			const char *number = board_names_t::get_line_part_now( s.line_number, part, sizeof(part), rows[i].alt >= 0 );
 			const waytype_t wt = s.line.is_bound() ? s.line->get_schedule()->get_waytype() : s.cnv->get_schedule()->get_waytype();
 			const PIXVAL badge_bg = train ? text_col : rgb( badge_color( wt ) );
 			const PIXVAL badge_text = train ? bg : rgb( 0xFFFFFF );
 			display_fillbox_wh_clip_rgb( cx[lc], ty - 1, bw, LINESPACE + 2, badge_bg, true );
-			display_proportional_clip_rgb( cx[lc] + pad, ty, s.line_number, ALIGN_LEFT, badge_text, true );
+			display_proportional_clip_rgb( cx[lc] + pad + (tw - proportional_string_width( number )) / 2, ty, number, ALIGN_LEFT, badge_text, true );
 		}
 
 		if(  train  ) {
@@ -2228,10 +2299,14 @@ static scr_coord_val draw_line_badge(scr_coord_val x, scr_coord_val y, const cha
 		return 0;
 	}
 	const scr_coord_val pad = D_H_SPACE;
-	const scr_coord_val w = proportional_string_width( number ) + 2*pad;
+	const scr_coord_val tw = gui_departure_board_view_t::get_line_text_width( number );
+	const scr_coord_val w = tw + 2*pad;
 	if(  draw  ) {
+		// several numbers ("Ex1/R62") in turn, as on the boards
+		char part[board_names_t::LINE_PART_LEN];
+		const char *shown = board_names_t::get_line_part_now( number, part, sizeof(part) );
 		display_fillbox_wh_clip_rgb( x, y - 1, w, LINESPACE + 2, train ? rgb( TRAIN_TEXT ) : rgb( badge_color( wt ) ), true );
-		display_proportional_clip_rgb( x + pad, y, number, ALIGN_LEFT, train ? rgb( TRAIN_BG ) : rgb( 0xFFFFFF ), true );
+		display_proportional_clip_rgb( x + pad + (tw - proportional_string_width( shown )) / 2, y, shown, ALIGN_LEFT, train ? rgb( TRAIN_BG ) : rgb( 0xFFFFFF ), true );
 	}
 	return w;
 }

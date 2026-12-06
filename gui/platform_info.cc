@@ -230,9 +230,13 @@ void gui_platform_view_t::draw(scr_coord offset)
 		}
 		if(  dep.line_number[0]  ) {
 			// the board's badge: inverted on the train look
-			const scr_coord_val bw = proportional_string_width( dep.line_number ) + 2 * D_H_SPACE;
+			// several numbers ("Ex1/R62") in turn, as on the board
+			const scr_coord_val tw = gui_departure_board_view_t::get_line_text_width( dep.line_number );
+			const scr_coord_val bw = tw + 2 * D_H_SPACE;
+			char part[board_names_t::LINE_PART_LEN];
+			const char *number = board_names_t::get_line_part_now( dep.line_number, part, sizeof(part) );
 			display_fillbox_wh_clip_rgb( x, y - 1, bw, LINESPACE + 2, rgb( TRAIN_TEXT ), true );
-			display_proportional_clip_rgb( x + D_H_SPACE, y, dep.line_number, ALIGN_LEFT, rgb( TRAIN_BG ), true );
+			display_proportional_clip_rgb( x + D_H_SPACE + (tw - proportional_string_width( number )) / 2, y, number, ALIGN_LEFT, rgb( TRAIN_BG ), true );
 		}
 		if(  dep.status[0]  ) {
 			display_proportional_clip_rgb( pos.x + w - 6, y, dep.status, ALIGN_RIGHT, rgb( dep.late ? TRAIN_DELAY : TRAIN_VIA ), true );

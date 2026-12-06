@@ -160,7 +160,7 @@ Timetables and passengers:
 - `crowding.md`: standing and overcrowded passengers, `missed_connection`, revenue by load.
 - `boarded-transfer.md`: passengers move to the train that leaves first (`take_boarded_passengers`).
 - `departure-board.md`: the stop window's train / other / freight boards, names (`board_names_t`), learned running
-  times, board texts per schedule entry, destination signs (`convoy_sign_t`).
+  times, board texts per schedule entry (`Ex1/R62`: two line numbers shown in turn), destination signs (`convoy_sign_t`).
 - `platforms.md`: platform model (`simplatform.*`), numbers, cards on the map, the Platforms tab, boards' track column,
   marker conversion, platform display and track sign objects.
 - `station-far-reach.md`: houses with no stop in the Reach use their nearest stop (`dataobj/station_reach.cc`).

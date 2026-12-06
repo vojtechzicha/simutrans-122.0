@@ -37,6 +37,26 @@ public:
 	/// the train category the line name starts with (Os041/1 -> Os), empty if none
 	static void get_line_category(cbuffer_t &buf, const char *line_name);
 
+	enum {
+		MAX_LINE_PARTS = 4,
+		LINE_PART_LEN = 32,
+		LINE_TURN_MS = 3000   ///< as the platform displays' destination and vias
+	};
+
+	/**
+	 * Fork: a line number of a train that is two lines at once ("Ex1/R62", "S70/P2") is shown a number at a time.
+	 * Splits number at '/' when every part begins with a letter ("Ex1/1" and "100242/243" stay whole), at most
+	 * MAX_LINE_PARTS; returns the number of parts, 1 if it stays whole (then parts[0] is number).
+	 */
+	static uint8 split_line_number(const char *number, char parts[][LINE_PART_LEN]);
+
+	/**
+	 * The part of number shown now: they take turns every LINE_TURN_MS on one clock. slow: a turn of two, for a
+	 * row that already alternates (a coupled pair, the display's destination and vias), so every combination shows.
+	 * Returns number itself when it is not split, else buf.
+	 */
+	static const char *get_line_part_now(const char *number, char *buf, size_t size, bool slow = false);
+
 	/// the train number at the start of the convoy name (R 802 "Moravan": ... -> R 802 Moravan),
 	/// else the convoy id
 	static void get_train_number(cbuffer_t &buf, convoihandle_t cnv);
@@ -90,6 +110,9 @@ public:
 
 	/// fork: the colour of a line badge of a vehicle type on the other board (0xRRGGBB)
 	static uint32 get_badge_color(waytype_t wt);
+
+	/// fork: the width of the text of a line badge: its widest part when it shows several numbers in turn
+	static scr_coord_val get_line_text_width(const char *number);
 
 public:
 	enum { PLATFORM_PLANNED = 0, PLATFORM_CONFIRMED = 1, PLATFORM_CHANGED = 2 };

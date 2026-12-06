@@ -70,6 +70,24 @@ a body); `scrolly_departure` still wraps the passenger board, so `halt_info_t::r
   empty Enter keeps it. The entry list shows `{line S22, to Brno hl.n.}` / `{no line number}`. They are part of the schedule string (escaped `%2C`, `%7C`, `%25`; an empty last
   field counts) and of `operator==`, not of `same_except_board` (a text edit resets no delay, anchor or learned
   running time). Used by the boards (`fill_stream_texts`), the sign and the hover sign (`convoy_sign_t`).
+- Two line numbers in turn (2026-12-06, no save change): a train that is two lines at once on part of its way (the
+  Ex1 trains are also ODIS R62 between Ostrava-Svinov and Návsí; S70/P2 around Hořovice) gets the line text
+  `Ex1/R62` from the stop where that starts, and Auto (or its own number) where it ends. Real SŽ boards show only
+  Ex1; the owner wanted both. A `/` splits only when every part begins with a letter (`Ex1/1`, `100242/243` stay
+  whole), at most 4 parts (`board_names_t::split_line_number`). The badge shows the parts in turn every 3 s on one
+  clock with the platform displays' destination and vias (`get_line_part_now`, `LINE_TURN_MS`), as wide as the
+  widest part with the text centred (`get_line_text_width`), so nothing else on the row moves: both boards, the
+  convoy window sign and the hover sign (`draw_line_badge`), the platform window. A row that already alternates
+  (a coupled pair's 1/2, 2/2; the display's destination and vias) changes the number every other turn, so each
+  train shows each number. The cards and track signs do not switch: a member, so a chip, per part
+  (`split_member` in `simplatform.cc`), which the export lists too. The string stays one text everywhere else
+  (schedule list `{line Ex1/R62}`, export `board.line`); the Line number label's tooltip says how. Name headers
+  with a comma (`[S31,S36]`) are not split: all 14 such lines of the owner's game set board texts at their stops,
+  so the header never reaches a board. Scenario `platforms_switch_number` (the chips); the switching itself was
+  seen on a copy of the owner's save through throwaway harness screenshots: Karviná hl.n. (Ex1 and R62 in turn on
+  the Ostravan and Kysučan rows, S2 and S4 unchanged), Ostrava-Svinov (EC 145 to Čadca switches, the Ostravan to
+  Praha shows Ex1), Hořovice (the existing S70/P2 of Os170 switches; cards show P2 and S70 chips), the convoy
+  window of R 340 Kysučan.
 - Drawn by hand: a blue train board (time, train, line badge, destination with vias below, delay) and a
   dark amber board for the others (coloured line badge, destination and vias, "5 min" up to an hour,
   delay; listed by when they leave, the train board by the timetable). Rebuilt once a calendar minute (or when lines or convoys come or go); clicking a row opens

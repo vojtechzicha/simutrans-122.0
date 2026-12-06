@@ -597,6 +597,10 @@ void schedule_gui_t::init(schedule_t* schedule_, player_t* player, convoihandle_
 			board_buf[k][0] = 0;
 			input_board[k].set_text( board_buf[k], sizeof(board_buf[k]) );
 			input_board[k].set_width( k == schedule_entry_t::BOARD_LINE ? 84 : 180 );
+			if(  k == schedule_entry_t::BOARD_LINE  ) {
+				// a train that is two lines at once: the boards show the numbers in turn
+				lb_board[k].set_tooltip( translator::translate("Several numbers in turn: Ex1/R62") );
+			}
 			input_board[k].add_listener( this );
 			cont_board.add_component( &input_board[k] );
 			bt_board_auto[k].init( button_t::roundbox_state, "Auto" );

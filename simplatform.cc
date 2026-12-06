@@ -800,6 +800,25 @@ static void add_member(platform_t *p, halthandle_t next, const char *next_name, 
 }
 
 
+// a line number of several in turn ("Ex1/R62", board_names_t::split_line_number) is a member, so a chip, for each: the
+// cards stand still and show both
+static void split_member(const platform_member_t &m, vector_tpl<platform_member_t> &out)
+{
+	out.clear();
+	char parts[board_names_t::MAX_LINE_PARTS][board_names_t::LINE_PART_LEN];
+	const uint8 n = m.numbered ? board_names_t::split_line_number( m.number, parts ) : 1;
+	if(  n < 2  ) {
+		out.append( m );
+		return;
+	}
+	for(  uint8 i = 0;  i < n;  i++  ) {
+		platform_member_t part = m;
+		tstrncpy( part.number, parts[i], lengthof(part.number) );
+		out.append( part );
+	}
+}
+
+
 static void build_rows(haltestelle_t *halt, vector_tpl<platform_t *> &list);
 
 
@@ -1258,7 +1277,12 @@ void platforms_t::add_lines(haltestelle_t *halt, vector_tpl<platform_t *> &list)
 				const halthandle_t next_halt = haltestelle_t::get_halt( schedule->entries[next].pos, owner );
 				cbuffer_t next_name;
 				board_names_t::get_stop_name( next_name, next_halt->get_name(), train, train ? train_town : town );
-				add_member( list[pi], next_halt, next_name, departure_dir( list[pi], schedule, i, next, line ), m );
+				const ribi_t::ribi out = departure_dir( list[pi], schedule, i, next, line );
+				vector_tpl<platform_member_t> parts;
+				split_member( m, parts );
+				FOR( vector_tpl<platform_member_t>, const &part, parts ) {
+					add_member( list[pi], next_halt, next_name, out, part );
+				}
 				departs_t d;
 				d.line = line;
 				d.platform = pi;
@@ -1302,12 +1326,16 @@ void platforms_t::add_lines(haltestelle_t *halt, vector_tpl<platform_t *> &list)
 		else {
 			first_word( m.number, lengthof(m.number), a.line->get_name() );
 		}
-		bool listed = false;
-		FOR( vector_tpl<platform_member_t>, const &o, p->arrivals ) {
-			listed |= same_member( o, m );
-		}
-		if(  !listed  ) {
-			p->arrivals.append( m );
+		vector_tpl<platform_member_t> parts;
+		split_member( m, parts );
+		FOR( vector_tpl<platform_member_t>, const &part, parts ) {
+			bool listed = false;
+			FOR( vector_tpl<platform_member_t>, const &o, p->arrivals ) {
+				listed |= same_member( o, part );
+			}
+			if(  !listed  ) {
+				p->arrivals.append( part );
+			}
 		}
 	}
 

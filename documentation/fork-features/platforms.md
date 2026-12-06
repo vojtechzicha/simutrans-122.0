@@ -108,7 +108,8 @@ list lines at stops. All four phases of the plan are in (cards, numbers, boards,
   stand of the stop. The game draws the whole panel or plate and the text (`display_objects` in
   `gui/platform_cards.cc`, overlay pass, normal zoom and closer, every stop on the screen in any card view): a 3x5
   LED font with Czech, Polish and German accents, stepping a pixel down per two along (up on north-south platforms);
-  the display a row per platform of its tile (number, time, line, destination or vias in turn every 3 s, the delay
+  the display a row per platform of its tile (number, time, line (`Ex1/R62`: the numbers in turn every other 3 s, see
+  departure-board.md), destination or vias in turn every 3 s, the delay
   when late; `get_next_platform_departure`, cached a minute for 64 stops, rebuilt when the stop's platforms change, at most 4 rebuilds per 250 ms), the sign its number and three lines.
   Placeholder art: `steam-fork.sh platforms` builds `fork-platform-objects.pak` into the pakset folder. Seen at
   Hranice (owner's save) and on the test layout with the placeholder pak as an add-on (`-addons`, harness

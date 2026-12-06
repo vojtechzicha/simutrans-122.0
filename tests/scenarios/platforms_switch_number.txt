@@ -1,0 +1,26 @@
+# A train that is two lines at once (2026-12-06): Ex1 trains between Ostrava-Svinov and Návsí are also R62, so the
+# owner types "Ex1/R62" as the board text; boards and signs show the numbers in turn, the cards a chip for each.
+# A slash splits only when every part begins with a letter: "S7/1" (a line variant) stays one chip. Layout
+# tests/layouts/platforms.inc, as platforms_board_number: line SF boards at Street 24,40 twice with the same next stop,
+# first as Ex1/R62, then as S7/1. Expect three chips there: Ex1, R62 and S7/1.
+include ../layouts/platforms.inc
+waydesc Road_050
+station CZR-Stops-ODIS_Bus-Empty-L 21 40
+station CZR-Stops-ODIS_Bus-Empty-L 22 40
+station CZR-Stops-ODIS_Bus-Empty-L 23 40
+station CZR-Stops-ODIS_Bus-Empty-L 24 40
+vehicles CZ-ODIS-SOR_BN95-Green
+busline SF
+stop 24 40 0 0 R
+boardline Ex1/R62
+stop 25 46 0 0 R
+stop 10 43 0 0 R
+stop 24 40 0 0 R
+boardline S7/1
+stop 25 46 0 0 R
+stop 10 43 0 0 R
+endline
+convoy 11 38 SF 1
+run 10 0
+platforms 24 40
+expect_lines 24 40 E Ex1,R62,S7/1>South

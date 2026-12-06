@@ -1176,13 +1176,28 @@ static void slope_box(scr_coord_val x, scr_coord_val y, scr_coord_val w, scr_coo
 
 
 // an inverted box (number or line) of LED text at x, the text's capitals at y; returns its width
-static scr_coord_val led_box(scr_coord_val x, scr_coord_val y, scr_coord_val x0, sint8 slope, const char *text, PIXVAL box, PIXVAL col)
+static scr_coord_val led_box(scr_coord_val x, scr_coord_val y, scr_coord_val x0, sint8 slope, const char *text, PIXVAL box, PIXVAL col, scr_coord_val text_w = -1)
 {
-	const scr_coord_val w = led_width( text ) + 2;
+	// text_w: as wide as that, the text centred (a line number of several in turn keeps its box)
+	const scr_coord_val lw = led_width( text );
+	const scr_coord_val w = max( lw, text_w ) + 2;
 	for(  scr_coord_val c = 0;  c < w;  c++  ) {
 		display_fillbox_wh_clip_rgb( x + c, y - 1 + slope_off( x + c - x0, slope ), 1, 7, box, true );
 	}
-	led_draw( x + 1, y, x0, slope, text, col, x + w );
+	led_draw( x + 1 + (w - 2 - lw) / 2, y, x0, slope, text, col, x + w );
+	return w;
+}
+
+
+// the LED width of a line number: its widest part when it shows several in turn
+static scr_coord_val led_line_width(const char *number)
+{
+	char parts[board_names_t::MAX_LINE_PARTS][board_names_t::LINE_PART_LEN];
+	const uint8 n = board_names_t::split_line_number( number, parts );
+	scr_coord_val w = 0;
+	for(  uint8 i = 0;  i < n;  i++  ) {
+		w = max( w, led_width( parts[i] ) );
+	}
 	return w;
 }
 
@@ -1212,7 +1227,7 @@ static void draw_display(scr_coord_val gx, scr_coord_val gy, sint8 slope, haltha
 	const PIXVAL late = rgb( rail ? 0xFFD030 : 0xFF5A3C );
 	const PIXVAL frame = rgb( 0x2A2A2A );
 	const PIXVAL edge = rgb( 0x4A4A4A );
-	const bool via_turn = (dr_time() / 3000) & 1;
+	const bool via_turn = (dr_time() / board_names_t::LINE_TURN_MS) & 1;
 	const scr_coord_val w = 96;
 	const scr_coord_val n = platforms.get_count();
 	const scr_coord_val h = 3 + 8 * n;
@@ -1239,8 +1254,13 @@ static void draw_display(scr_coord_val gx, scr_coord_val gy, sint8 slope, haltha
 			continue;
 		}
 		x = led_draw( x, ty, x0, slope, dep.time, text, right ) + 3;
-		if(  dep.line_number[0]  &&  x + led_width( dep.line_number ) + 2 < right  ) {
-			x += led_box( x, ty, x0, slope, dep.line_number, text, bg ) + 3;
+		if(  dep.line_number[0]  ) {
+			// several numbers ("Ex1/R62") in turn: a turn of two, so each shows with the destination and with the vias
+			const scr_coord_val lw = led_line_width( dep.line_number );
+			if(  x + lw + 2 < right  ) {
+				char part[board_names_t::LINE_PART_LEN];
+				x += led_box( x, ty, x0, slope, board_names_t::get_line_part_now( dep.line_number, part, sizeof(part), true ), text, bg, lw ) + 3;
+			}
 		}
 		if(  via_turn  &&  dep.via[0]  ) {
 			led_draw( x, ty, x0, slope, dep.via, dim, right );
