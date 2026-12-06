@@ -12,6 +12,7 @@
  */
 
 #include "fork_test_harness.h"
+#include "fork_town_restore.h"
 #include <stdio.h>
 #include <string.h>
 #include <stdlib.h>
@@ -3823,6 +3824,10 @@ static void run_command(std::vector<char *> &a)
 	else if(  c=="res"  ) cmd_res( I(1), I(2), I(3), I(4) );
 	else if(  c=="save"  ) { W->save( S(1), false, env_t::savegame_version_str, true ); logf("saved %s\n", S(1)); }
 	else if(  c=="saveas"  ) { W->save( S(1), false, S(2), true ); logf("saved %s as %s\n", S(1), S(2)); }
+	// fork: a deleted town back from an older save (tests/fork_town_restore.cc); the name may have spaces
+	else if(  c=="towncapture"  ) { std::string n; for(  size_t i=2;  i<a.size();  i++  ) n += std::string(i>2 ? " " : "") + a[i]; if(  !town_capture( S(1), n.c_str(), logf )  ) failures++; }
+	else if(  c=="townrestore"  ) { if(  !town_restore( S(1), S(2)  &&  !strcmp( S(2), "apply" ), logf )  ) failures++; }
+	else if(  c=="townverify"  ) { if(  !town_verify( S(1), logf )  ) failures++; }
 	else if(  c=="load"  ) { if(  W->load( S(1) )  ) { PL = W->get_active_player(); watch.clear(); logf("loaded %s\n", S(1)); } else { logf("ERROR load %s\n", S(1)); failures++; } }
 	else if(  c=="raise"  ) {   // raise x0 y0 x1 y1: raise every grid point in the box once
 		for(  int y=I(2);  y<=I(4);  y++  ) for(  int x=I(1);  x<=I(3);  x++  ) {

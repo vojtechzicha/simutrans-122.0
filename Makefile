@@ -533,6 +533,7 @@ SOURCES += simmenu.cc
 SOURCES += simmesg.cc
 SOURCES += simobj.cc
 SOURCES += tests/fork_test_harness.cc
+SOURCES += tests/fork_town_restore.cc
 SOURCES += simplan.cc
 SOURCES += simskin.cc
 SOURCES += simsound.cc

@@ -33,6 +33,7 @@
     <ClCompile Include="$(MSBuildThisFileDirectory)simloadingscreen.cc" />
     <ClCompile Include="$(MSBuildThisFileDirectory)simmain.cc" />
     <ClCompile Include="$(MSBuildThisFileDirectory)tests\fork_test_harness.cc" />
+    <ClCompile Include="$(MSBuildThisFileDirectory)tests\fork_town_restore.cc" />
     <ClCompile Include="$(MSBuildThisFileDirectory)simmem.cc" />
     <ClCompile Include="$(MSBuildThisFileDirectory)simmenu.cc" />
     <ClCompile Include="$(MSBuildThisFileDirectory)simmesg.cc" />
@@ -372,6 +373,7 @@
     <ClInclude Include="$(MSBuildThisFileDirectory)simloadingscreen.h" />
     <ClInclude Include="$(MSBuildThisFileDirectory)simmain.h" />
     <ClInclude Include="$(MSBuildThisFileDirectory)tests\fork_test_harness.h" />
+    <ClInclude Include="$(MSBuildThisFileDirectory)tests\fork_town_restore.h" />
     <ClInclude Include="$(MSBuildThisFileDirectory)simmem.h" />
     <ClInclude Include="$(MSBuildThisFileDirectory)simmenu.h" />
     <ClInclude Include="$(MSBuildThisFileDirectory)simmesg.h" />

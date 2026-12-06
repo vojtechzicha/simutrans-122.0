@@ -184,6 +184,7 @@ are described in documentation/fork-features/, feature by feature; rebuild them 
   `expect_villages`, `expect_hall`, `expect_hallnamed`, `expect_nearest`, `marklimits`/`expect_limits`,
   `expect_placeholder(s)`, `removehall(named)`, `villagereassign`, `townreassign`, `newvillage`, `villagetool`,
   `expect_shown`, `expect_boxvillage`, `stopin`, `expect_stopname`, `renametown`, `expect_townshown`, `minisnap`.
+  A deleted town back from an older save: `towncapture FILE NAME...`, `townrestore FILE [apply]`, `townverify FILE` (`documentation/fork-features/save-tools.md`).
   Road listings of a box on any save: `roads X0 Y0 X1 Y1` (grid and tiles in the log), `roadsjson X0 Y0 X1 Y1 FILE`. `killcnv NAME|id:N` takes a train out (to test whether a locked save runs on without it). `offroute NAME` makes the train's routes start a tile ahead of it until the guard catches one (the guard in `can_go_alte_richtung`, `documentation/fork-features/crash-rescue.md`); `expect_messages TEXT OP N` counts the news messages that contain TEXT (`_` for a space). Details in
   `documentation/fork-features/villages.md`.
 - Bay platforms: trains turning back take bays, through trains do not (`bay_t1`-`bay_t9`).

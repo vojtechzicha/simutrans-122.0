@@ -83,6 +83,9 @@ public:
 	void rotate90() OVERRIDE;
 
 	void add_alter(uint32 a);
+	// fork: the construction time as it was (restoring a town from an older save)
+	void set_insta_zeit(uint32 t) { insta_zeit = t; }
+	uint32 get_insta_zeit() const { return insta_zeit; }
 
 	void set_fab(fabrik_t *fd);
 	void set_stadt(stadt_t *s);

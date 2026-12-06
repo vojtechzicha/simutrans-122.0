@@ -46,3 +46,26 @@ start (it happened, 2026-11-29). The fork never deletes it (`take_last_game` in 
 copied): with an autosave, the old `temp-load.sve` goes to `save/backup/autosave-<pak>-previous.sve`; without one,
 `temp-load.sve` of the same pakset is loaded again; if its load did not finish the last time (`temp-load.loading`
 still there), it goes to `save/autosave-<pak>-crashed-<time>.sve` and the game starts without it (no crash loop).
+
+## Putting a deleted town back (`towncapture`, `townrestore`, `townverify`)
+
+Removing a town hall with the remove tool removes the whole town (`karte_t::remove_city`: every house, the town hall and
+the village halls; roads, stops and lines stay). When an older save still has the town but the game went on since, three
+harness commands (`tests/fork_town_restore.cc`) copy it over, run with `-load NAME -forktest SCRIPT` on copies of the saves
+in a scratch work dir (`-use_workdir -singleuser`, see `tests/README.md`):
+
+- `towncapture FILE NAME...` on the older save writes the town through `stadt_t::rdwr` (history, limits, growth,
+  villages, target factories) and every tile of its buildings (building, tile index, construction time, owner, village,
+  ground type, slope and grid height under it, text on the tile) and the factories that send it workers.
+- `townrestore FILE [apply]` on the newer save first lists every tile where something is in the way now (a building,
+  way, stop, depot, other text or object; trees, bushes and the village name a removed hall leaves on its tile are no
+  obstacle), and builds nothing unless all are free. With `apply`: `add_city`, the ground as it was (foundations, height,
+  slope), the buildings with their old construction time and no construction pit, `add_gebaeude_to_stadt` in load order
+  (villages kept), `stadt_t::finish_rd`, the town and village labels, the factories' target cities, regions refreshed.
+- `townverify FILE` compares the town on the loaded map with the file, tile by tile; run it again after reloading the
+  written save.
+
+First use, 6 Dec 2026: Uhlířské Janovice (15,576 citizens, 1,002 tiles, 14 villages) deleted by a misclick between the
+09:58 and 11:05 autosaves; captured from 09:58, restored into 11:05, 0 differences after reload. An export of the result
+compared with a control (the 11:05 save loaded and saved unchanged) differed only in running state (vehicle positions and
+their month's figures), every other town, factory, region, line, stop and marker the same.
