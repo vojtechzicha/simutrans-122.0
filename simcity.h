@@ -145,6 +145,8 @@ private:
 	koord lo, ur;          // max size of housing area
 	koord last_center;
 	bool  has_low_density; // in this case extend borders by two
+	/// fork, villages: tiles of the core's buildings (village 0), the ones that make the limits; see recalc_city_size
+	uint32 core_tiles;
 
 	bool allow_citygrowth; // town can be static and will grow (true by default)
 
@@ -634,6 +636,8 @@ public:
 
 	/// the village (hall and buildings) moves to another town, under a new id there; returns the new id
 	uint16 move_village_to( uint16 id, stadt_t *to );
+	/// the limits again, after buildings changed village (only the core makes them)
+	void refresh_limits() { recalc_city_size(); }
 
 public:
 	/// fork, regions: the region of this city (0 = none) and where it came from (region_manager_t::source_t)

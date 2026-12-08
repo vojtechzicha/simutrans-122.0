@@ -1,7 +1,7 @@
 # Reassigning buildings to another town (fork feature, no save change)
 
-A town has no stored boundary: its limits (`lo`/`ur`) are the bounding box of its buildings (+2 when
-sparse, `recalc_city_size`), rebuilt on load, and that box is also where it grows (`stadt_t::build`)
+A town has no stored boundary: its limits (`lo`/`ur`) are the bounding box of its core's buildings (+2 when
+sparse, `recalc_city_size`; village halls and, since 8 Dec 2026, the villages' houses do not count: `villages.md`), rebuilt on load, and that box is also where it grows (`stadt_t::build`)
 and what `find_nearest_city` checks. Which town a building belongs to is saved per building
 (`gebaeude_t` city index), so changing the membership changes the limits for good without a format
 change. The city window's "Reassign buildings" button (pressed while active) selects

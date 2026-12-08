@@ -27,8 +27,9 @@ expect_hallnamed Hořejší Lhota
 expect_hallnamed Dolní Ves
 expect_hallnamed Daleká
 expect_nearest Alpha
-# the far hall (90 tiles out) leaves the limits as they were
-expect_limits Alpha
+# the far hall (90 tiles out) does not stretch the limits; since 8 Dec 2026 only the core makes them (the houses
+# that joined a village left them)
+expect_corelimits Alpha
 villageinfo Alpha
 save villages_a
 load villages_a

@@ -683,6 +683,9 @@ int simu_main(int argc, char** argv)
 			"                     on a road piece with no connection) become village halls; revert:\n"
 			"                     back to placeholders; -villages-report FILE (default villages.tsv);\n"
 			"                     only with -saveas, else a dry run (dataobj/villages.h)\n"
+			" -borders PLAN       towns and villages by the real borders (tools/borders/run.sh writes\n"
+			"                     PLAN); -borders-report FILE (default borders-report.tsv); only with\n"
+			"                     -saveas, else a dry run (dataobj/villages.h)\n"
 			" -forktest SCRIPT    runs the test script (on -load NAME or a world it builds), log in\n"
 			"                     SCRIPT.log, quits with exit code 1 on a failure (tests/README.md)\n"
 			" -freeplay           play with endless money\n"
@@ -743,7 +746,8 @@ int simu_main(int argc, char** argv)
 	const char *forktest_filename = gimme_arg(argc, argv, "-forktest", 1);
 	const char *regions_filename = gimme_arg(argc, argv, "-regions", 1);
 	const char *villages_mode = gimme_arg(argc, argv, "-villages", 1);
-	const bool batch_mode = export_filename != NULL  ||  saveas_filename != NULL  ||  rename_filename != NULL  ||  strip_parking_mode != NULL  ||  platform_markers_mode != NULL  ||  forktest_filename != NULL  ||  regions_filename != NULL  ||  villages_mode != NULL;
+	const char *borders_filename = gimme_arg(argc, argv, "-borders", 1);
+	const bool batch_mode = export_filename != NULL  ||  saveas_filename != NULL  ||  rename_filename != NULL  ||  strip_parking_mode != NULL  ||  platform_markers_mode != NULL  ||  forktest_filename != NULL  ||  regions_filename != NULL  ||  villages_mode != NULL  ||  borders_filename != NULL;
 	int exit_code = 0;
 
 #ifdef __BEOS__
@@ -1684,6 +1688,13 @@ DBG_MESSAGE("simmain","loadgame file found at %s",path.c_str());
 				}
 				else {
 					dbg->error( "simmain()", "-villages %s: convert or revert", villages_mode );
+					may_save = false;
+				}
+			}
+			if(  borders_filename  ) {
+				// fork, real borders: without -saveas this is a dry run: the report lists every change but the houses'
+				const char *report = gimme_arg(argc, argv, "-borders-report", 1);
+				if(  village_tools_t::apply_plan( welt, borders_filename, report ? report : "borders-report.tsv", saveas_filename == NULL ) == 0  ) {
 					may_save = false;
 				}
 			}

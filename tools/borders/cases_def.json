@@ -1,0 +1,11 @@
+[
+ {"id":"benesov","title":"Benešov, Vlašim, Votice, Mladá Vožice","box":[2540,2420,3040,2900],"px":2},
+ {"id":"praha","title":"Praha: 22 districts","box":[2290,1900,2810,2310],"px":2,"praha":true},
+ {"id":"praha-jv","title":"Praha south-east: Petrovice, Kunratice, Šeberov","box":[2560,2080,2760,2230],"px":5,"praha":true},
+ {"id":"brno","title":"Brno, Šlapanice and Kuřim","box":[4300,3090,4780,3500],"px":2,"praha":true},
+ {"id":"ostrava","title":"Ostrava, Frýdek-Místek, Frýdlant, Karviná","box":[5900,2300,6460,2860],"px":1.6,"praha":true},
+ {"id":"kladno","title":"Kladno and Slaný","box":[1910,1650,2210,2010],"px":2.5},
+ {"id":"steti","title":"Štětí, Roudnice and Litoměřice","box":[2300,1270,2600,1700],"px":2},
+ {"id":"pardubice","title":"Pardubice, Přelouč and Chrudim","box":[3330,1930,3860,2240],"px":2,"praha":true},
+ {"id":"zbiroh","title":"Zbiroh, Hořovice, Rokycany","box":[1700,2260,2040,2800],"px":2}
+]

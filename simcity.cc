@@ -623,8 +623,10 @@ void stadt_t::add_gebaeude_to_stadt(const gebaeude_t* gb, bool ordered)
 		}
 		// no update of city limits
 		// as has_low_density may depend on the order the buildings list is filled
-		// fork, villages: halls stand where the real villages are, often far out: they do not stretch the limits
-		if (!ordered  &&  !hall) {
+		// fork, villages: halls stand where the real villages are, often far out, and since the real borders (8 Dec
+		// 2026) a town's villages spread over its whole POU or ORP: only the core makes the limits
+		if (!ordered  &&  !hall  &&  village == 0) {
+			core_tiles += size.x * size.y;
 			// check borders
 			pruefe_grenzen(pos);
 			if(size!=koord(1,1)) {
@@ -807,6 +809,7 @@ void stadt_t::remove_village( uint16 id )
 			gb->set_village( nearest_village( gb->get_pos().get_2d() ) );
 		}
 	}
+	recalc_city_size();
 }
 
 
@@ -833,6 +836,7 @@ void stadt_t::assign_villages_by_distance( const vector_tpl<uint16> *only )
 			}
 		}
 	}
+	recalc_city_size();
 }
 
 
@@ -1051,7 +1055,7 @@ void stadt_t::pruefe_grenzen(koord k)
 	// as has_low_density may depend on the order the buildings list is filled
 	if(  has_low_density  ) {
 		// has extra wide borders => change density calculation
-		has_low_density = (buildings.get_count()<10  ||  (buildings.get_count()*100l)/(abs(ur.x-lo.x-4)*abs(ur.y-lo.y-4)+1) > min_building_density);
+		has_low_density = (core_tiles<10  ||  (core_tiles*100l)/(abs(ur.x-lo.x-4)*abs(ur.y-lo.y-4)+1) > min_building_density);
 		if(!has_low_density)  {
 			// full recalc needed due to map borders ...
 			recalc_city_size();
@@ -1059,7 +1063,7 @@ void stadt_t::pruefe_grenzen(koord k)
 		}
 	}
 	else {
-		has_low_density = (buildings.get_count()<10  ||  (buildings.get_count()*100l)/((ur.x-lo.x)*(ur.y-lo.y)+1) > min_building_density);
+		has_low_density = (core_tiles<10  ||  (core_tiles*100l)/((ur.x-lo.x)*(ur.y-lo.y)+1) > min_building_density);
 		if(has_low_density)  {
 			// wide borders again ..
 			lo -= koord(2,2);
@@ -1114,16 +1118,19 @@ void stadt_t::recalc_city_size()
 	// as has_low_density may depend on the order the buildings list is filled
 	lo = pos;
 	ur = pos;
+	core_tiles = 0;
 	FOR(weighted_vector_tpl<gebaeude_t*>, const i, buildings) {
-		// fork, villages: nor do the halls
-		if (i->get_tile()->get_desc()->get_type() != building_desc_t::headquarters  &&  !i->get_tile()->get_desc()->is_village_hall()) {
+		// fork, villages: nor do the halls, nor the buildings of the villages (only the core makes the limits: the
+		// villages lie where the real ones are, over the town's whole POU or ORP, see villages.md)
+		if (i->get_tile()->get_desc()->get_type() != building_desc_t::headquarters  &&  !i->get_tile()->get_desc()->is_village_hall()  &&  i->get_village() == 0) {
 			koord const& gb_pos = i->get_pos().get_2d();
 			lo.clip_max(gb_pos);
 			ur.clip_min(gb_pos);
+			core_tiles++;
 		}
 	}
 
-	has_low_density = (buildings.get_count()<10  ||  (buildings.get_count()*100l)/((ur.x-lo.x)*(ur.y-lo.y)+1) > min_building_density);
+	has_low_density = (core_tiles<10  ||  (core_tiles*100l)/((ur.x-lo.x)*(ur.y-lo.y)+1) > min_building_density);
 	if(  has_low_density  ) {
 		// wider borders for faster growth of sparse small towns
 		lo -= koord(2,2);
@@ -1433,6 +1440,7 @@ stadt_t::stadt_t(player_t* player, koord pos, sint32 citizens) :
 
 	// fork, regions: a new town belongs to the region of its tile
 	next_village_id = 0;
+	core_tiles = 0;
 	ring_count = 0;
 	region = region_manager_t::get_at( pos );
 	region_source = region_manager_t::FROM_MAP;
@@ -1554,6 +1562,7 @@ stadt_t::stadt_t(loadsave_t* file) :
 	region = 0;
 	region_source = region_manager_t::FROM_MAP;
 	next_village_id = 0;
+	core_tiles = 0;
 
 	rdwr(file);
 }

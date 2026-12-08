@@ -1,0 +1,54 @@
+# Real borders (documentation/fork-features/villages.md "Real borders", the owner's go-ahead 8 Dec 2026): a plan
+# from tools/borders (here written by the scenario) renames, deletes and moves villages, builds new ones and puts
+# houses into other towns and villages (-borders PLAN, village_tools_t::apply_plan). A dry run changes nothing. Only
+# the core makes a town's limits: houses that go into a village leave them, and the limits follow when a village
+# changes (before 8 Dec every house of the town counted, so a town whose villages lie over its whole POU or ORP would
+# have stretched its limits over all of it and grown houses there).
+newworld 200 200
+town Alpha 40 40 3000
+town Beta 150 150 2000
+newvillage Alpha 56 40
+villagetool N New village = Horka
+newvillage Alpha 140 162
+villagetool N New village = Kopec
+newvillage Alpha 40 70
+villagetool N New village = Zmizela
+expect_villages Alpha 3
+expect_villages Beta 0
+expect_corelimits Alpha
+expect_corelimits Beta
+planreset borders-plan.tsv
+planline borders-plan.tsv rename %Kopec Kopecek
+planline borders-plan.tsv delete %Zmizela
+planline borders-plan.tsv move %Kopec @Beta
+planline borders-plan.tsv new nv1 150 140 @Beta Dolni
+# the west half of Alpha goes into Horka (a village of its own town), the east of Beta into the new Dolni
+planbox borders-plan.tsv Alpha 20 20 39 60 Alpha h%Horka
+planbox borders-plan.tsv Beta 151 130 175 175 Beta n:nv1
+# a house line that cannot apply: no house there
+planline borders-plan.tsv house 1 1 @Alpha core
+borders borders-plan.tsv dry
+expect_villages Alpha 3
+expect_villages Beta 0
+expect_hallnamed Kopec
+borders borders-plan.tsv
+expect_villages Alpha 1
+expect_villages Beta 2
+expect_hallnamed Kopecek
+expect_hallnamed Dolni
+expect_hallnamed Horka
+expect_boxvillage 20 20 39 60 Horka
+expect_boxvillage 151 130 175 175 Dolni
+villageinfo Alpha
+villageinfo Beta
+# the houses in villages left the limits: they are the core's box
+expect_corelimits Alpha
+expect_corelimits Beta
+save borders_a
+load borders_a
+expect_villages Alpha 1
+expect_villages Beta 2
+expect_boxvillage 20 20 39 60 Horka
+expect_boxvillage 151 130 175 175 Dolni
+expect_corelimits Alpha
+expect_corelimits Beta

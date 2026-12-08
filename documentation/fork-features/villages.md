@@ -28,6 +28,11 @@ a town around a village hall; it does not change where passengers go (it counts 
 - It does not stretch the town's limits (`pruefe_grenzen` and `recalc_city_size` leave halls out, like headquarters):
   the real villages often lie far out (232 of the owner's 1,476 placeholders outside their town's limits, 88 over 50
   tiles), and the limits are where the town grows and what `find_nearest_city` looks at.
+- Since 8 Dec 2026 neither do the villages' houses: only the core (village 0) makes the limits (`core_tiles` counts
+  its tiles for the density test; `refresh_limits` after `assign_villages_by_distance`, `remove_village`, the reassign
+  tool and a plan). With the real borders a town's villages lie over its whole POU or ORP: counted, they would have
+  stretched Benešov's limits over about 400 x 330 tiles, and the town grows houses anywhere in its limits. A house the
+  town builds takes the nearest hall, so one nearer a village hall than the town hall stays out of the limits too.
 
 ## Converting the placeholders (`dataobj/villages.*`, `village_tools_t`)
 - A placeholder: a public service marker on a road piece with no connection (`road_ribi` 0). Kept (with the reason
@@ -124,3 +129,42 @@ leaves the limits alone; save/load and rotation; tearing a hall down; revert giv
 `expect_villages TOWN N`, `villageinfo TOWN`, `newvillage_tree TOWN X Y` (a tree on the tile first), `expect_hall X Y`, `expect_hallnamed NAME`, `expect_nearest TOWN`,
 `marklimits`/`expect_limits TOWN`, `expect_placeholder X Y 0|1`, `expect_placeholders N`, `removehall X Y`,
 `removehallnamed NAME`. (`koord::get_str` returns one static buffer: one call per printf.)
+
+## Real borders (8 Dec 2026)
+The owner asked for every town's and village's houses as in reality, so that new building follows the real borders
+(only houses matter; empty land may stay wrong). His rules: a house goes to the town of its real obec; else to the
+town of its obec's POU seat ("obce s pověřeným obecním úřadem count"); else of its ORP seat; a village whose obec has
+neither seat on the map is deleted; every obec with houses and no hall gets a village; Praha splits by správní obvod
+into Praha 1–22 and its městské části (Praha-Petrovice ...) are villages, as Brno's and Ostrava's were already.
+- `tools/borders/` works it out (`run.sh` does every step on a copy): the save's houses (harness `buildingdump`),
+  the export (villages, towns), RÚIAN from `../administrative-maps` (obce, POU, ORP with their seats) and `fetch.py`
+  (katastrální území, Praha's správní obvody, městské části of the split cities, POU seats), and the owner's
+  calibration anchors from `../simutrans-map/tools/corridor/anchors.json` (stops matched to real stops). `analyze.py`
+  fits the real map onto the game (piecewise affine over 8,341 points: 7,328 anchors, the halls and towns matched by
+  name, with typos and accents allowed within 15 km; a left-out point lands 2.7 tiles off in the middle case in
+  Bohemia, 8.9 in Moravia, where there are no anchors), puts every house in its obec, katastrální území and městská
+  část, and every hall in the obec of its name. `cases.py` drew the review page
+  (https://claude.ai/artifact/XGEB4Z1EgFemGm8NrNmzLm).
+- `plan.py` writes the plan with the owner's choices on that page: the 33 halls of unbuilt ORPs go (Adamov [BK], a
+  POU seat itself, stays); east of tile x 4266 (Moravia) only whole villages move, no house by position and no new
+  village (the fit is too loose there: it put 1,071 houses of Brno's městské části outside Brno); a piece of a
+  settlement of 5 houses or fewer, all within 4 tiles of the border, follows the rest; no new village below 5 houses
+  (those go to the nearest village of their town); the 25 hall names that matched only through a typo or an accent
+  get the real spelling (code kept). A new village is named after its obec or městská část, and its hall stands on
+  the nearest free flat tile to the house nearest the middle of its houses, by a road if one is within 12 tiles;
+  `write_village_codes` adds the okres code to a repeated name. Town halls stay in their core.
+- `-borders PLAN [-borders-report FILE] -saveas OUT` (`village_tools_t::apply_plan`, dry run without `-saveas`): lines
+  `rename HX HY NAME`, `delete HX HY`, `move HX HY TX TY`, `new KEY X Y TX TY NAME`, `house X Y TX TY core|h:HX,HY|n:KEY`
+  (halls by their tile, towns by their town hall's), applied in that order; then every town's limits, the target
+  lists of the towns that changed, the codes and the destination rings. The report has a line for every operation
+  but the houses that applied.
+- `check.py` compares a `buildingdump` of the result with the plan. On a copy of the owner's game of 8 Dec (146,933
+  houses, 1,482 halls): 33 deleted, 650 moved, 25 renamed, 229 new villages (16,717 houses), 255 sliver houses kept
+  with their settlement, 47,106 houses in another town and 18,254 in another village of their town; 146,760 houses as
+  planned, 5 not: "Domek_1" houses the town lists at a tile that holds only a road (an old inconsistency of the save,
+  left as it is).
+- Tests: `tests/scenarios/real_borders.txt` (rename, delete, move, new, houses into a village of the own town and of
+  another town's new village, a line that fails, dry run, limits from the core, save/load). Harness: `planreset FILE`,
+  `planline FILE OP TOKENS...` (`@TOWN` its town hall's x, y; `%VILLAGE` the hall's; `h%VILLAGE` a house line's
+  reference), `planbox FILE TOWN X0 Y0 X1 Y1 TOTOWN REF`, `borders FILE [dry] [N]`, `expect_corelimits TOWN`,
+  `buildingdump FILE`, `tileobjs X Y`.

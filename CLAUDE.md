@@ -78,7 +78,7 @@ origin, so push `main` first. Details (NTFS-like folder sorting for doubled obje
 Batch modes on a loaded game, each quits when done (headless on macOS: `SDL_VIDEODRIVER=dummy -nosound -nomidi`):
 `-export FILE.json` (format in `tools/saveviewer/README.md`, viewer `tools/saveviewer/index.html`; keep the JSON keys
 stable, exporter and viewer are one format), `-rename LIST.tsv`, `-strip-parking ...`, `-platform-markers ...`,
-`-regions FILE`, `-villages convert|revert`, `-saveas OUT.sve [-saveversion 0.122.0]` (without `-saveas` the edits are
+`-regions FILE`, `-villages convert|revert`, `-borders PLAN`, `-saveas OUT.sve [-saveversion 0.122.0]` (without `-saveas` the edits are
 dry runs; an older version turns village halls back into placeholders), `-forktest SCRIPT`. Details:
 `documentation/fork-features/save-tools.md`; Windows wrappers in `tools/windows/steam-fork.sh`.
 The running game serves the viewer live at http://localhost:13390/ (`network/live_server.*`, main thread, snapshot built in
@@ -177,7 +177,8 @@ Timetables and passengers:
   (`stadt_t::recalc_rings`, `region_share`, the town window's Destinations tab). Plan: `fork-regions-plan.md`.
 - `villages.md`: village halls (`building_desc_t::village_hall`, half the town hall), buildings by nearest hall
   (`gebaeude_t::village`), the placeholder conversion (`dataobj/villages.*`, `-villages convert|revert`), names with
-  a code by hand ("Lhota [BN]": hidden on the map, kept in stop names; `stadt_t::get_full_name`).
+  a code by hand ("Lhota [BN]": hidden on the map, kept in stop names; `stadt_t::get_full_name`); only the core makes a
+  town's limits; real borders (obec, POU, ORP; Praha by správní obvod) from `tools/borders/run.sh` and `-borders PLAN`.
 - `stop-names.md`: names stay on the first tile, "Move name" tool.
 - `convoy-names.md`: ids shown only for duplicate names.
 

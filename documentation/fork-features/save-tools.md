@@ -2,7 +2,9 @@
 
 Regions and villages have their own batch modes: `-regions FILE` (`documentation/fork-features/regions.md`: seeds the
 tree and the land once; after that they are edited in the game's Regions window) and
-`-villages convert|revert` (`villages.md`); like the others they are dry runs with a report unless `-saveas` is given.
+`-villages convert|revert` (`villages.md`), and `-borders PLAN` puts towns and villages on the real borders
+(`villages.md` "Real borders", plan from `tools/borders/run.sh`); like the others they are dry runs with a report
+unless `-saveas` is given.
 `-saveas` with a `-saveversion` before 0.122.21 turns the village halls back into placeholders first.
 
 `simutrans -load NAME -export FILE.json` loads a game with the normal loader, writes a JSON dump

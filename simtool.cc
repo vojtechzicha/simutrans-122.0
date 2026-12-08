@@ -2256,6 +2256,10 @@ const char *tool_reassign_city_t::do_work( player_t *player, const koord3d &star
 			}
 		}
 	}
+	// fork, villages: only the core makes the limits
+	FOR( vector_tpl<stadt_t *>, const c, changed ) {
+		c->refresh_limits();
+	}
 	if(  changed.get_count() > 1  ) {
 		stadt_t::update_targets_after_reassign( changed );
 	}

@@ -41,6 +41,17 @@ public:
 
 	/// every village back to a placeholder (for a save in a version without villages); returns the number
 	static uint32 revert( karte_t *welt );
+
+	/**
+	 * Applies a plan of towns and villages worked out from the real borders (tools/borders, documentation/fork-
+	 * features/villages.md "Real borders"). Tab-separated lines, in this order of effect whatever their order in
+	 * the file: "rename HX HY NAME" (the village whose hall is at HX,HY), "delete HX HY" (the hall is torn down),
+	 * "move HX HY TX TY" (the village goes to the town whose town hall is at TX,TY), "new KEY X Y TX TY NAME" (a hall
+	 * on the nearest free flat tile to X,Y, a road beside it if there is one within 12 tiles), "house X Y TX TY V"
+	 * (the building whose first tile is X,Y goes to that town, into V: "core", "h:HX,HY" or "n:KEY"). Every line's
+	 * result goes to the report. @p dry_run changes nothing. Returns the number of lines that would apply or did.
+	 */
+	static uint32 apply_plan( karte_t *welt, const char *plan_path, const char *report_path, bool dry_run );
 };
 
 #endif

@@ -3349,6 +3349,52 @@ static void cmd_villagereassign(const char *town, const std::string &village, in
 }
 
 // newvillage TOWN X Y: the town window's New village tool on the nearest free flat tile; its name is "New village"
+// --- real borders (village_tools_t::apply_plan, documentation/fork-features/villages.md "Real borders") ---------
+// a plan token: @TOWN is the town hall's "x<tab>y", %VILLAGE the hall's "x<tab>y", h%VILLAGE "h:x,y"; else as it is
+static std::string plan_token(const std::string &t)
+{
+	char buf[64];
+	if(  t.size() > 1  &&  t[0] == '@'  ) {
+		stadt_t *s = find_town( t.c_str() + 1 );
+		if(  s  ) { sprintf( buf, "%d\t%d", s->get_pos().x, s->get_pos().y ); return buf; }
+	}
+	const bool ref = t.size() > 2  &&  t[0] == 'h'  &&  t[1] == '%';
+	if(  ref  ||  (t.size() > 1  &&  t[0] == '%')  ) {
+		const stadt_t::village_t *v = village_named( t.substr( ref ? 2 : 1 ), NULL );
+		if(  !v  ) { logf("ERROR plan: no village %s\n", t.c_str()); failures++; return t; }
+		sprintf( buf, ref ? "h:%d,%d" : "%d\t%d", v->hall.x, v->hall.y );
+		return buf;
+	}
+	return t;
+}
+
+// expect_corelimits TOWN: the limits are the box of the core's houses (and the town hall), 2 more when sparse
+static void cmd_expect_corelimits(const char *town)
+{
+	stadt_t *s = find_town( town );
+	if(  !s  ) return;
+	koord lo = s->get_pos(), ur = s->get_pos();
+	int core = 0, village = 0, out = 0;
+	FOR( weighted_vector_tpl<gebaeude_t*>, const gb, s->get_city_buildings() ) {
+		if(  gb->is_village_hall()  ) continue;
+		const koord k = gb->get_pos().get_2d();
+		if(  gb->get_village()  ) {
+			village++;
+			if(  k.x < s->get_linksoben().x  ||  k.y < s->get_linksoben().y  ||  k.x > s->get_rechtsunten().x  ||  k.y > s->get_rechtsunten().y  ) out++;
+			continue;
+		}
+		core++;
+		lo.clip_max( k ); ur.clip_min( k );
+	}
+	const koord l = s->get_linksoben(), u = s->get_rechtsunten();
+	const bool exact = l == lo  &&  u == ur;
+	const bool wide = l == lo - koord( 2, 2 )  &&  u == ur + koord( 2, 2 );
+	const bool ok = exact  ||  wide;
+	const std::string a = l.get_str(), b = u.get_str(), c = lo.get_str(), d = ur.get_str();
+	logf("%s expect_corelimits %s: %s-%s, core box %s-%s (%d core tiles, %d village tiles, %d of them outside)\n", ok ? "ok  " : "FAIL", town, a.c_str(), b.c_str(), c.c_str(), d.c_str(), core, village, out);
+	if(  !ok  ) failures++;
+}
+
 static void cmd_newvillage(const char *town, int x, int y)
 {
 	stadt_t *s = find_town( town );
@@ -3861,6 +3907,73 @@ static void run_command(std::vector<char *> &a)
 			logf("%s citybadge %s: %s\n", ok ? "ok  " : "FAIL", S(1), ok ? "picking" : "no window");
 			if(  !ok  ) failures++;
 		}
+	}
+	else if(  c=="tileobjs"  ) {   // tileobjs X Y: every ground of the tile with its objects (type, town of a building)
+		const planquadrat_t *pl = W->access( koord( I(1), I(2) ) );
+		for(  uint8 i = 0;  pl  &&  i < pl->get_boden_count();  i++  ) {
+			const grund_t *gr = pl->get_boden_bei( i );
+			logf("tileobjs %d,%d ground %u z %d typ %d kartenboden %d objs %u\n", I(1), I(2), i, gr->get_pos().z, gr->get_typ(), gr->ist_karten_boden(), gr->obj_count());
+			for(  uint8 j = 0;  j < gr->obj_count();  j++  ) {
+				const obj_t *o = gr->obj_bei( j );
+				const gebaeude_t *gb = obj_cast<gebaeude_t>( o );
+				logf("  obj %u typ %d %s%s\n", j, o->get_typ(), gb ? gb->get_tile()->get_desc()->get_name() : "", gb  &&  gb->get_stadt() ? " (town)" : "");
+			}
+		}
+	}
+	else if(  c=="planreset"  ) {   // planreset FILE: an empty plan
+		FILE *f = fopen( S(1), "w" ); if(  f  ) fclose( f );
+		logf("planreset %s\n", S(1));
+	}
+	else if(  c=="planline"  ) {   // planline FILE OP TOKENS...: one line of a plan (plan_token)
+		std::string line;
+		for(  size_t i = 2;  i < a.size();  i++  ) line += std::string( i > 2 ? "\t" : "" ) + plan_token( a[i] );
+		FILE *f = fopen( S(1), "a" ); if(  f  ) { fprintf( f, "%s\n", line.c_str() ); fclose( f ); }
+		logf("planline %s\n", line.c_str());
+	}
+	else if(  c=="planbox"  ) {   // planbox FILE TOWN X0 Y0 X1 Y1 TOTOWN REF: a house line for each house of TOWN in the box
+		stadt_t *s = find_town( S(2) );
+		stadt_t *to = find_town( S(7) );
+		const std::string ref = plan_token( S(8) ? S(8) : "core" );
+		int n = 0;
+		FILE *f = fopen( S(1), "a" );
+		for(  int y = I(4);  f  &&  s  &&  to  &&  y <= I(6);  y++  ) for(  int x = I(3);  x <= I(5);  x++  ) {
+			gebaeude_t *gb = building_at( x, y );
+			if(  !gb  ||  gb->get_stadt() != s  ||  gb->is_townhall()  ||  gb->is_village_hall()  ||  gb->get_first_tile() != gb  ) continue;
+			fprintf( f, "house\t%d\t%d\t%d\t%d\t%s\n", x, y, to->get_pos().x, to->get_pos().y, ref.c_str() );
+			n++;
+		}
+		if(  f  ) fclose( f );
+		logf("planbox %s %s: %d houses to %s %s\n", S(1), S(2), n, S(7), ref.c_str());
+	}
+	else if(  c=="borders"  ) {   // borders FILE [dry] [N]: apply a plan (a dry run changes nothing); N: lines that must apply
+		const bool dry = S(2)  &&  !strcmp( S(2), "dry" );
+		const char *want = dry ? S(3) : S(2);
+		std::string report = std::string( S(1) ) + ".report.tsv";
+		const uint32 n = village_tools_t::apply_plan( W, S(1), report.c_str(), dry );
+		const bool ok = !want  ||  n == (uint32)atoi( want );
+		logf("%s borders %s%s: %u lines\n", ok ? "ok  " : "FAIL", S(1), dry ? " dry" : "", n);
+		if(  !ok  ) failures++;
+	}
+	else if(  c=="expect_corelimits"  ) cmd_expect_corelimits( S(1) );
+	else if(  c=="buildingdump"  ) {   // buildingdump FILE: every town building tile (x y town village hall first level desc), for tools/borders
+		FILE *f = fopen( S(1) ? S(1) : "buildings.tsv", "w" );
+		int n = 0;
+		if(  f  ) {
+			fprintf( f, "x\ty\ttown\ttown_x\ttown_y\tvillage\thall\tfirst_x\tfirst_y\tlevel\tdesc\tvillage_x\tvillage_y\tvillage_name\n" );
+			FOR( weighted_vector_tpl<stadt_t*>, const st, W->get_cities() ) {
+				FOR( weighted_vector_tpl<gebaeude_t*>, const gb, st->get_city_buildings() ) {
+					const koord p = gb->get_pos().get_2d();
+					const koord f0 = gb->get_first_tile()->get_pos().get_2d();
+					const stadt_t::village_t *v = gb->get_village() ? st->get_village( gb->get_village() ) : NULL;
+					fprintf( f, "%d\t%d\t%s\t%d\t%d\t%u\t%d\t%d\t%d\t%d\t%s\t%d\t%d\t%s\n", p.x, p.y, st->get_full_name(), st->get_pos().x, st->get_pos().y,
+						gb->get_village(), gb->is_village_hall() ? 1 : 0, f0.x, f0.y, gb->get_tile()->get_desc()->get_level(), gb->get_tile()->get_desc()->get_name(),
+						v ? v->hall.x : -1, v ? v->hall.y : -1, st->get_village_name( gb->get_village() ) );
+					n++;
+				}
+			}
+			fclose( f );
+		}
+		logf("buildingdump: %d tiles\n", n);
 	}
 	else if(  c=="townregions"  ) {   // townregions: every town with its town hall and region path
 		FOR( weighted_vector_tpl<stadt_t*>, const st, W->get_cities() ) {
