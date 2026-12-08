@@ -84,6 +84,7 @@ private:
 	uint8 board_tab_kind[gui_departure_board_view_t::MAX_KINDS];
 	uint8 board_kinds;    ///< bits of the kinds the tabs were made for
 	uint8 board_shown;    ///< the kind shown
+	button_t open_board;  ///< fork: the stop's boards in the web browser, large and live (network/live_server.h)
 
 	// halt connections plane
 	gui_halt_detail_t *halt_detail;
@@ -127,6 +128,9 @@ public:
 
 	/// fork, platforms: opens the stop's window on the Platforms tab with the cursor in that platform's number
 	static void focus_platform(halthandle_t halt, koord3d anchor, uint8 dir);
+
+	/// fork: opens the stop's window on the Departure board tab (the test harness's framesnap halt:ID)
+	static void show_departure_board(halthandle_t halt);
 
 	virtual ~halt_info_t();
 

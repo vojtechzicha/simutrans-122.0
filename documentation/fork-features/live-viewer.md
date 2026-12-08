@@ -14,6 +14,13 @@ The save viewer (`tools/saveviewer`, see `save-tools.md`) can be opened from the
 
 Opened from a file, the viewer is as before; `#board/ID` then shows the boards as saved.
 
+**In the game:** the stop window's Departure board tab has an **In browser** button, right of the Trains / Buses &
+trams tabs (hidden on the freight board). It opens that stop's full-screen board in the default browser
+(`dr_open_url` in `sys/simsys.cc`: `open` on macOS, `ShellExecuteW` on Windows, `xdg-open` elsewhere). It is greyed when
+the live viewer is off: `live_viewer_port = 0`, a network game, or another game has the port. The label is short
+because a stock roundbox button cuts text that is wider than the default button width. The harness's
+`framesnap halt:ID FILE` screenshots a stop window on that tab (`halt_info_t::show_departure_board`).
+
 ## Settings (`simuconf.tab`, the user's or the program's)
 
 - `live_viewer_port = 13390`: the port; `0` turns the viewer off. If the port is taken (a second game), that game has

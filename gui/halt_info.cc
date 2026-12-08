@@ -34,6 +34,9 @@
 #include "../vehicle/simvehicle.h"
 
 #include "../utils/simstring.h"
+#include "../utils/cbuffer_t.h"
+#include "../network/live_server.h"
+#include "../sys/simsys.h"
 
 #include "../descriptor/skin_desc.h"
 
@@ -411,7 +414,17 @@ void halt_info_t::init(halthandle_t halt)
 
 	// departure board (fork: passenger trains, other passenger vehicles and freight on their own boards)
 	container_departure.set_table_layout(1,0);
-	container_departure.add_component(&board_tabs);
+	container_departure.add_table(3,1);
+	{
+		container_departure.add_component(&board_tabs);
+		container_departure.new_component<gui_fill_t>();
+		// fork: the same boards in the browser, for a second screen (the live viewer's #board page)
+		open_board.init( button_t::roundbox, "In browser" );
+		open_board.set_tooltip( translator::translate( "Opens this stop's departure boards in the web browser, large and live, for a second screen" ) );
+		open_board.add_listener( this );
+		container_departure.add_component( &open_board );
+	}
+	container_departure.end_table();
 	container_departure.add_component(&scrolly_departure);
 	container_departure.add_component(&scrolly_freight_departure);
 	board_tabs.add_listener(this);
@@ -607,6 +620,7 @@ void halt_info_t::show_board_kind(uint8 kind)
 	}
 	scrolly_departure.set_visible( !freight );
 	scrolly_freight_departure.set_visible( freight );
+	open_board.set_visible( !freight );
 	container_departure.set_size( container_departure.get_size() );
 }
 
@@ -622,6 +636,8 @@ void halt_info_t::draw(scr_coord pos, scr_size size)
 
 	update_components();
 	update_move_name_button();
+	// fork: off in network games, with live_viewer_port = 0, or when another game has the port
+	open_board.enable( *live_server_t::get_url() != 0 );
 
 	gui_frame_t::draw(pos, size);
 }
@@ -1150,6 +1166,14 @@ bool halt_info_t::action_triggered( gui_action_creator_t *comp,value_t /* */)
 	else if(  comp == &board_tabs  ) {
 		show_board_kind( board_tab_kind[board_tabs.get_active_tab_index()] );
 	}
+	else if(  comp == &open_board  ) {
+		const char *url = live_server_t::get_url();
+		if(  *url  ) {
+			cbuffer_t buf;
+			buf.printf( "%s#board/%u", url, (unsigned)halt.get_id() );
+			dr_open_url( buf.get_str() );
+		}
+	}
 
 	return true;
 }
@@ -1194,6 +1218,24 @@ void halt_info_t::rdwr(loadsave_t *file)
 	if (!halt.is_bound()) {
 		destroy_win( this );
 	}
+}
+
+
+void halt_info_t::show_departure_board(halthandle_t halt)
+{
+	if(  !halt.is_bound()  ) {
+		return;
+	}
+	halt->open_info_window();
+	halt_info_t *info = dynamic_cast<halt_info_t *>( win_get_magic( magic_halt_info + halt.get_id() ) );
+	if(  info == NULL  ) {
+		return;
+	}
+	top_win( info );
+	info->switch_mode.set_active_tab_index( 1 );
+	value_t v;
+	v.i = 1;
+	info->action_triggered( &info->switch_mode, v );
 }
 
 

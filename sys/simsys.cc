@@ -1028,6 +1028,29 @@ bool dr_download_pakset( const char *path_to_program, bool portable )
 }
 
 
+void dr_open_url( const char *url )
+{
+#ifdef _WIN32
+	U16View const wurl( url );
+	ShellExecuteW( NULL, L"open", wurl, NULL, NULL, SW_SHOWNORMAL );
+#else
+	// only the live viewer's own addresses come here; one with a quote is refused, so it cannot leave the shell's quotes
+	if(  strchr( url, '\'' )  ||  strlen( url ) > 900  ) {
+		return;
+	}
+	char command[1024];
+#	ifdef __APPLE__
+	snprintf( command, sizeof(command), "open '%s'", url );
+#	else
+	snprintf( command, sizeof(command), "xdg-open '%s' >/dev/null 2>&1 &", url );
+#	endif
+	if(  system( command ) != 0  ) {
+		// no browser to open: nothing else to do
+	}
+#endif
+}
+
+
 int sysmain(int const argc, char** const argv)
 {
 #ifdef _WIN32

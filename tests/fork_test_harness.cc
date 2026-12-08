@@ -54,6 +54,7 @@
 #include "../gui/map_frame.h"
 #include "../gui/citylist_frame_t.h"
 #include "../gui/regions_frame.h"
+#include "../gui/halt_info.h"
 #include "../gui/region_edit.h"
 #include "../obj/zeiger.h"
 #include "../obj/baum.h"
@@ -3059,12 +3060,18 @@ static void cmd_minisnap(int x, int y, int zin, int zout, const char *file)
 	logf("minisnap %d,%d %d:%d -> %s\n", x, y, n, o, file);
 }
 
-// framesnap citylist|regions FILE: that window, screenshot of the whole display
+// framesnap citylist|regions|halt:ID FILE: that window (a stop's on its departure board tab), screenshot of the whole display
 static void cmd_framesnap(const char *what, const char *file)
 {
 	destroy_all_win( true );
 	if(  what  &&  !strcmp( what, "regions" )  ) {
 		create_win( 10, 30, new regions_frame_t(), w_info, magic_regions_frame );
+	}
+	else if(  what  &&  !strncmp( what, "halt:", 5 )  ) {
+		// a stop's window on its departure board tab
+		halthandle_t h;
+		h.set_id( (uint16)atoi( what + 5 ) );
+		halt_info_t::show_departure_board( h );
 	}
 	else {
 		create_win( 10, 30, new citylist_frame_t(), w_info, magic_citylist_frame_t );
