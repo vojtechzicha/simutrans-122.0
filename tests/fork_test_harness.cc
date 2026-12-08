@@ -3982,6 +3982,19 @@ static void run_command(std::vector<char *> &a)
 	}
 	else if(  c=="killcnv"  ) { convoihandle_t cv = find_cnv( S(1) ); if(  cv.is_bound()  ) { logf("  KILL %s\n", cv->get_name()); cv->self_destruct(); W->sync_step( 100, true, false ); W->step(); } }
 	else if(  c=="todepot"  ) { convoihandle_t cv = find_cnv( S(1) ); if(  cv.is_bound()  ) { const char *m = cv->send_to_depot( true ); logf("  [%lld] TODEPOT %s: %s\n", (long long)W->get_calendar_minutes(), S(1), m ? translator::translate(m) : "-"); } else { logf("ERROR no convoy %s\n", S(1)); failures++; } }
+	else if(  c=="intodepot"  ) {   // intodepot NAME [start]: the convoy straight into its home depot from wherever it stands (a train left on a road tile, 8 Dec 2026), started again with start
+		convoihandle_t cv = find_cnv( S(1) );
+		const grund_t *gr = cv.is_bound() ? W->lookup( cv->get_home_depot() ) : NULL;
+		depot_t *dep = gr ? gr->get_depot() : NULL;
+		if(  !cv.is_bound()  ) { }
+		else if(  dep==NULL  ||  dep->get_waytype()!=cv->front()->get_waytype()  ||  dep->get_owner()!=cv->get_owner()  ) { logf("ERROR %s: no depot of its own at its home depot %s\n", S(1), cv->get_home_depot().get_str()); failures++; }
+		else {
+			const std::string from = cv->front()->get_pos().get_str();
+			cv->betrete_depot( dep );
+			const bool started = a.size()>2  &&  !strcmp( S(2), "start" )  &&  dep->start_convoi( cv, true );
+			logf("  [%lld] INTODEPOT %s from %s into %s%s, state %d, at %s\n", (long long)W->get_calendar_minutes(), cv->get_name(), from.c_str(), dep->get_pos().get_str(), started ? ", started" : "", (int)cv->get_state(), cv->front()->get_pos().get_str());
+		}
+	}
 	else if(  c=="stoptype"  ) {   // stoptype LINE IDX TYPE: change the stop type of a line entry
 		linehandle_t l = lines[S(1)];
 		schedule_t *s = l->get_schedule()->copy();
