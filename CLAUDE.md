@@ -202,8 +202,10 @@ Road:
 
 Map and tools:
 - `crash-rescue.md`: an error (assert, crash) in a running game saves it first to `save/rescue-<pak>-<time>.sve`
-  (`arm_rescue` in `simmain.cc`, never loaded at start); a train whose route does not start under it is set on it anew
-  with a message naming the step of `drive_to` that moved it (was an assert, 4 Dec 2026, cause open).
+  (`arm_rescue` in `simmain.cc`, never loaded at start); a new route that does not start under the train is searched
+  again, never laid out (`drive_to`, message and `route-fixes.txt`). Cause (8 Dec 2026): `INT_CHECK` inside a route
+  search ran `sync_step`, whose searches overwrote the shared nodes; `interrupt_check` now waits while
+  `route_t::is_searching()`.
 - `reassign-city.md`: moving buildings to another town.
 - `landscaping.md`: level, raise, lower, ramp, smooth, gentle area tools (`bauer/landscaper.*`).
 

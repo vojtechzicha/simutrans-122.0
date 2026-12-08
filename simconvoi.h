@@ -238,6 +238,9 @@ private:
 	/// test harness (offroute): drive_to() starts its route a tile ahead of the train until the guard catches it
 	bool test_off_front = false;
 
+	/// fork: drive_to() is searching again because the route it found did not start under the train
+	bool route_off_retry = false;
+
 	/**
 	 * Fork, rail: waiting at a stop for this passing train to go by since passing_hold_since (ticks),
 	 * see rail_vehicle_t::is_held_for_passing_train(); passing_hold_released: done waiting at this
@@ -590,6 +593,10 @@ private:
 
 	/// fork: the route does not start on the front vehicle's tile
 	bool route_off_front() const;
+
+	/// fork: log (route-fixes.txt in the user dir) and post a message that the route did not start under
+	/// the train; by is the step of drive_to() that left it so, msg the message text with two %s (name, by)
+	void note_route_off(const char *by, const char *msg);
 
 	/**
 	 * remove all track reservations (trains only)

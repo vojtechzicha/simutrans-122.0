@@ -60,15 +60,28 @@ public:
 
 	static ANode *nodes;
 	static uint32 MAX_STEP;
+	// a semaphore, since we only have a single version of the array in memory (and of the queue and the marker).
+	// fork: kept in every build. A search used to let interrupt_check() run sync_step() (INT_CHECK in the
+	// searches), where vehicles search too; the inner search overwrote the nodes and the outer one built its
+	// route from them: a route from where the inner one started (8 Dec 2026, a train from Lobkovice given a
+	// route from a bus's tile at Praha, Letiste, and laid out there). interrupt_check() now waits while
+	// is_searching(); a search that still finds another one ran meanwhile gives no route.
+	static uint8 node_in_use;
+	static uint32 nested_searches; ///< searches started while another had the nodes (should stay 0)
+	static void GET_NODE() {
+		if(node_in_use) {
+			nested_searches++;
 #ifdef DEBUG
-	// a semaphore, since we only have a single version of the array in memory
-	static bool node_in_use;
-	static void GET_NODE() {if(node_in_use){ dbg->fatal("GET_NODE","called while list in use");} node_in_use =1; }
-	static void RELEASE_NODE() {if(!node_in_use){ dbg->fatal("RELEASE_NODE","called while list free");} node_in_use =0; }
+			dbg->fatal("GET_NODE","called while list in use");
 #else
-	static void GET_NODE() {}
-	static void RELEASE_NODE() {}
+			dbg->error("GET_NODE","called while list in use");
 #endif
+		}
+		node_in_use++;
+	}
+	static void RELEASE_NODE() {if(!node_in_use){ dbg->fatal("RELEASE_NODE","called while list free");} node_in_use--; }
+	/// a route search is using the nodes now
+	static bool is_searching() { return node_in_use>0; }
 
 	const koord3d_vector_t &get_route() const { return route; }
 

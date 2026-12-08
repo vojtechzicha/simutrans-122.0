@@ -2282,6 +2282,30 @@ bool convoi_t::drive_to()
 					route.append( &on );
 					off_by = "test";
 				}
+				if(  off_by  ) {
+					// fork: never lay the train out on a route that starts elsewhere: vorfahren() would move it to
+					// the route's first tile (8 Dec 2026: Os 19422 from Lobkovice to the road at Praha, Letiště,
+					// after its route search was overwritten by a bus's search, see route_t::is_searching)
+					test_off_front = false;
+					if(  !route_off_retry  ) {
+						note_route_off( off_by, "%s: its new route did not start where it stands, searched again (%s)." );
+						route_off_retry = true;
+						const bool ok = drive_to();
+						route_off_retry = false;
+						return ok;
+					}
+					// the same again: stay here and try later, as with no route at all
+					note_route_off( off_by, "%s: its new route did not start where it stands, waits for another (%s)." );
+					route.clear();
+					route.append( fahr[0]->get_pos() );
+					release_claim( true );
+					if(  state != NO_ROUTE  ) {
+						state = NO_ROUTE;
+						get_owner()->report_vehicle_problem( self, schedule->get_current_entry().pos );
+					}
+					wait_lock = 25000;
+					return false;
+				}
 				route_off_front_by = off_by;
 				vorfahren();
 				route_off_front_by = NULL;
@@ -3249,25 +3273,9 @@ bool convoi_t::can_go_alte_richtung()
 		// fork: stock asserted here, and the game stopped (the owner's game, 4 Dec 2026, a train starting from a stop;
 		// not reproduced). The route does not start under the front vehicle: lay the train out on it anew, as for the
 		// broken convoys above, and say so with what changed the route last (drive_to)
-		const char *by = route_off_front_by ? route_off_front_by : "unknown";
+		// (drive_to() checks its route before vorfahren(), the only caller, so this is a last resort)
 		test_off_front = false;
-		// koord3d::get_str() has one buffer: copies
-		const std::string front_at = pos.get_str(), starts_at = route.front().get_str();
-		const std::string next_at = route.get_count()>1 ? route.at(1).get_str() : "-";
-		dbg->warning( "convoi_t::can_go_alte_richtung()", "%s (id %i): front at %s, route starts at %s (%s) => fixing!",
-			get_name(), self.get_id(), front_at.c_str(), starts_at.c_str(), by );
-		// the app writes no log: one line for each in the user dir, to find the cause from
-		if(  FILE *f = dr_fopen( (std::string( env_t::user_dir ) + "route-fixes.txt").c_str(), "ab" )  ) {
-			char stamp[32];
-			const time_t now = time( NULL );
-			strftime( stamp, sizeof(stamp), "%Y-%m-%d %H:%M:%S", localtime( &now ) );
-			fprintf( f, "%s\tminute %lld\t%s (id %i)\tfront %s\troute starts %s\tnext %s\t%s\t%s\n", stamp, (long long)welt->get_calendar_minutes(),
-				get_name(), self.get_id(), front_at.c_str(), starts_at.c_str(), next_at.c_str(), line.is_bound() ? line->get_name() : "-", by );
-			fclose( f );
-		}
-		cbuffer_t buf;
-		buf.printf( translator::translate("%s did not stand where its route starts and was set on it anew (%s)."), get_name(), by );
-		welt->get_message()->add_message( buf, pos.get_2d(), message_t::problems, PLAYER_FLAG | get_owner()->get_player_nr(), fahr[0]->get_base_image() );
+		note_route_off( route_off_front_by ? route_off_front_by : "unknown", "%s did not stand where its route starts and was set on it anew (%s)." );
 		akt_speed = 8;
 		return false;
 	}
@@ -3318,6 +3326,30 @@ bool convoi_t::can_go_alte_richtung()
 	}
 
 	return true;
+}
+
+
+// fork: a route that does not start under the train, for the log and the player
+void convoi_t::note_route_off(const char *by, const char *msg)
+{
+	const koord3d pos = fahr[0]->get_pos();
+	// koord3d::get_str() has one buffer: copies
+	const std::string front_at = pos.get_str(), starts_at = route.get_count()==0 ? std::string("-") : std::string( route.front().get_str() );
+	const std::string next_at = route.get_count()>1 ? route.at(1).get_str() : "-";
+	dbg->warning( "convoi_t::note_route_off()", "%s (id %i): front at %s, route starts at %s (%s)",
+		get_name(), self.get_id(), front_at.c_str(), starts_at.c_str(), by );
+	// the app writes no log: one line for each in the user dir, to find the cause from
+	if(  FILE *f = dr_fopen( (std::string( env_t::user_dir ) + "route-fixes.txt").c_str(), "ab" )  ) {
+		char stamp[32];
+		const time_t now = time( NULL );
+		strftime( stamp, sizeof(stamp), "%Y-%m-%d %H:%M:%S", localtime( &now ) );
+		fprintf( f, "%s\tminute %lld\t%s (id %i)\tfront %s\troute starts %s\tnext %s\t%s\t%s\n", stamp, (long long)welt->get_calendar_minutes(),
+			get_name(), self.get_id(), front_at.c_str(), starts_at.c_str(), next_at.c_str(), line.is_bound() ? line->get_name() : "-", by );
+		fclose( f );
+	}
+	cbuffer_t buf;
+	buf.printf( translator::translate( msg ), get_name(), by );
+	welt->get_message()->add_message( buf, pos.get_2d(), message_t::problems, PLAYER_FLAG | get_owner()->get_player_nr(), fahr[0]->get_base_image() );
 }
 
 

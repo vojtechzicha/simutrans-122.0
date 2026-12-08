@@ -19,6 +19,7 @@
 #include "display/simview.h"
 
 #include "boden/wasser.h"
+#include "dataobj/route.h"
 
 static karte_t *welt_modell = NULL;
 static main_view_t *welt_ansicht = NULL;
@@ -96,7 +97,8 @@ void interrupt_check(const char* caller_info)
 	DBG_DEBUG4("interrupt_check", "called from (%s)", caller_info);
 	(void)caller_info;
 
-	if(  !enabled  ) {
+	// fork: no sync_step() inside a route search: vehicles search there too, on the same nodes (route_t::GET_NODE)
+	if(  !enabled  ||  route_t::is_searching()  ) {
 		return;
 	}
 

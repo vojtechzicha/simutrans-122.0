@@ -106,9 +106,8 @@ bool route_t::append_straight_route(karte_t *welt, koord3d dest )
 // node arrays
 route_t::ANode* route_t::nodes=NULL;
 uint32 route_t::MAX_STEP=0;
-#ifdef DEBUG
-bool route_t::node_in_use=false;
-#endif
+uint8 route_t::node_in_use=0;
+uint32 route_t::nested_searches=0;
 
 /**
  * find the route to an unknown location
@@ -145,6 +144,8 @@ bool route_t::find_route(karte_t *welt, const koord3d start, test_driver_t *tdri
 	static binary_heap_tpl <ANode *> queue;
 
 	GET_NODE();
+	// fork: another search during this one leaves the nodes unusable
+	const uint32 nested_before = nested_searches;
 #ifdef USE_VALGRIND_MEMCHECK
 	VALGRIND_MAKE_MEM_UNDEFINED(nodes, sizeof(ANode)*MAX_STEP);
 #endif
@@ -243,8 +244,8 @@ bool route_t::find_route(karte_t *welt, const koord3d start, test_driver_t *tdri
 
 	INT_CHECK("route 194");
 
-	// target reached?
-	if(!target_reached  ||  step >= MAX_STEP) {
+	// target reached? (fork: and the nodes still ours)
+	if(!target_reached  ||  step >= MAX_STEP  ||  nested_searches!=nested_before) {
 		if(  step >= MAX_STEP  ) {
 			dbg->warning("route_t::find_route()","Too many steps (%i>=max %i) in route (too long/complex)",step,MAX_STEP);
 		}
@@ -332,6 +333,8 @@ bool route_t::intern_calc_route(karte_t *welt, const koord3d ziel, const koord3d
 	static binary_heap_tpl <ANode *> queue;
 
 	GET_NODE();
+	// fork: another search during this one leaves the nodes unusable
+	const uint32 nested_before = nested_searches;
 #ifdef USE_VALGRIND_MEMCHECK
 	VALGRIND_MAKE_MEM_UNDEFINED(nodes, sizeof(ANode)*MAX_STEP);
 #endif
@@ -524,8 +527,8 @@ bool route_t::intern_calc_route(karte_t *welt, const koord3d ziel, const koord3d
 #endif
 
 	INT_CHECK("route 194");
-	// target reached?
-	if(!ziel_erreicht  || step >= MAX_STEP  ||  tmp->g >= max_cost  ||  tmp->parent==NULL) {
+	// target reached? (fork: and the nodes still ours)
+	if(!ziel_erreicht  || step >= MAX_STEP  ||  nested_searches!=nested_before  ||  tmp->g >= max_cost  ||  tmp->parent==NULL) {
 		if(  step >= MAX_STEP  ) {
 			dbg->warning("route_t::intern_calc_route()","Too many steps (%i>=max %i) in route (too long/complex)",step,MAX_STEP);
 		}

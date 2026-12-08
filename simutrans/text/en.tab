@@ -2046,5 +2046,9 @@ A village hall needs a free tile: no building, road, track or stop.
 A village hall needs a free tile: no building, road, track or stop.
 %s did not stand where its route starts and was set on it anew (%s).
 %s did not stand where its route starts and was set on it anew (%s).
+%s: its new route did not start where it stands, searched again (%s).
+%s: its new route did not start where it stands, searched again (%s).
+%s: its new route did not start where it stands, waits for another (%s).
+%s: its new route did not start where it stands, waits for another (%s).
 The game stopped on an error last time.\nIt was saved just before as %s:\nload it from the load dialog.
 The game stopped on an error last time.\nIt was saved just before as %s:\nload it from the load dialog.
