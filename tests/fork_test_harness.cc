@@ -673,6 +673,10 @@ struct watch_t {
 	int waits;          // times it pulled into a waiting bay of a stand tile (baywatch on)
 	int lanes;          // times it loaded in the lane at a stand tile (taken, or the other side; baywatch on)
 	bool in_lane;
+	int queues;         // times it waited queued in front of a layover, no bay free (baywatch on)
+	bool in_queue;
+	int standwaits;     // times it waited in its stand bay for a free layover bay (baywatch on)
+	bool in_standwait;
 	sint64 max_delay;   // the largest departure delay seen, minutes (baywatch on)
 };
 static bool log_wait = false;
@@ -992,6 +996,18 @@ static void bay_poll()
 				logf("  [%lld] BAY-LANE %s loads in the lane at %d,%d\n", (long long)W->get_calendar_minutes(), cnv->get_name(), cnv->front()->get_pos().x, cnv->front()->get_pos().y);
 			}
 			w.in_lane = lane;
+			const bool queued = cnv->is_queued_for_bay()  &&  cnv->is_waiting();
+			if(  queued  &&  !w.in_queue  ) {
+				w.queues++;
+				logf("  [%lld] BAY-QUEUE %s waits in front of the layover at %d,%d\n", (long long)W->get_calendar_minutes(), cnv->get_name(), cnv->front()->get_pos().x, cnv->front()->get_pos().y);
+			}
+			w.in_queue = queued;
+			const bool standwait = cnv->is_waiting_in_stand()  &&  cnv->is_waiting();
+			if(  standwait  &&  !w.in_standwait  ) {
+				w.standwaits++;
+				logf("  [%lld] BAY-STANDWAIT %s waits in its stand at %d,%d for a layover bay\n", (long long)W->get_calendar_minutes(), cnv->get_name(), cnv->front()->get_pos().x, cnv->front()->get_pos().y);
+			}
+			w.in_standwait = standwait;
 			if(  cnv->get_departure_delay() > w.max_delay  ) {
 				w.max_delay = cnv->get_departure_delay();
 			}
@@ -2314,6 +2330,8 @@ static bool watch_value(const watch_t &w, const char *field, sint64 &value, bool
 	else if(  !strcmp( field, "stands" )  ) value = w.stands;
 	else if(  !strcmp( field, "waits" )  ) value = w.waits;
 	else if(  !strcmp( field, "lanes" )  ) value = w.lanes;
+	else if(  !strcmp( field, "queues" )  ) value = w.queues;
+	else if(  !strcmp( field, "standwaits" )  ) value = w.standwaits;
 	else {
 		sum = false;
 		if(  !strcmp( field, "maxdelay" )  ) value = w.max_delay;

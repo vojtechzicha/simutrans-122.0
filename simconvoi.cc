@@ -220,6 +220,10 @@ void convoi_t::init(player_t *player)
 	layover_phase = LAYOVER_NONE;
 	layover_since = 0;
 	layover_warned = false;
+	stand_wait_since = 0;
+	stand_wait_warned = false;
+	stand_checked_changes = 0;
+	stand_checked_tick = 0;
 	wait_lock = 0;
 	arrived_time = 0;
 
@@ -5478,6 +5482,12 @@ bool convoi_t::append_wait_reason(cbuffer_t &buf) const
 		buf.printf( translator::translate("Waiting for a free layover bay at %s"), halt.is_bound() ? halt->get_name() : "?" );
 		return true;
 	}
+	if(  is_waiting_in_stand()  &&  waiting  &&  !route.empty()  ) {
+		// fork, stand bays: in its stand until a waiting bay of its layover is free (may_leave_stand)
+		const halthandle_t halt = haltestelle_t::get_halt( route.back(), owner );
+		buf.printf( translator::translate("Waiting in the stand for a free layover bay at %s"), halt.is_bound() ? halt->get_name() : "?" );
+		return true;
+	}
 	if(  is_platform_held()  ) {
 		// still at the stop position until the platform signal ahead clears, boarding meanwhile
 		if(  boards_while_held()  ) {
@@ -7724,6 +7734,7 @@ const char* convoi_t::send_to_depot(bool local)
  * so traffic and other buses drive past it. See layover_phase in simconvoi.h.
  */
 inthashtable_tpl<uint64, convoi_t::layover_bays_t> convoi_t::layover_bays;
+uint32 convoi_t::layover_changes = 0;
 
 // queued convoys of all layover stops, in no particular order (see is_first_in_layover_queue)
 static vector_tpl<convoihandle_t> layover_queue;
@@ -8172,6 +8183,7 @@ void convoi_t::take_bay(koord3d pos, uint8 bay, uint8 phase, const vector_tpl<ko
 		tiles.append( pos );
 	}
 	release_layover();
+	layover_changes++;
 	layover_pos = pos;
 	layover_bay = bay;
 	layover_phase = phase;
@@ -8191,6 +8203,11 @@ void convoi_t::take_bay(koord3d pos, uint8 bay, uint8 phase, const vector_tpl<ko
 
 void convoi_t::release_layover()
 {
+	if(  layover_phase!=LAYOVER_NONE  ) {
+		layover_changes++;
+	}
+	stand_wait_since = 0;
+	stand_wait_warned = false;
 	if(  layover_phase==LAYOVER_QUEUED  ) {
 		layover_queue.remove( self );
 	}
@@ -8370,8 +8387,15 @@ bool convoi_t::find_other_layover(const vector_tpl<koord3d> &group, koord3d star
 			continue;
 		}
 		if(  start!=here  &&  r.get_count()>1  &&  r.at(1)==(behind!=koord3d::invalid ? behind : here)  ) {
-			// would turn round on the road behind us (or at the waypoint the way starts from)
-			continue;
+			// would turn round on the road behind us (or at the waypoint the way starts from); not when that tile is
+			// a dead end: every way out of it turns there (Tábor, aut.nádraží, 2026-12-08: a bus queued in front of a
+			// dead-end layover tile whose bays were taken could reach the eight other tiles of the stop only by turning
+			// in it, and waited half an hour beside 16 free bays)
+			const grund_t *sg = welt->lookup( start );
+			const weg_t *sw = sg ? sg->get_weg( road_wt ) : NULL;
+			if(  !sw  ||  !ribi_t::is_single( sw->get_ribi_unmasked() )  ) {
+				continue;
+			}
 		}
 		// the way in (a way of one tile: from our tile)
 		const ribi_t::ribi dir = r.get_count()>1 ? get_arrival_dir( r ) : (start!=here ? ribi_type( here, start ) : (ribi_t::ribi)ribi_t::all);
@@ -8528,38 +8552,52 @@ void convoi_t::plan_layover()
 		layover_pos = target;
 		layover_since = 0;
 		layover_queue.append( self );
+		layover_changes++;
 	}
 }
 
 
 bool convoi_t::take_bay_at_gate(const vector_tpl<koord3d> &group, const grund_t *next, uint32 next_index)
 {
+	return find_bay_on_way( layover_pos, group, next, next_index, true );
+}
+
+
+bool convoi_t::find_bay_on_way(koord3d target, const vector_tpl<koord3d> &group, const grund_t *next, uint32 next_index, bool book)
+{
 	vector_tpl<koord3d> tiles;
 	uint8 loss;
-	const koord3d target = layover_pos;
 	const sint8 bay = find_place( welt->lookup( target ), get_arrival_dir( route ), tiles, loss );
 	if(  bay>=0  &&  loss==0  ) {
-		take_bay( target, bay, LAYOVER_APPROACHING, tiles );
+		if(  book  ) {
+			take_bay( target, bay, LAYOVER_APPROACHING, tiles );
+		}
 		return true;
 	}
-	koord3d pos;
-	route_t way;
-	vector_tpl<koord3d> other_tiles;
-	sint8 other_bay;
-	uint8 other_loss;
-	// with a bay at our tile, another only if it costs the longer buses fewer places and is not far out of the way
-	const uint32 left = route.get_count() > next_index ? route.get_count() - next_index : 0;
-	if(  next_index < route.get_count()  &&  route.at(next_index)==next->get_pos()  &&  get_layover_splice( next_index )==next_index
-		&&  find_other_layover( group, next->get_pos(), target, bay>=0 ? loss-1 : 255, bay>=0 ? left+16 : 0xFFFFFFFFu,
-			pos, way, other_bay, other_tiles, other_loss )  ) {
-		// the next tile stays the same, only the way after it changes
-		route.remove_koord_from( next_index );
-		route.append( &way );
-		take_bay( pos, other_bay, LAYOVER_APPROACHING, other_tiles );
-		return true;
+	// with a bay at our tile, another only if it costs the longer buses fewer places and is not far out of the way;
+	// the next tile stays the same, only the way after it changes (after the last waypoint, if there is one)
+	if(  next  &&  next_index < route.get_count()  &&  route.at(next_index)==next->get_pos()  ) {
+		const uint32 splice = get_layover_splice( next_index );
+		const uint32 left = route.get_count() - splice;
+		koord3d pos;
+		route_t way;
+		vector_tpl<koord3d> other_tiles;
+		sint8 other_bay;
+		uint8 other_loss;
+		if(  find_other_layover( group, route.at( splice ), target, bay>=0 ? loss-1 : 255, bay>=0 ? left+16 : 0xFFFFFFFFu,
+				pos, way, other_bay, other_tiles, other_loss, splice>next_index ? route.at( splice-1 ) : koord3d::invalid )  ) {
+			if(  book  ) {
+				route.remove_koord_from( splice );
+				route.append( &way );
+				take_bay( pos, other_bay, LAYOVER_APPROACHING, other_tiles );
+			}
+			return true;
+		}
 	}
 	if(  bay>=0  ) {
-		take_bay( target, bay, LAYOVER_APPROACHING, tiles );
+		if(  book  ) {
+			take_bay( target, bay, LAYOVER_APPROACHING, tiles );
+		}
 		return true;
 	}
 	return false;
@@ -8657,6 +8695,7 @@ bool convoi_t::layover_gate(const grund_t *next, uint32 next_index)
 	if(  layover_since==0  ) {
 		// arrived in front of the waiting area: in the queue from now on
 		layover_since = nonzero_ticks( welt->get_ticks() );
+		layover_changes++;
 	}
 	if(  is_first_in_layover_queue( group )  &&  take_bay_at_gate( group, next, next_index )  ) {
 		return true;
@@ -8764,24 +8803,90 @@ bool convoi_t::may_leave_bay() const
 }
 
 
-void convoi_t::leave_bay()
+bool convoi_t::get_layover_after_stand(koord3d &target) const
+{
+	if(  route.empty()  ||  route.back()==fahr[0]->get_pos()  ) {
+		return false;
+	}
+	target = route.back();
+	return get_needed_bay_role( target )==BAY_WAIT  &&  get_waiting_kind( welt->lookup( target ) )
+		&&  haltestelle_t::get_halt( target, owner ).is_bound()  &&  fits_in_bay();
+}
+
+
+bool convoi_t::may_leave_stand(const grund_t *next, uint32 next_index)
+{
+	// fork, stand bays (the owner, 2026-12-08: "if all are full, it stands at the last stop", bus stations only): a
+	// bus set down in a stand bay that goes on to a layover waits in the stand while every waiting bay there is
+	// taken, rather than queue in the lane in front of the layover. Buses at ordinary stops queue as before.
+	koord3d target;
+	if(  get_bay_role( welt->lookup( layover_pos ), layover_bay )!=BAY_STAND  ||  !get_layover_after_stand( target )
+		||  next_index >= route.get_count()  ) {
+		stand_wait_since = 0;
+		return true;
+	}
+	// searched already and nothing changed since: wait on (and look again at least every calendar minute)
+	const uint32 now = welt->get_ticks();
+	const uint32 recheck = welt->has_calendar() ? (uint32)welt->calendar_minutes_to_ticks( 1 ) : (uint32)(welt->ticks_per_world_month >> 8);
+	if(  stand_wait_since  &&  stand_checked_changes==layover_changes  &&  now - stand_checked_tick < recheck  ) {
+		return false;
+	}
+	stand_checked_changes = layover_changes;
+	stand_checked_tick = now;
+	vector_tpl<koord3d> group;
+	get_layover_group( target, owner, group );
+	if(  get_bay_tiles_needed()>1  &&  !has_bay_run_for_us( group, route.at( get_layover_splice( next_index ) ) )  ) {
+		// longer than a tile with no row for it: stands in the lane there as before, never waits for good
+		stand_wait_since = 0;
+		return true;
+	}
+	// the buses queued in front of the layover go first
+	if(  is_first_in_layover_queue( group )  &&  find_bay_on_way( target, group, next, next_index, false )  ) {
+		stand_wait_since = 0;
+		return true;
+	}
+	if(  stand_wait_since==0  ) {
+		stand_wait_since = nonzero_ticks( now );
+	}
+	const sint64 limit = welt->has_calendar() ? welt->calendar_minutes_to_ticks( 30 ) : (sint64)(welt->ticks_per_world_month >> 4);
+	if(  !stand_wait_warned  &&  (sint64)(now - stand_wait_since) > limit  ) {
+		stand_wait_warned = true;
+		const halthandle_t halt = haltestelle_t::get_halt( target, owner );
+		cbuffer_t buf;
+		buf.printf( translator::translate("%s has been waiting for a free layover bay at %s for half an hour."), get_name(), halt.is_bound() ? halt->get_name() : "?" );
+		welt->get_message()->add_message( buf, fahr[0]->get_pos().get_2d(), message_t::warnings, PLAYER_FLAG|get_owner()->get_player_nr(), IMG_EMPTY );
+	}
+	return false;
+}
+
+
+void convoi_t::leave_bay(const grund_t *next, uint32 next_index)
 {
 	if(  layover_phase==LAYOVER_PARKED  ) {
 		// fork, stand bays: plan_layover books nothing while a bus stands in a bay; from a stand bay (a set-down
-		// stand) to a Hold it queues for a waiting bay now, so the gate gives it a free one (else it held in the
-		// lane on its scheduled tile, beside the bus in that tile's waiting bay, which then could not pull out)
+		// stand) to a layover it chooses now, as plan_layover does from an ordinary stop: a free bay of its tile,
+		// else of another tile in reach (Tábor, aut.nádraží, 2026-12-08: it only queued for its tile, and the queue
+		// never looked at the eight other tiles), the queue only with none free (2026-11-29: before, it held in the
+		// lane of its scheduled tile, beside the bus in that tile's waiting bay, which then could not pull out)
 		const grund_t *here = welt->lookup( layover_pos );
 		const bool from_stand = get_bay_role( here, layover_bay )==BAY_STAND;
 		release_layover();
-		if(  from_stand  &&  !route.empty()  &&  route.back()!=fahr[0]->get_pos()  ) {
-			const koord3d target = route.back();
-			if(  get_needed_bay_role( target )==BAY_WAIT  &&  get_waiting_kind( welt->lookup( target ) )
-				&&  haltestelle_t::get_halt( target, owner ).is_bound()  &&  fits_in_bay()  ) {
-				layover_phase = LAYOVER_QUEUED;
-				layover_pos = target;
-				layover_since = 0;
-				layover_queue.append( self );
+		koord3d target;
+		if(  from_stand  &&  get_layover_after_stand( target )  ) {
+			vector_tpl<koord3d> group;
+			get_layover_group( target, owner, group );
+			if(  get_bay_tiles_needed()>1  &&  next_index < route.get_count()  &&  !has_bay_run_for_us( group, route.at( get_layover_splice( next_index ) ) )  ) {
+				// longer than a tile with no row for it: stands in the lane there as before
+				return;
 			}
+			if(  is_first_in_layover_queue( group )  &&  find_bay_on_way( target, group, next, next_index, true )  ) {
+				return;
+			}
+			layover_phase = LAYOVER_QUEUED;
+			layover_pos = target;
+			layover_since = 0;
+			layover_queue.append( self );
+			layover_changes++;
 		}
 	}
 }

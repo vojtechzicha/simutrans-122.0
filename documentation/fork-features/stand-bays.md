@@ -20,11 +20,26 @@ line (`get_bay_offset`, the pak's island kerb), waiting bays at 0.40 as before.
   `standbays_pullout`; Pelhřimov K: 325 no longer waits 7 minutes beside a town bus loading in the lane). Only tiles with a waiting bay form waiting areas and rows
   (`get_waiting_kind` in `is_in_layover_area`, `get_layover_group`, `find_other_layover`, `continues_bay_row`,
   `layover_gate`). A Hold whose next stop is a stand of the same tile waits on another tile (`next_stand_is_at`: it could
-  not get across). A bus leaving a stand bay for a Hold (a set-down stand, then a waiting bay) queues for a waiting bay
-  as it pulls out (`leave_bay`; `plan_layover` books nothing while a bus stands in a bay), so the gate gives it a free
-  one: before, it held in the lane of its scheduled tile and the bus in that tile's waiting bay could not pull out past
-  it (19 minutes at the Pelhřimov pulse; scenario `standbays_setdown`). Choose signs never use them (`is_reservable` refuses layover tiles), drawing, parking, pulling out
-  and saving are the layover's (`layover_phase`, `layover_pos`, `layover_bay`, saved since 122.12).
+  not get across). A bus leaving a stand bay for a layover (a set-down stand, then a waiting bay; `plan_layover` books
+  nothing while a bus stands in a bay) chooses its waiting bay as it pulls out (`leave_bay`, `find_bay_on_way`) as
+  `plan_layover` does from an ordinary stop: a free bay of its scheduled tile, else of another tile of the area or of
+  the same stops in reach (the way changes after the tile it pulls onto, or after its last waypoint); it queues only
+  when none is free. Before 2026-11-29 it held in the lane of its scheduled tile and the bus in that tile's waiting bay
+  could not pull out past it (19 minutes at the Pelhřimov pulse; scenario `standbays_setdown`); from then until
+  2026-12-08 it only queued for its scheduled tile and never looked at the others (Tábor, aut.nádraží: line 453 set
+  down at a stand and queued half an hour in front of the dead-end tile 2785,3015, held by line 408, beside 16 free
+  bays; scenario `layover_stand_other_tile`). Choose signs never use them (`is_reservable` refuses layover tiles),
+  drawing, parking, pulling out and saving are the layover's (`layover_phase`, `layover_pos`, `layover_bay`, saved
+  since 122.12).
+- Every waiting bay taken (the owner, 2026-12-08: "if all are full it stands at the last stop", bus stations only): a
+  bus in a stand bay whose route ends at a layover stays in its stand until it can take a waiting bay there
+  (`may_leave_stand`, from `road_vehicle_t::can_enter_tile` before it pulls out) instead of queueing in the lane in
+  front of the layover; buses already queued there go first (`is_first_in_layover_queue`). It searches again only
+  after a bay or the queue changed (`layover_changes`), and at least once a calendar minute. Convoy window "Waiting in
+  the stand for a free layover bay at X", the same half-hour warning, export `waiting_for.reason` `layover_bay`. A bus
+  at an ordinary stop leaves and queues as before; a bus longer than a tile with no row of bays for it leaves and
+  stands in the lane there as before. It holds its stand meanwhile, so the next bus for that stand loads in the lane.
+  Not saved: after loading it searches again. Scenario `layover_stand_wait`.
 - Platforms: stand-bay tiles are stands (`is_no_stand`), a stand is the tile and travel direction as before. Schedule
   editor and line window: ", stand 7" (", stand bay" without a number) for a stop there, ", waiting bay" for a Hold,
   and "(no stand bay this way: loads in the lane)" when the line comes in on the other side

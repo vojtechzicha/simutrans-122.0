@@ -1,0 +1,47 @@
+# addons: fork-standbays-placeholder
+# A bus set down at a stand (All off, in its stand bay) whose layover tile D is full takes a waiting bay of another
+# tile of the same stop, B (Tábor, aut.nádraží, 2026-12-08: COMETT PLUS line 453 set down at a stand and waited at
+# the dead-end tile 2785,3015, whose two bays the buses of line 408 held; it queued in front of it for half an hour
+# beside 16 free bays of the stop's other tiles). Leaving a stand bay it only queued for its scheduled tile, and the
+# queue could not reach the other tiles: from the gate in front of the dead end every way turns in it.
+# Layout tests/layouts/layover_stand.inc. Lines S1..S3 set down at their stands and hold at D until :50, :52, :54;
+# two of them fit in D. Expect: the third parks in B every hour, nobody queues in front of the layover or waits in
+# a stand, no half-hour warning. Fails before (it queues at P every hour, warned).
+include ../layouts/layover_stand.inc
+busline S1
+stop 15 24 0 0 R
+stop 32 12 0 0 A
+stop 26 11 0 0 H
+timetable 60 50
+stop 25 24 0 0 R
+endline
+busline S2
+stop 15 24 0 0 R
+stop 34 12 0 0 A
+stop 26 11 0 0 H
+timetable 60 52
+stop 25 24 0 0 R
+endline
+busline S3
+stop 15 24 0 0 R
+stop 36 12 0 0 A
+stop 26 11 0 0 H
+timetable 60 54
+stop 25 24 0 0 R
+endline
+baywatch on
+convoy 11 11 S1 1
+convoy 11 11 S2 1
+convoy 11 11 S3 1
+run 60 0
+bays
+save layover_stand_other_tile.sve
+load layover_stand_other_tile.sve
+run 180 0
+bays
+summary
+expect_each S parks >= 3
+expect_parkedat S 25 10 >= 3
+expect S queues == 0
+expect S standwaits == 0
+expect_messages for_half_an_hour == 0

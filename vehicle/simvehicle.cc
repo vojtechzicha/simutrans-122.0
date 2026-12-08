@@ -2460,6 +2460,12 @@ bool road_vehicle_t::can_enter_tile(const grund_t *gr, sint32 &restart_speed, ui
 				restart_speed = 0;
 				return false;
 			}
+			// fork, stand bays: to a layover whose waiting bays are all taken, it waits in the stand
+			if(  !cnv->may_leave_stand( gr, route_index )  ) {
+				cnv->set_blocked_by( NULL, koord3d::invalid );
+				restart_speed = 0;
+				return false;
+			}
 		}
 		else if(  cnv->is_queued_for_bay()  &&  !second_check_count  ) {
 			// no bay yet: wait in front of the layover stop
@@ -2472,7 +2478,7 @@ bool road_vehicle_t::can_enter_tile(const grund_t *gr, sint32 &restart_speed, ui
 	}
 	const bool ok = can_enter_tile_lane( gr, restart_speed, second_check_count );
 	if(  ok  &&  leading  &&  cnv  &&  !second_check_count  &&  cnv->is_parked_in_bay()  ) {
-		cnv->leave_bay();
+		cnv->leave_bay( gr, route_index );
 	}
 	return ok;
 }

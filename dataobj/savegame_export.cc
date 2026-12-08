@@ -1312,6 +1312,11 @@ static void export_convoy_wait( json_writer_t &w, karte_t *welt, convoihandle_t 
 		reason = "layover_bay";
 		at_halt = haltestelle_t::get_halt( cnv->get_layover_pos(), cnv->get_owner() );
 	}
+	else if(  cnv->is_waiting_in_stand()  &&  cnv->is_waiting()  &&  !cnv->get_route()->empty()  ) {
+		// fork, stand bays: the same, waiting in its stand bay
+		reason = "layover_bay";
+		at_halt = haltestelle_t::get_halt( cnv->get_route()->back(), cnv->get_owner() );
+	}
 
 	if(  reason  ) {
 		w.object_key( "waiting_for" );

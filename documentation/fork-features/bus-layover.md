@@ -38,7 +38,11 @@ in the lane and others pass it (passing standing buses, only while LOADING/ROUTI
   drives on and stops before the first layover tile or junction next to one (`layover_gate` from
   `road_vehicle_t::can_enter_tile`), joining the queue there (`layover_since`, first come first
   served); the first in the queue takes a freed bay, on another tile by changing the route after the
-  next tile. 30 calendar minutes there: one warning. Convoy window "Waiting for a free layover bay at X".
+  next tile, also when that way turns in the dead-end tile in front of the gate (every way out of a dead end turns in
+  it, `find_other_layover`; before 2026-12-08 that counted as turning round behind the bus, so at Tábor, aut.nádraží a
+  bus queued in front of the full dead-end tile 2785,3015 could not reach the stop's eight other tiles; scenario
+  `layover_gate_dead_end`). A bus set down in a stand bay chooses its bay as it pulls out, and with none free waits in
+  its stand (`stand-bays.md`). 30 calendar minutes there: one warning. Convoy window "Waiting for a free layover bay at X".
   On a one-side or both-sides tile along a main road the queued bus waits in that road's lane, so more
   buses than bays there hold up the traffic behind them; a cluster on a side road keeps them off it.
 - Waypoints on the way to the layover (2026-12-03, Pelhřimov: PHD 350410 from the bus station over three waypoints to

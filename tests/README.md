@@ -58,6 +58,9 @@ line per scenario, PASS or FAIL, the `FAIL`/`ERROR` lines of the failed ones, an
 | `layover_gate` | A bus queued at the only way into a layover takes the bay of a bus behind it (Praha-Uhříněves, 2026-11-02): every bus parks. Fails before the fix. |
 | `layover_gate_near` | A bus queued for one layover tile takes a free bay of the tile in front of the gate. Fails before the fix. |
 | `layover_waypoints` | A bus with a waypoint before its layover (Pelhřimov, ICOM, 2026-12-03) follows it and then takes a free bay of another tile of the area; queued, it waits in front of that area, not in front of another stop's layover tile on the way. Fails before the fix. |
+| `layover_stand_other_tile` | A bus set down in a stand bay whose dead-end layover tile is full takes a waiting bay of another tile of the stop (Tábor, aut.nádraží, 2026-12-08: it only queued for its own tile, half an hour beside 16 free bays). Fails before (queued every hour, never in the other tile). |
+| `layover_stand_wait` | Every waiting bay taken: a bus set down in a stand bay waits in its stand until one is free, never queues in the lane in front of the layover (the owner, 2026-12-08, bus stations only). Fails before (queues). |
+| `layover_gate_dead_end` | A bus queued in front of a full dead-end layover tile takes a bay freed on another tile of the stop, though the way turns in the dead end (Tábor, 2026-12-08). Fails before (waits for its tile). |
 | `layover_long_pair` | 24 m buses (line 59, Praha, 2026-11-07) park in a bay of two layover tiles in a row; short buses take the single tile beside it, never the pair. Fails before. |
 | `layover_long_west` | The same heading west (the front stops halfway, the rear on the second tile), with save/load and rotation while parked. Fails before. |
 | `layover_long_row` | A row of three layover tiles: long buses pull up to its end, a short bus takes an end tile, not the middle one. Fails before. |
@@ -129,7 +132,8 @@ Checking (each failed one logs `FAIL ...` and makes the result FAIL):
 - `expect_stuck OP N`: the count of the last `stuck` (call `stuck` before the run and after).
 - `expect_parkedat PATTERN X Y OP N`: how often the matching convoys parked in a layover bay with their front at
   X,Y (`baywatch on`). With `baywatch on`, `expect` also takes `stands` (parks in a stand bay), `waits` (in a waiting
-  bay of a stand tile), `lanes` (loaded in the lane at a stand tile) and `maxdelay` (the largest departure delay,
+  bay of a stand tile), `lanes` (loaded in the lane at a stand tile), `queues` (waited queued in front of a layover), `standwaits`
+  (waited in its stand bay for a layover bay) and `maxdelay` (the largest departure delay,
   minutes); a bus parked in a bay of the wrong role or side, or away from its stop, is a `BAY-ERROR`.
 - `expect_front PATTERN X Y`: some matching convoy has its front vehicle on that tile now.
 - `expect_state PATTERN STATE` (e.g. `LOADING`, `CAN_START`) and `expect_wait PATTERN TEXT...` (part of

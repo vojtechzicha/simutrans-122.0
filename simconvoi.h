@@ -409,6 +409,14 @@ private:
 	uint32 layover_since;
 	/// fork, bus layover: warned once that it waits long for a bay (not saved)
 	bool layover_warned;
+	/// fork, stand bays: waits in its stand bay for a free waiting bay since (ticks; 0: not waiting), warned once,
+	/// and layover_changes and the tick at its last search (not saved: after loading it searches again)
+	uint32 stand_wait_since;
+	bool stand_wait_warned;
+	uint32 stand_checked_changes, stand_checked_tick;
+	/// fork, bus layover: counts the changes of bay owners and of the queue, so a bus waiting in its stand searches
+	/// again only after one
+	static uint32 layover_changes;
 	/// fork, bus layover: the tiles of the bay it holds, layover_pos first, then for a bus longer than a tile
 	/// the tiles behind it (the same bay on each, a row of layover tiles, see get_bay_run). Not saved:
 	/// restore_layover_bays rebuilds it from layover_pos, the direction and the bus's length.
@@ -457,6 +465,12 @@ private:
 	bool is_first_in_layover_queue(const vector_tpl<koord3d> &group) const;
 	/// at the gate (layover_gate): a free bay of our tile, else of another tile of the area; true: taken
 	bool take_bay_at_gate(const vector_tpl<koord3d> &group, const grund_t *next, uint32 next_index);
+	/// a free waiting bay for the layover at target, seen from the next tile of the route (index next_index): the
+	/// target's, else another tile's of the area or of the same stops (the way changes after the next tile, or after
+	/// the last waypoint on the way). With book it is taken and the route changed. True: there is one
+	bool find_bay_on_way(koord3d target, const vector_tpl<koord3d> &group, const grund_t *next, uint32 next_index, bool book);
+	/// a bus leaving a stand bay: the waiting-bay layover its route ends at (false: none, it leaves as from any stop)
+	bool get_layover_after_stand(koord3d &target) const;
 	/// at the gate with every bay of the area booked: the bay of a bus whose way to it runs over our
 	/// tiles (it could never get there first), which queues instead; true: taken
 	bool take_bay_from_behind(const vector_tpl<koord3d> &group, const grund_t *next, uint32 next_index);
@@ -1330,7 +1344,14 @@ public:
 	/// the parked bus may pull out of its bay into the lane on its tile (true: go, the bay is freed
 	/// once it moves, see leave_bay)
 	bool may_leave_bay() const;
-	void leave_bay();
+	/// fork, stand bays: a bus in a stand bay whose route ends at a layover leaves only when it can take a waiting bay
+	/// there, or at another tile of it (true); with every one taken it waits in its stand (false)
+	bool may_leave_stand(const grund_t *next, uint32 next_index);
+	/// pulled out of the bay onto next (route index next_index): the bay is freed; from a stand bay to a layover it
+	/// takes a waiting bay, else it queues
+	void leave_bay(const grund_t *next, uint32 next_index);
+	/// fork, stand bays: waiting in its stand bay for a free waiting bay (may_leave_stand)
+	bool is_waiting_in_stand() const { return stand_wait_since!=0; }
 
 	// fork, coupling (see coupled_convoi)
 	bool is_coupled() const { return state==COUPLED; }

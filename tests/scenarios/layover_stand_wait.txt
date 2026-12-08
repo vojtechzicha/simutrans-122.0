@@ -1,0 +1,57 @@
+# addons: fork-standbays-placeholder
+# Every waiting bay of the layover taken: a bus set down in a stand bay waits in its stand until one is free, instead
+# of queueing in the lane in front of the layover (the owner, 2026-12-08: "if all are full it stands at the last
+# stop", bus stations only). Layout tests/layouts/layover_stand.inc: D 26,11 and B 25,10, four waiting bays. Lines
+# W1..W4 come straight from the ordinary stop South and hold at D until :40..:46, filling all four; line S5 sets
+# down at its stand at about :15 and holds at D until :55. Expect: S5 waits in its stand every hour and then parks,
+# never queues in front of the layover; the W buses park every hour. Fails before (S5 queues at P).
+include ../layouts/layover_stand.inc
+busline W1
+stop 25 24 0 0 R
+timetable 60 0
+stop 26 11 0 0 H
+timetable 60 40
+endline
+busline W2
+stop 25 24 0 0 R
+timetable 60 1
+stop 26 11 0 0 H
+timetable 60 42
+endline
+busline W3
+stop 25 24 0 0 R
+timetable 60 2
+stop 26 11 0 0 H
+timetable 60 44
+endline
+busline W4
+stop 25 24 0 0 R
+timetable 60 3
+stop 26 11 0 0 H
+timetable 60 46
+endline
+busline S5
+stop 15 24 0 0 R
+timetable 60 5
+stop 32 12 0 0 A
+stop 26 11 0 0 H
+timetable 60 55
+endline
+baywatch on
+convoy 11 11 W1 1
+convoy 11 11 W2 1
+convoy 11 11 W3 1
+convoy 11 11 W4 1
+convoy 11 11 S5 1
+run 60 0
+bays
+save layover_stand_wait.sve
+load layover_stand_wait.sve
+run 180 0
+bays
+summary
+expect_each W parks >= 3
+expect S5 parks >= 3
+expect_parkedat S5 26 11 >= 3
+expect S5 standwaits >= 2
+expect S5 queues == 0

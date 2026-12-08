@@ -1,0 +1,53 @@
+# addons: fork-standbays-placeholder
+# A bus queued in front of a full dead-end layover tile D takes a bay that comes free on another tile of the stop,
+# B, though the way there turns in D (Tábor, aut.nádraží, 2026-12-08: in front of 2785,3015 every other tile was
+# refused as "turning round behind us", so a queued bus waited for D beside 16 free bays). Layout
+# tests/layouts/layover_stand.inc. D1, D2 hold at D until :50 and :52; B1, B2 hold at B until :25 and :27; G leaves
+# the ordinary stop South at :05 while all four bays are taken, so it queues for D, and holds there until :58. It
+# reaches P at about :31, after B has come free: from the gate it drives into D, turns and parks in B. Expect: G
+# parks in B every hour. Fails before (G waits at P until D frees at :50).
+include ../layouts/layover_stand.inc
+busline D1
+stop 15 24 0 0 R
+timetable 60 0
+stop 26 11 0 0 H
+timetable 60 50
+endline
+busline D2
+stop 15 24 0 0 R
+timetable 60 1
+stop 26 11 0 0 H
+timetable 60 52
+endline
+busline B1
+stop 15 24 0 0 R
+timetable 60 0
+stop 25 10 0 0 H
+timetable 60 25
+endline
+busline B2
+stop 15 24 0 0 R
+timetable 60 1
+stop 25 10 0 0 H
+timetable 60 27
+endline
+busline G
+stop 25 24 0 0 R
+timetable 60 5
+stop 26 11 0 0 H
+timetable 60 58
+endline
+baywatch on
+convoy 11 11 D1 1
+convoy 11 11 D2 1
+convoy 11 11 B1 1
+convoy 11 11 B2 1
+convoy 11 11 G 1
+run 60 0
+bays
+run 180 0
+bays
+summary
+expect_parkedat G 25 10 >= 3
+expect_each D parks >= 3
+expect_each B parks >= 3
