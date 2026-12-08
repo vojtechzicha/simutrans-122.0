@@ -42,7 +42,7 @@ a body); `scrolly_departure` still wraps the passenger board, so `halt_info_t::r
   entry, minutes from being ready to leave the anchor to being ready to leave the stop, averaged a quarter
   per sample, a sample capped at twice the average + 10 min) from the trains' `convoi_t::anchor_entry`,
   `anchor_slot`, `anchor_ready` (set where a train books its slot; the sample is taken where it is ready to
-  leave a stop without a timetable); until then estimated (`estimate_run_times`: the distance over the
+  leave a stop without a timetable); until then estimated (`simline_t::estimate_run_times`, also the JSON export's `run_time`: the distance over the
   tiles + 25% at three quarters of the average top speed of the line's trains, a minute per stop, going on
   from the last learned stop). Rows: the anchor's slots nobody booked yet, moved by the running time, line
   only; trains that booked their slot at the anchor and have not left here yet: their slot + running time,
@@ -88,6 +88,10 @@ a body); `scrolly_departure` still wraps the passenger board, so `halt_info_t::r
   the Ostravan and Kysučan rows, S2 and S4 unchanged), Ostrava-Svinov (EC 145 to Čadca switches, the Ostravan to
   Praha shows Ex1), Hořovice (the existing S70/P2 of Os170 switches; cards show P2 and S70 chips), the convoy
   window of R 340 Kysučan.
+- JSON export (2026-12-08): each schedule entry's board texts (`get_stream_texts`: number, category, destination and
+  vias as `fill_stream_texts` makes them, which now calls it; `is_departure_entry`: the test `add_line_streams` and
+  `add_convoy_stream` use) and every stop's boards as they stand (`get_row_count`, `get_row`, `get_alt_row`,
+  `get_row_texts` on a board built per stop and kind). The save viewer draws boards in this look from them.
 - Drawn by hand: a blue train board (time, train, line badge, destination with vias below, delay) and a
   dark amber board for the others (coloured line badge, destination and vias, "5 min" up to an hour,
   delay; listed by when they leave, the train board by the timetable). Rebuilt once a calendar minute (or when lines or convoys come or go); clicking a row opens

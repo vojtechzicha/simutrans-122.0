@@ -547,6 +547,71 @@ bool simline_t::get_run_time(uint8 anchor, uint8 entry, sint64 &minutes) const
 }
 
 
+// calendar minutes for a number of ticks
+static sint64 run_ticks_to_minutes(sint64 ticks)
+{
+	karte_ptr_t welt;
+	if(  !welt->has_calendar()  ||  welt->ticks_per_world_month == 0  ) {
+		return 0;
+	}
+	return ticks * welt->get_settings().get_minutes_per_month() / (sint64)welt->ticks_per_world_month;
+}
+
+
+/**
+ * Running times from the anchor (an entry with a timetable) to each entry of the stretch after it, in
+ * calendar minutes from being ready to leave there to being ready to leave the entry: run[k] for the k-th
+ * entry after the anchor. Learned by the line where its trains have shown them, else estimated: the
+ * distance (a quarter more than straight across the tiles) at three quarters of the average top speed of
+ * the line's trains, and a minute at every stop.
+ */
+void simline_t::estimate_run_times(const schedule_t *schedule, uint8 anchor, uint8 stretch, sint64 *run) const
+{
+	const uint8 n = schedule->get_count();
+	sint64 speed_sum = 0;
+	sint64 speeds = 0;
+	FOR( vector_tpl<convoihandle_t>, c, line_managed_convoys ) {
+		if(  c.is_bound()  &&  c->get_min_top_speed() > 0  ) {
+			speed_sum += c->get_min_top_speed();
+			speeds ++;
+		}
+	}
+	sint64 speed = speeds > 0 ? speed_sum * 3 / (speeds * 4) : kmh_to_speed( 50 );
+	if(  speed < 1  ) {
+		speed = 1;
+	}
+
+	run[0] = 0;
+	sint64 base = 0;      // learned time of the last learned entry before
+	sint64 ticks = 0;     // estimated driving since then
+	sint64 stops = 0;     // stops since then (this one included)
+	koord last = schedule->entries[anchor].pos.get_2d();
+	for(  uint8 k = 1;  k <= stretch;  k++  ) {
+		const uint8 i = (anchor + k) % n;
+		const koord p = schedule->entries[i].pos.get_2d();
+		const sint64 tiles = (sint64)koord_distance( last, p ) * 5 / 4;
+		ticks += (tiles << (8+12)) / speed;
+		last = p;
+		if(  haltestelle_t::get_halt( schedule->entries[i].pos, get_owner() ).is_bound()  ) {
+			stops ++;
+		}
+		sint64 learned;
+		if(  get_run_time( anchor, i, learned )  ) {
+			run[k] = learned;
+			base = learned;
+			ticks = 0;
+			stops = 0;
+		}
+		else {
+			run[k] = base + run_ticks_to_minutes( ticks ) + stops;
+		}
+		if(  run[k] < run[k-1]  ) {
+			run[k] = run[k-1];
+		}
+	}
+}
+
+
 sint64 simline_t::get_first_departure_slot(const schedule_entry_t &entry, sint64 now)
 {
 	return first_departure_slot( entry, now );

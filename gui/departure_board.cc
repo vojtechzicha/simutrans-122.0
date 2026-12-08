@@ -896,41 +896,41 @@ bool gui_departure_board_view_t::get_departure_texts(const schedule_t *schedule,
  * the way there, the most important ones (most lines of this kind) in schedule order. False if nobody
  * can ride it (a run to a siding).
  */
-bool gui_departure_board_view_t::fill_stream_texts(stream_t &s, const schedule_t *schedule, player_t *owner)
+bool gui_departure_board_view_t::get_stream_texts(const schedule_t *schedule, uint8 entry, const player_t *owner, linehandle_t line, halthandle_t here, kind_t kind, stream_texts_t &t)
 {
-	const bool train = is_train_board();
+	const bool train = kind == KIND_TRAINS;
 	halthandle_t dest;
 	vector_tpl<halthandle_t> on_the_way;
-	if(  !find_destination( schedule, s.entry, owner, halt, train, dest, on_the_way )  ) {
+	if(  !find_destination( schedule, entry, owner, here, train, dest, on_the_way )  ) {
 		return false;
 	}
 
 	cbuffer_t buf;
-	s.line_number[0] = 0;
-	s.category[0] = 0;
-	if(  s.line.is_bound()  ) {
-		board_names_t::get_line_number( buf, s.line->get_name() );
-		tstrncpy( s.line_number, buf, lengthof(s.line_number) );
+	t.line_number[0] = 0;
+	t.category[0] = 0;
+	if(  line.is_bound()  ) {
+		board_names_t::get_line_number( buf, line->get_name() );
+		tstrncpy( t.line_number, buf, lengthof(t.line_number) );
 		buf.clear();
-		board_names_t::get_line_category( buf, s.line->get_name() );
-		tstrncpy( s.category, buf, lengthof(s.category) );
+		board_names_t::get_line_category( buf, line->get_name() );
+		tstrncpy( t.category, buf, lengthof(t.category) );
 		buf.clear();
 	}
 
 	cbuffer_t town;
-	board_names_t::get_stop_town( town, halt->get_name(), train );
+	board_names_t::get_stop_town( town, here->get_name(), train );
 
 	board_names_t::get_stop_name( buf, dest->get_name(), train, town );
-	tstrncpy( s.destination, buf, lengthof(s.destination) );
-	s.dest_halt = dest;
+	tstrncpy( t.destination, buf, lengthof(t.destination) );
+	t.dest_halt = dest;
 	buf.clear();
 
 	// the line number and destination the schedule sets for departures from here
-	if(  const char *t = schedule->get_board_text( s.entry, schedule_entry_t::BOARD_LINE )  ) {
-		tstrncpy( s.line_number, t, lengthof(s.line_number) );
+	if(  const char *x = schedule->get_board_text( entry, schedule_entry_t::BOARD_LINE )  ) {
+		tstrncpy( t.line_number, x, lengthof(t.line_number) );
 	}
-	if(  const char *t = schedule->get_board_text( s.entry, schedule_entry_t::BOARD_DESTINATION )  ) {
-		tstrncpy( s.destination, t, lengthof(s.destination) );
+	if(  const char *x = schedule->get_board_text( entry, schedule_entry_t::BOARD_DESTINATION )  ) {
+		tstrncpy( t.destination, x, lengthof(t.destination) );
 	}
 
 	// the most important stops on the way: served by the most lines of this kind
@@ -973,7 +973,7 @@ bool gui_departure_board_view_t::fill_stream_texts(stream_t &s, const schedule_t
 			}
 		}
 	}
-	s.via[0] = 0;
+	t.via[0] = 0;
 	if(  !vias.empty()  ) {
 		cbuffer_t list;
 		FOR( vector_tpl<halthandle_t>, h, vias ) {
@@ -983,9 +983,48 @@ bool gui_departure_board_view_t::fill_stream_texts(stream_t &s, const schedule_t
 			board_names_t::get_stop_name( list, h->get_name(), train, town );
 		}
 		buf.printf( translator::translate("via %s"), (const char *)list );
-		tstrncpy( s.via, buf, lengthof(s.via) );
+		tstrncpy( t.via, buf, lengthof(t.via) );
 	}
 	return true;
+}
+
+
+bool gui_departure_board_view_t::fill_stream_texts(stream_t &s, const schedule_t *schedule, player_t *owner)
+{
+	stream_texts_t t;
+	if(  !get_stream_texts( schedule, s.entry, owner, s.line, halt, kind, t )  ) {
+		return false;
+	}
+	tstrncpy( s.line_number, t.line_number, lengthof(s.line_number) );
+	tstrncpy( s.category, t.category, lengthof(s.category) );
+	tstrncpy( s.destination, t.destination, lengthof(s.destination) );
+	tstrncpy( s.via, t.via, lengthof(s.via) );
+	s.dest_halt = t.dest_halt;
+	return true;
+}
+
+
+bool gui_departure_board_view_t::is_departure_entry(const schedule_t *schedule, uint8 e, const player_t *owner, halthandle_t here)
+{
+	if(  schedule == NULL  ||  e >= schedule->get_count()  ) {
+		return false;
+	}
+	const schedule_entry_t &entry = schedule->entries[e];
+	if(  !entry.loads()  ||  haltestelle_t::get_halt( entry.pos, owner ) != here  ) {
+		return false;
+	}
+	// one going on to another track of this stop leaves from there
+	return entry_halt( schedule, next_stop( schedule, e, owner ), owner ) != here;
+}
+
+
+void gui_departure_board_view_t::get_row_texts(const row_t &r, uint8 &entry, const char *&line_number, const char *&destination, const char *&via) const
+{
+	const stream_t &s = streams[r.stream];
+	entry = s.entry;
+	line_number = s.line_number;
+	destination = s.destination;
+	via = s.via;
 }
 
 
@@ -1011,16 +1050,6 @@ static bool is_on_its_way(const convoi_t *mover)
 {
 	const convoi_t::states state = (convoi_t::states)mover->get_state();
 	return state == convoi_t::DRIVING  ||  (state >= convoi_t::WAITING_FOR_CLEARANCE  &&  state <= convoi_t::CAN_START_TWO_MONTHS  &&  state != convoi_t::SELF_DESTRUCT);
-}
-
-
-// calendar minutes for a number of ticks
-static sint64 ticks_to_minutes(sint64 ticks)
-{
-	if(  !welt->has_calendar()  ||  welt->ticks_per_world_month == 0  ) {
-		return 0;
-	}
-	return ticks * welt->get_settings().get_minutes_per_month() / (sint64)welt->ticks_per_world_month;
 }
 
 
@@ -1253,60 +1282,6 @@ void gui_departure_board_view_t::add_stream_rows(const schedule_t *schedule, lin
 
 
 /**
- * Running times from the anchor (an entry with a timetable) to each entry of the stretch after it, in
- * calendar minutes from being ready to leave there to being ready to leave the entry: run[k] for the k-th
- * entry after the anchor. Learned by the line where its trains have shown them, else estimated: the
- * distance (a quarter more than straight across the tiles) at three quarters of the average top speed of
- * the line's trains, and a minute at every stop.
- */
-void gui_departure_board_view_t::estimate_run_times(const schedule_t *schedule, linehandle_t line, uint8 anchor, uint8 stretch, sint64 *run) const
-{
-	const uint8 n = schedule->get_count();
-	sint64 speed_sum = 0;
-	sint64 speeds = 0;
-	FOR( vector_tpl<convoihandle_t>, c, line->get_convoys() ) {
-		if(  c.is_bound()  &&  c->get_min_top_speed() > 0  ) {
-			speed_sum += c->get_min_top_speed();
-			speeds ++;
-		}
-	}
-	sint64 speed = speeds > 0 ? speed_sum * 3 / (speeds * 4) : kmh_to_speed( 50 );
-	if(  speed < 1  ) {
-		speed = 1;
-	}
-
-	run[0] = 0;
-	sint64 base = 0;      // learned time of the last learned entry before
-	sint64 ticks = 0;     // estimated driving since then
-	sint64 stops = 0;     // stops since then (this one included)
-	koord last = schedule->entries[anchor].pos.get_2d();
-	for(  uint8 k = 1;  k <= stretch;  k++  ) {
-		const uint8 i = (anchor + k) % n;
-		const koord p = schedule->entries[i].pos.get_2d();
-		const sint64 tiles = (sint64)koord_distance( last, p ) * 5 / 4;
-		ticks += (tiles << (8+12)) / speed;
-		last = p;
-		if(  entry_halt( schedule, i, line->get_owner() ).is_bound()  ) {
-			stops ++;
-		}
-		sint64 learned;
-		if(  line->get_run_time( anchor, i, learned )  ) {
-			run[k] = learned;
-			base = learned;
-			ticks = 0;
-			stops = 0;
-		}
-		else {
-			run[k] = base + ticks_to_minutes( ticks ) + stops;
-		}
-		if(  run[k] < run[k-1]  ) {
-			run[k] = run[k-1];
-		}
-	}
-}
-
-
-/**
  * Departures from entry e (no timetable) of a line with a timetable at `anchor`, the last entry with one
  * before e: its slots, each with the running time from there on. Slots no train booked yet come from
  * the anchor's rows, without a train (it shows once it left there); trains that booked their slot there
@@ -1321,7 +1296,7 @@ void gui_departure_board_view_t::add_timed_rows(const schedule_t *schedule, line
 	const uint8 stretch = (e + n - anchor) % n;
 
 	sint64 run[256];
-	estimate_run_times( schedule, line, anchor, stretch, run );
+	line->estimate_run_times( schedule, anchor, stretch, run );
 	const sint64 to_here = run[stretch];
 
 	// the anchor's slots nobody booked yet, moved on by the running time
@@ -1397,12 +1372,7 @@ void gui_departure_board_view_t::add_line_streams(linehandle_t line, vector_tpl<
 		return;
 	}
 	for(  uint8 e = 0;  e < schedule->get_count();  e++  ) {
-		const schedule_entry_t &entry = schedule->entries[e];
-		if(  !entry.loads()  ||  haltestelle_t::get_halt( entry.pos, line->get_owner() ) != halt  ) {
-			continue;
-		}
-		if(  entry_halt( schedule, next_stop( schedule, e, line->get_owner() ), line->get_owner() ) == halt  ) {
-			// it goes on to another track of this stop and leaves from there
+		if(  !is_departure_entry( schedule, e, line->get_owner(), halt )  ) {
 			continue;
 		}
 		stream_t s;
@@ -1424,12 +1394,7 @@ void gui_departure_board_view_t::add_convoy_stream(convoihandle_t cnv, vector_tp
 		return;
 	}
 	for(  uint8 e = 0;  e < schedule->get_count();  e++  ) {
-		const schedule_entry_t &entry = schedule->entries[e];
-		if(  !entry.loads()  ||  haltestelle_t::get_halt( entry.pos, cnv->get_owner() ) != halt  ) {
-			continue;
-		}
-		if(  entry_halt( schedule, next_stop( schedule, e, cnv->get_owner() ), cnv->get_owner() ) == halt  ) {
-			// it goes on to another track of this stop and leaves from there
+		if(  !is_departure_entry( schedule, e, cnv->get_owner(), halt )  ) {
 			continue;
 		}
 		stream_t s;

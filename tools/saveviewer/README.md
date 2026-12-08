@@ -1,7 +1,9 @@
 # Save viewer
 
-A single HTML page that reads the JSON a Simutrans save exports and shows it as tables and a map.
-No build step, no libraries, no network access. Open the file and drop the JSON on it.
+A page that reads the JSON a Simutrans save exports and shows the network: a dashboard, diagnostics, line timetables
+and graphic timetables, departure boards, station track layouts with signals, spider maps, and a map with the real
+track and the trains on it. No build step, no libraries, no network access: `index.html` with `viewer.css` and the
+plain scripts in `js/`, which work from `file://` as well as over http. Open it and drop the JSON on it.
 
 ## Exporting a save
 
@@ -27,34 +29,83 @@ python3 -m http.server 8765 --directory tools/saveviewer
 then open `http://localhost:8765/index.html?file=czr.json` with the JSON copied into this folder.
 The page fetches that name on load and falls back to the file picker if it is not there.
 
-## What the tabs show
+## What the views show
 
-Overview has the save name, pakset, game version, in-game date and map size, a row of counts, and
-one line per player with cash, net wealth, monthly revenue and profit, and how many lines, stops and
-convoys they own.
+The top bar has the save, the calendar time and a search box (`/` or Cmd/Ctrl+K) over lines (also by number),
+stops, towns, regions and convoys, accents folded. Every page has an address (`#line/17/timetable`, `#stop/5/layout`,
+`#map/line/17`, `#map/@2509,2023`), so the back button and links work.
 
-Settings lists every entry of the `settings` block as a setting and value pair, with a text filter.
+- **Overview**: counts, convoys by what they do now (running, waiting, stuck a month or more, in depot), lines by
+  type with last month's carried passengers and profit, the most and least profitable lines with a 12-month
+  sparkline, the stops with the most passengers waiting, players.
+- **Diagnostics**: everything that looks wrong, ranked critical, serious, warning, note, by kind: convoys stuck a
+  month or more (critical on rail), possible deadlocks (rail trains stuck a month or more that each stand next to
+  track another of them holds, grouped; the export has no routes, so these are leads), late trains (5 minutes or
+  more at their last timetabled stop), missed couplings and coupling points the trains never reach, timetables the
+  fleet cannot run (a round trip from the first timetabled stop back to a slot there against the trains of the
+  line), timetabled stops whose slots do not match (two trips reach the same slot), two rail lines leaving the
+  same numbered track within two minutes (coupled partners excepted), rail line stops without a track number at
+  stations that number them, crowded stops, lines that lost money last month, unused lines and stops, obsolete
+  vehicles. The sidebar counts the critical and serious ones.
+- **Lines** are board lines: the lines as the departure boards show them. A board line is a line number the boards
+  show (`board.number`) for one kind of board; game lines with that number that share a stop are one board line (S4
+  is Os091/1, Os091/2 and Os091/2a), and it runs in directions, one per destination stop the boards show
+  (`board.to_halt_id`; the text varies, as the boards leave the town out at stops in that town). A direction's stops
+  are those its trains leave from towards it, from every game line, then the destination. A game line whose boards
+  name a different destination at almost every stop (a circular bus line) is one direction round the circle. Lines
+  without trains have no boards and so no board line; they are in the game lines list. The list has each board line's
+  directions, stops, headway, trains, delay, carried and profit. A board line's tabs: Overview (each direction as a
+  strip with its trains, the next departures), Timetable (a direction at a time: its trips as columns, ordered by the
+  first stop all of them call at, bold slots, plain learned and ~ estimated times, the arrival), Map, Trains, Game
+  lines, Statistics. Chips everywhere show the board number and lead to the board line; Diagnostics keeps the game
+  lines.
+- **Game lines** (the Lines view's second mode, and each game line's page): one schedule of the game each; number
+  chip, type, convoys, stops, headway, average delay, last month's carried and profit with a
+  sparkline, coupled partners; filters for type, timetable, coupled, without convoys. A game line has tabs:
+  Overview (route strip folded at the turn with the trains between their stops, coupling cards, charts),
+  Timetable (trips as columns from the first timetabled stop round the schedule: bold the timetable's slots, plain
+  learned running times, ~ estimated; any window of the day; under it the graphic timetable, time across and the
+  stops down by distance, the way back folded onto the same axis), Schedule (stop types, track numbers, board texts,
+  each stop's departure pattern, coupling marks, where trains head), Map (the line along its track: a search over
+  the track tiles between its entries), Convoys, Statistics.
+- **Stops**: board lines as chips, waiting and fullness, last month's passengers. A stop has tabs: Overview (board
+  lines by type, the boards as saved, connections), Departures (the stop's boards drawn like the game's: the blue
+  train board with time, train, line, destination and vias, track and delay, and the amber board of the other
+  vehicles with "in N min"; "as in the save" shows the rows the boards showed when the game was saved, with the
+  trains that take the slots, their delays and track changes in yellow; "timetable at any time" works them out from
+  the schedules for any window of the day, without trains), Track layout (the track around the station tile by tile on each level,
+  platforms with their numbers, signals with their kind and the direction of the trains that obey them, reserved
+  track in the colour of the train holding it, the trains; hover a tile for its way, speed, signal and holder),
+  Spider map (every board line from the stop followed for up to N stops, in true direction with the distance squeezed by
+  a logarithm, a coloured strand per line on every leg, labels placed so they do not overlap; lines switch on
+  and off), Platforms, Convoys, Statistics.
+- **Convoys** (trains): the destination sign as the convoy window shows it (board number and where the trip goes,
+  "Not in service" after an All off stop), state, next stop and track, delay, load, notes (coupled, waiting and why, missed coupling, hold,
+  layover); filters for stuck, waiting, late, missed coupling and more. A convoy page has its details, the coupled
+  pair, a small map of where it is with the track it holds, its vehicles front first and its schedule.
+- **Map**: the whole network. Far out the track is a picture of every track tile; close up it is drawn tile by tile
+  with stops, signals, reserved track and the trains (coloured by line, ringed red when stuck a month or more,
+  yellow when waiting; far out only stuck trains show). Line routes are drawn straight between schedule entries
+  until the track takes over. `#map/line/ID` follows a line along its track.
+- **Towns** (with regions, villages, last month's passengers and the share that travelled; a town page lists its
+  stops), **Regions** (the tree with towns and inhabitants), **Factories**, **Goods**, **Settings**.
 
-Lines lists every line with its owner, type, state, convoy and stop counts, and this month's
-transported amount, revenue and profit. Filter by text, owner or type, and sort by clicking a header.
-Opening a line shows its schedule as an ordered list (waypoints are marked as such, stops link to the
-stop page), the convoys running on it, and a table of the last twelve months.
+Charts use the month just begun only as the last column; the headline figures are last month's, as the month
+in the save has often just started.
 
-Stops lists every stop with owner, station types, capacity and waiting amounts for passengers, mail
-and goods, the happy, unhappy and no-route counters, and the number of lines and convoys. The detail
-page adds the tile count, the waiting goods per type, the lines and convoys that serve the stop, its
-direct connections, and the monthly statistics.
+## The export
 
-Every stop also has `buildings` (export only, the viewer does not show it): one entry per tile with a
+Besides the sections the save's objects give (meta, settings, goods, players, lines, stops, convoys, cities,
+regions, labels, factories), the keys below are the ones that need explaining.
+
+Every stop also has `buildings` (the stop page names them): one entry per tile with a
 building, `pos`, `name` (the pak object), `type` (`stop`, `extension`, `dock`, `depot`, `other`), `waytype`
 (`road`, `rail`, `tram`, `water`, `air`, `monorail`, `maglev`, `narrowgauge` or null), `capacity`, `enabled`
 (`passengers`, `mail`, `goods`) and `on_tram_and_road`. `station_types` comes from the same objects as the game
 counts them: a road stop whose object enables neither passengers nor mail (capacity 0, or a parking or layover
 object) is `truck` there although buses stop at it, so tell bus stops by a `road` building in `buildings`.
 
-Convoys lists every convoy with its line, state, vehicle count, loading level, load against capacity
-and this month's profit. The detail page lists the vehicles and, for a convoy that runs without a
-line, its own schedule. A convoy with electric and other engines (mixed traction) has `traction`
+A convoy with electric and other engines (mixed traction) has `traction`
 (`under_wire_electric`, `under_wire_all` or `off_wire`, null for other convoys) and its vehicles
 have `idle` when an engine is hauled without pulling; `max_speed` is the top speed of the engines
 that pull at that moment. Coupled trains have `coupling` (`primary` for the train in front, `joined`
@@ -108,12 +159,6 @@ a coupling card on convoy pages (the other train, where it parts, the whole trai
 first), the wait or departure text and badges in the convoy tables (with a filter for
 coupled, waiting, late, hold and crowded convoys), and the calendar clock in the top bar.
 
-Map draws the whole map extent on a canvas: cities as labeled dots, stops as small squares, and each
-line schedule as a polyline in the color of its type. Drag to pan, use the wheel or the plus and
-minus buttons to zoom, hover a stop or a line to see its name, click one to open it. The checkboxes
-in the toolbar turn line types, stops and city labels on and off.
-
-Cities, Factories and Goods are plain sortable tables.
 Each city also has `limits_nw` and `limits_se` (the city limits: the box its buildings span, where
 it grows) and `this_month` / `last_month` with `pax_generated`, `pax_transported`, `pax_walked` and
 the same for mail (the city statistics). The settings carry `locality_factor` (the factor in use this
@@ -141,14 +186,48 @@ Villages (fork, savegame 122.21): every city has `villages`, each with `id` (kep
 hall's tile) and `buildings` (how many belong to it; the core keeps the rest).
 
 Every table is filtered and sorted in the browser and rows are added in chunks, so a save with
-thousands of stops still scrolls. Links between lines, stops and convoys go through the URL hash
-(`#line/17`, `#stop/5`, `#convoy/3`), so the back button works.
+thousands of stops still scrolls. The owner's 137 MB export parses and indexes in about half a second in Chrome.
+
+Timetables and trains (fork): every schedule entry of a line has `run_time` (null, or `anchor`, the last entry
+with a timetable before it, `minutes`, the calendar minutes from being ready to leave the anchor to being ready to
+leave here, and `learned`, false when the game estimates it: `simline_t::estimate_run_times`, the departure boards'
+times). Convoys have `schedule_entry`, the entry of their schedule they head for or stand at (the line's entries for
+a line convoy).
+
+Boards (fork): every line has `board_kind` (`trains`, `others`, `freight`: which board of a stop lists it; a line
+without convoys has no goods categories and counts as freight). Every schedule entry's `board` also has `departs`:
+whether the stop's board lists departures from this entry (it loads there, does not go on to another track of the
+same stop first, and does not run to a siding), and then what the board shows for them: `number` (the line number,
+the schedule's board text included, `Ex1/R62` as one text), `category`, `to` (the destination as the board of this
+stop names it), `to_halt_id` and `via` (the "via ..." line, as the board of that kind picks the stops)
+(`gui_departure_board_view_t::get_stream_texts`, `is_departure_entry`). Every stop has `boards`: per kind it serves
+(`trains`, `others`) the rows its board showed when the game was saved, in order: `row`, `coupled` (the second train
+of a pair leaving together, same `row`), `slot` (calendar minutes, null without a timetable), `expected`, `delay`
+(minutes, -1 without a timetable), `booked`, `convoy_id` (0: a slot no train is known for yet), `train` (the train
+number), `line_id`, `entry`, `number`, `to`, `via`, `platform`, `planned_platform` and `platform_state` (`planned`,
+`confirmed`, `changed`). `meta.date.calendar.minutes` is the calendar minute of the save, the same count as the
+board times. The boards add about 4 s and 17 MB to the owner's export.
+
+Track (fork): `tracks` has every track tile of the map (rail, tram, narrow gauge, monorail, maglev) in compact rows.
+`tiles`: `[x, y, z, ribi, way, flags, max_speed, mask, reserved_by]`: ribi the connections (N 1, E 2, S 4, W 8), way
+an index into `ways`, flags 1 electrified, 2 bridge, 4 tunnel, 8 stop, 16 depot, 32 level crossing, 64 slope, mask
+the directions a one-way sign closes, reserved_by the id of the convoy holding the tile (0 none). `signals`:
+`[x, y, z, sign, dir, for, state]`: sign an index into `signs`, dir the signal's own direction, for the exits whose
+trains obey it (`roadsign_t::applies_to`, same bits), state 0 at danger (every signal's resting aspect), 1 clear,
+2 next at danger; a one-way or private-way sign of the track's own waytype is listed the same way (road signs
+on a street with tram track are not: they are for the road). `ways`: `name`, `waytype`
+(`rail`, `tram`, `narrowgauge`, `monorail`, `maglev`), `topspeed`. `signs`: `name`, `kind` (`signal`, `choose`,
+`end_of_choose`, `pre_signal`, `priority`, `longblock`, `station_boundary`, `platform`, `block_post`,
+`platform_display`, `track_sign`, `one_way`, `sign`, `signal_other`) and `autoblock`. On the owner's game (7192 ×
+5403 tiles) that is 168 002 tiles and 18 172 signals, about 8 MB of a 137 MB export; the export takes as long as
+before (about 18 s).
 
 ## Sample data
 
 `sample_data.py` writes a `sample.json` with the same shape as a real export: five cities, two
-players, a few dozen stops, lines and convoys, Czech names with diacritics. Use it to try the viewer
-without a save.
+players, a few dozen stops, lines and convoys, Czech names with diacritics, and the fork's fields the newer views
+use (calendar, timetables with running times, platforms, regions, a tracks section laid along the rail and tram
+lines). Use it to try the viewer without a save.
 
 ```
 python3 sample_data.py           # writes sample.json next to the script

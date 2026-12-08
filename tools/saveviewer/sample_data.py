@@ -443,12 +443,171 @@ def build():
     }
 
 
+def add_fork_fields(data):
+    """The fork's fields the viewer's timetable, layout, spider and diagnostics views use: calendar, timetables
+    with running times, board line numbers, platforms, each convoy's schedule entry, regions, town statistics and a
+    tracks section with track laid along the rail and tram lines."""
+    data["meta"]["date"]["calendar"] = {"year": 1931, "month": 5, "day": 20, "weekday": 3, "hour": 7, "minute": 30}
+    data["settings"]["minutes_per_month"] = 480
+    stops = {s["id"]: s for s in data["stops"]}
+    convoys = {c["id"]: c for c in data["convoys"]}
+    tiles = {}          # (x, y) -> [ribi, flags]
+    N, E, S, W = 1, 2, 4, 8
+
+    def lay(a, b, tram):
+        """track from a to b: along x first, then along y"""
+        x, y = a["x"], a["y"]
+        path = [(x, y)]
+        while x != b["x"]:
+            x += 1 if b["x"] > x else -1
+            path.append((x, y))
+        while y != b["y"]:
+            y += 1 if b["y"] > y else -1
+            path.append((x, y))
+        for (x0, y0), (x1, y1) in zip(path, path[1:]):
+            d0 = E if x1 > x0 else W if x1 < x0 else S if y1 > y0 else N
+            d1 = {N: S, S: N, E: W, W: E}[d0]
+            for (tx, ty), d in (((x0, y0), d0), ((x1, y1), d1)):
+                t = tiles.setdefault((tx, ty), [0, 1 if not tram else 0, tram])
+                t[0] |= d
+
+    for l in data["lines"]:
+        en = l["schedule"]["entries"]
+        stop_entries = [e for e in en if e["halt_id"] is not None]
+        if l["type"] in ("rail", "tram") and len(stop_entries) >= 2:
+            # out and back, a timetable at the first stop, running times learned from there
+            back = [dict(e) for e in reversed(stop_entries[:-1])]
+            en = stop_entries + back
+            l["schedule"]["entries"] = en
+            interval = 60 if l["type"] == "rail" else 15
+            minutes = 0
+            for i, e in enumerate(en):
+                e.setdefault("minimum_loading", 0)
+                e.setdefault("waiting_time", 0)
+                e["stop_type"] = 1 if i in (0, len(stop_entries) - 1) else 0
+                e["board"] = {"line_mode": "text" if i == 0 else "inherit", "line": l["name"].split()[0] if i == 0 else None,
+                              "line_shown": l["name"].split()[0], "destination_mode": "inherit", "destination": None, "destination_shown": None}
+                e["platform"] = str(1 + i % 2) if l["type"] == "rail" else None
+                if i == 0:
+                    e.update({"departure_interval": interval, "departure_offset": 7, "departure_offsets": [7], "departure_window": None, "run_time": None})
+                else:
+                    p, q = en[i - 1]["pos"], e["pos"]
+                    minutes += max(2, (abs(p["x"] - q["x"]) + abs(p["y"] - q["y"])) // 3) + 1
+                    e.update({"departure_interval": 0, "departure_offset": 0, "departure_offsets": [], "departure_window": None,
+                              "run_time": {"anchor": 0, "minutes": minutes, "learned": random.random() < 0.8}})
+            for a, b in zip(en, en[1:]):
+                lay(a["pos"], b["pos"], 1 if l["type"] == "tram" else 0)
+        for cid in l["convoy_ids"]:
+            c = convoys[cid]
+            c["schedule_entry"] = random.randint(0, len(en) - 1)
+            c["departure_delay"] = random.choice([None, 0, 0, 1, 3, 7, 18])
+            if l["type"] in ("rail", "tram"):
+                e = en[c["schedule_entry"]]
+                c["pos"] = {"x": e["pos"]["x"], "y": e["pos"]["y"], "z": 0}
+    for c in data["convoys"]:
+        c.setdefault("schedule_entry", 0 if c.get("schedule") else None)
+
+    # board texts: what the stops' boards show for departures from each entry, and the boards as saved
+    now_total = 1440 * 500 + 7 * 60 + 30
+    data["meta"]["date"]["calendar"]["minutes"] = now_total
+    base = now_total - (7 * 60 + 30)
+    boards = {}
+    for l in data["lines"]:
+        en = l["schedule"]["entries"]
+        kind = "freight" if not l["convoy_ids"] else "trains" if l["type"] in ("rail", "narrowgauge", "monorail", "maglev") else "others"
+        l["board_kind"] = kind
+        stop_idx = [i for i, e in enumerate(en) if e["halt_id"] is not None]
+        for i, e in enumerate(en):
+            b = e.setdefault("board", {"line_mode": "inherit", "line": None, "line_shown": None,
+                                       "destination_mode": "inherit", "destination": None, "destination_shown": None})
+            b["departs"] = False
+            if kind == "freight" or e["halt_id"] is None:
+                continue
+            # the destination: the next Terminal stop, else the last stop of the schedule
+            later = [j for j in stop_idx if j > i]
+            term = [j for j in later if en[j].get("stop_type") == 1]
+            dest = term[0] if term else (later[-1] if later else None)
+            if dest is None or en[dest]["halt_id"] == e["halt_id"]:
+                continue
+            short = lambda h: stops[h]["name"]
+            on_way = [en[j]["halt_id"] for j in later if j < dest][:2]
+            b.update({"departs": True, "number": l["name"].split()[0], "category": "", "to": short(en[dest]["halt_id"]),
+                      "to_halt_id": en[dest]["halt_id"], "via": ("via " + ", ".join(short(h) for h in on_way)) if on_way else ""})
+            if e.get("departure_interval") or (e.get("run_time") or {}).get("minutes"):
+                first = en[0]
+                interval = first.get("departure_interval") or 60
+                off = (first.get("departure_offset") or 0) + ((e.get("run_time") or {}).get("minutes") or 0)
+                t = (7 * 60 + 30) // interval * interval + off % interval
+                while t < 7 * 60 + 30:
+                    t += interval
+                rows = boards.setdefault(e["halt_id"], {}).setdefault(kind, [])
+                for k in range(2):
+                    cid = l["convoy_ids"][k % len(l["convoy_ids"])]
+                    rows.append({"row": len(rows), "slot": base + t + k * interval, "expected": base + t + k * interval + (2 if k == 0 and cid % 3 == 0 else 0),
+                                 "delay": 2 if k == 0 and cid % 3 == 0 else 0, "booked": False, "convoy_id": cid if k == 0 else 0,
+                                 "train": ("Os %d" % (1000 + cid)) if kind == "trains" and k == 0 else "", "line_id": l["id"], "entry": i,
+                                 "number": b["number"], "to": b["to"], "via": b["via"], "platform": e.get("platform") or "",
+                                 "planned_platform": e.get("platform") or "", "platform_state": "confirmed" if k == 0 else "planned"})
+    for s in data["stops"]:
+        if s["id"] in boards:
+            s["boards"] = {k: sorted(v, key=lambda r: r["slot"]) for k, v in boards[s["id"]].items()}
+            for k in s["boards"]:
+                for n, r in enumerate(s["boards"][k]):
+                    r["row"] = n
+
+    # platforms: numbered tracks at the rail stops
+    for s in data["stops"]:
+        s["platforms"] = []
+        if "rail" in s["station_types"]:
+            for k, t in enumerate(s["tiles"][:2]):
+                s["platforms"].append({"kind": "track", "number": str(k + 1), "direction": None, "dead_end": False,
+                                       "tiles": [t], "groups": [], "arrivals": []})
+        for t in s["tiles"]:
+            if (t["x"], t["y"]) in tiles:
+                tiles[(t["x"], t["y"])][1] |= 8
+
+    # the tracks section: tiles, a few signals next to the stops, a reservation per train standing on track
+    ways = [{"name": "sample_rail_160", "waytype": "rail", "topspeed": 160}, {"name": "sample_tram_60", "waytype": "tram", "topspeed": 60}]
+    signs = [{"name": "sample_signal", "kind": "signal", "autoblock": False}, {"name": "sample_choose", "kind": "choose", "autoblock": False}]
+    res = {}
+    for c in data["convoys"]:
+        if (c["pos"]["x"], c["pos"]["y"]) in tiles:
+            res[(c["pos"]["x"], c["pos"]["y"])] = c["id"]
+    rows, sigs = [], []
+    for (x, y), (ribi, flags, tram) in sorted(tiles.items()):
+        rows.append([x, y, 0, ribi, tram, flags, 60 if tram else 160, 0, res.get((x, y), 0)])
+        if not tram and flags & 8 and ribi in (N | S, E | W):
+            d = E if ribi == E | W else S
+            sigs.append([x, y, 0, random.choice([0, 1]), d, ribi & ~d, random.choice([0, 0, 1])])
+    data["tracks"] = {"tiles": rows, "signals": sigs, "ways": ways, "signs": signs}
+
+    # regions and town statistics
+    data["regions"] = [{"id": 1, "parent": 0, "name": "Česko", "code": "CZ", "depth": 1, "level": "stát"},
+                       {"id": 2, "parent": 1, "name": "Čechy", "code": "CE", "depth": 2, "level": "země"},
+                       {"id": 3, "parent": 1, "name": "Morava", "code": "MO", "depth": 2, "level": "země"}]
+    for c in data["cities"]:
+        c["region_id"] = 3 if c["name"] in ("Brno", "Ostrava") else 2
+        c["villages"] = []
+        gen = c["population"] // 3
+        c["last_month"] = {"pax_generated": gen, "pax_transported": int(gen * random.uniform(0.3, 0.9)), "pax_walked": gen // 20,
+                           "mail_generated": gen // 4, "mail_transported": gen // 8, "mail_walked": 0}
+        c["this_month"] = dict((k, 0) for k in c["last_month"])
+    return data
+
+
 def main():
     out = sys.argv[1] if len(sys.argv) > 1 else os.path.join(
         os.path.dirname(os.path.abspath(__file__)), "sample.json")
-    data = build()
+    data = add_fork_fields(build())
+    tracks = data.pop("tracks")
+    text = json.dumps(data, ensure_ascii=False, indent=1)
+    # the track tiles one row a line, as the exporter writes them
+    rows = lambda key: ",\n  ".join(json.dumps(r, separators=(",", ":")) for r in tracks[key])
+    text = text[:-2] + ',\n "tracks": {\n "tiles": [\n  ' + rows("tiles") + '],\n "signals": [\n  ' + rows("signals") + \
+        '],\n "ways": ' + json.dumps(tracks["ways"], ensure_ascii=False) + ',\n "signs": ' + json.dumps(tracks["signs"], ensure_ascii=False) + "}\n}"
+    json.loads(text)
     with open(out, "w", encoding="utf-8") as fh:
-        json.dump(data, fh, ensure_ascii=False, indent=1)
+        fh.write(text)
     print("wrote %s (%d stops, %d lines, %d convoys, %.0f kB)" % (
         out, len(data["stops"]), len(data["lines"]), len(data["convoys"]),
         os.path.getsize(out) / 1024.0))

@@ -8,7 +8,12 @@ tree and the land once; after that they are edited in the game's Regions window)
 `simutrans -load NAME -export FILE.json` loads a game with the normal loader, writes a JSON dump
 (`dataobj/savegame_export.cc`, format described in `tools/saveviewer/README.md`) and quits; add
 `SDL_VIDEODRIVER=dummy -nosound -nomidi` to run it headless on macOS. `tools/saveviewer/index.html`
-is a standalone page that opens such a file (lines, stops, convoys, map, settings). Keep the JSON
+(with `viewer.css` and `js/`, no build step, works from `file://`) opens such a file: dashboard, diagnostics, line
+timetables and graphic timetables, departure boards, station track layouts with signals and reservations, spider
+maps, and a map with the real track and the trains. Lines are shown as the boards show them (board lines, in directions), stops' boards in the game's look. The export
+carries what those need: each schedule entry's board texts and every stop's boards as saved, every track tile and signal
+(`tracks`), each schedule entry's running time from its timetabled anchor (`run_time`, by
+`simline_t::estimate_run_times` as the boards time it) and each convoy's `schedule_entry`. Keep the JSON
 keys stable: the exporter and the viewer are the two halves of one format.
 
 Renaming in a save: `simutrans -load NAME -rename LIST.tsv -saveas OUT.sve` renames stops, lines,

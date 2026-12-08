@@ -108,6 +108,23 @@ public:
 	 */
 	static bool get_departure_texts(const schedule_t *schedule, uint8 entry, const player_t *owner, linehandle_t line, halthandle_t here, cbuffer_t &line_number, cbuffer_t &category, cbuffer_t &destination, halthandle_t &dest_halt);
 
+	/// fork: what a board of a kind shows for departures from entry at here
+	struct stream_texts_t {
+		char line_number[32];
+		char category[16];
+		char destination[128];
+		char via[256];
+		halthandle_t dest_halt;
+	};
+
+	/// fork: the board's texts for departures from entry at here (number, category, destination, vias as the board of
+	/// kind picks them); false if nobody can ride it (a run to a siding)
+	static bool get_stream_texts(const schedule_t *schedule, uint8 entry, const player_t *owner, linehandle_t line, halthandle_t here, kind_t kind, stream_texts_t &texts);
+
+	/// fork: does the board of here list departures from entry (it loads there and does not go on to another
+	/// track of the same stop first)?
+	static bool is_departure_entry(const schedule_t *schedule, uint8 entry, const player_t *owner, halthandle_t here);
+
 	/// fork: the colour of a line badge of a vehicle type on the other board (0xRRGGBB)
 	static uint32 get_badge_color(waytype_t wt);
 
@@ -194,7 +211,6 @@ private:
 	void add_convoy_stream(convoihandle_t cnv, vector_tpl<row_t> &line_rows);
 	void add_stream_rows(const schedule_t *schedule, linehandle_t line, convoihandle_t lineless, uint8 entry, halthandle_t at, vector_tpl<row_t> &stream_rows);
 	void add_timed_rows(const schedule_t *schedule, linehandle_t line, uint8 entry, uint8 anchor, vector_tpl<row_t> &stream_rows);
-	void estimate_run_times(const schedule_t *schedule, linehandle_t line, uint8 anchor, uint8 stretch, sint64 *run) const;
 	bool fill_stream_texts(stream_t &s, const schedule_t *schedule, player_t *owner);
 	void merge_coupled_rows();
 	void layout();
@@ -210,6 +226,12 @@ public:
 	void set_halt(halthandle_t h);
 	void set_kind(kind_t k);
 	kind_t get_kind() const { return kind; }
+
+	/// fork, the JSON export: the rows as the board shows them now, and the texts of a row's stream
+	uint32 get_row_count() const { return rows.get_count(); }
+	const row_t &get_row(uint32 i) const { return rows[i]; }
+	const row_t *get_alt_row(const row_t &r) const { return r.alt >= 0  &&  (uint32)r.alt < alt_rows.get_count() ? &alt_rows[r.alt] : NULL; }
+	void get_row_texts(const row_t &r, uint8 &entry, const char *&line_number, const char *&destination, const char *&via) const;
 
 	/// rebuilds the rows when the calendar minute changed (or lines or convoys came or went)
 	void update(bool force = false);

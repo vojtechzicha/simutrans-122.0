@@ -229,6 +229,10 @@ public:
 	/// Departure board (fork): the running time learned from anchor to entry, false if none yet
 	bool get_run_time(uint8 anchor, uint8 entry, sint64 &minutes) const;
 
+	/// Departure board (fork): running times from anchor to the entries of the stretch after it, learned or
+	/// estimated (run[k] for the k-th entry after the anchor; also the JSON export's run_time)
+	void estimate_run_times(const schedule_t *schedule, uint8 anchor, uint8 stretch, sint64 *run) const;
+
 	/// Coupling (fork): the primary left alone in this slot; the next train of this line at entry inherits it
 	void add_missed_coupling(uint8 entry, sint64 slot);
 

@@ -25,6 +25,13 @@
 #include "../bauer/goods_manager.h"
 #include "../boden/grund.h"
 #include "../boden/wege/weg.h"
+#include "../boden/wege/schiene.h"
+#include "../obj/signal.h"
+#include "../obj/roadsign.h"
+#include "../descriptor/roadsign_desc.h"
+#include "../descriptor/way_desc.h"
+#include "../simdepot.h"
+#include "../gui/departure_board.h"
 #include "../obj/label.h"
 #include "regions.h"
 #include "../descriptor/building_desc.h"
@@ -311,7 +318,12 @@ static const char *export_line_state_name( karte_t *welt, linehandle_t line )
 }
 
 
-static void export_schedule( json_writer_t &w, const schedule_t *schedule, player_t *owner, linehandle_t line = linehandle_t() )
+static const char *board_kind_name( gui_departure_board_view_t::kind_t k )
+{
+	return k == gui_departure_board_view_t::KIND_TRAINS ? "trains" : k == gui_departure_board_view_t::KIND_OTHERS ? "others" : "freight";
+}
+
+static void export_schedule( json_writer_t &w, const schedule_t *schedule, player_t *owner, linehandle_t line, gui_departure_board_view_t::kind_t board_kind )
 {
 	if(  schedule == NULL  ) {
 		w.value_null();
@@ -410,7 +422,45 @@ static void export_schedule( json_writer_t &w, const schedule_t *schedule, playe
 				w.kv_null( key );
 			}
 		}
+		// what the stop's board shows for departures from here (departs: false when its board lists none from this
+		// entry: it does not load here, goes on to another track of the stop first, or runs to a siding)
+		{
+			gui_departure_board_view_t::stream_texts_t t;
+			const bool departs = halt.is_bound()  &&  board_kind != gui_departure_board_view_t::KIND_FREIGHT
+				&&  gui_departure_board_view_t::is_departure_entry( schedule, entry_nr, owner, halt )
+				&&  gui_departure_board_view_t::get_stream_texts( schedule, entry_nr, owner, line, halt, board_kind, t );
+			w.kv_bool( "departs", departs );
+			if(  departs  ) {
+				w.kv_string( "number", t.line_number );
+				w.kv_string( "category", t.category );
+				w.kv_string( "to", t.destination );
+				w.kv_int( "to_halt_id", t.dest_halt.is_bound() ? t.dest_halt.get_id() : 0 );
+				w.kv_string( "via", t.via );
+			}
+		}
 		w.end_object();
+		// fork, departure board: minutes from being ready to leave the last entry with a timetable before this one
+		// (anchor) to being ready to leave here, learned by the line's trains or estimated (simline_t::estimate_run_times)
+		if(  line.is_bound()  &&  !entry.has_timetable()  &&  welt->has_calendar()  ) {
+			const uint8 anchor = line->get_timetable_anchor( entry_nr );
+			if(  anchor != 255  ) {
+				const uint8 stretch = (entry_nr + schedule->get_count() - anchor) % schedule->get_count();
+				sint64 run[256];
+				line->estimate_run_times( schedule, anchor, stretch, run );
+				sint64 learned;
+				w.object_key( "run_time" );
+				w.kv_int( "anchor", anchor );
+				w.kv_int( "minutes", run[stretch] );
+				w.kv_bool( "learned", line->get_run_time( anchor, entry_nr, learned ) );
+				w.end_object();
+			}
+			else {
+				w.kv_null( "run_time" );
+			}
+		}
+		else {
+			w.kv_null( "run_time" );
+		}
 		w.end_object();
 		entry_nr++;
 	}
@@ -466,6 +516,8 @@ static void export_meta( json_writer_t &w, karte_t *welt, const char *save_name 
 		w.kv_int( "weekday", date.weekday + 1 );
 		w.kv_int( "hour", date.hour );
 		w.kv_int( "minute", date.minute );
+		// calendar minutes since the game's start: the board times of the stops' boards count the same way
+		w.kv_int( "minutes", welt->get_calendar_minutes() );
 		w.end_object();
 	}
 	w.end_object();
@@ -731,8 +783,9 @@ static void export_lines( json_writer_t &w, karte_t *welt )
 			}
 			w.end_array();
 
+			w.kv_string( "board_kind", board_kind_name( gui_departure_board_view_t::get_kind( line ) ) );
 			w.key( "schedule" );
-			export_schedule( w, line->get_schedule(), player, line );
+			export_schedule( w, line->get_schedule(), player, line, gui_departure_board_view_t::get_kind( line ) );
 
 			w.object_key( "stats" );
 			static const char *const line_stat_key[MAX_LINE_COST] = {
@@ -805,6 +858,68 @@ static void free_schedule_lines( halt_lines_map_t &halt_lines )
 		delete entry.value;
 	}
 	halt_lines.clear();
+}
+
+
+/**
+ * fork: the stop's departure boards (passenger trains, other passenger vehicles) as they stand in the save: the rows
+ * the board shows, with the train and its delay, the line number, destination, vias and the track. Times are calendar
+ * minutes since the game's start (meta.date.calendar.minutes is now).
+ */
+static void export_stop_boards( json_writer_t &w, halthandle_t halt )
+{
+	static gui_departure_board_view_t *board = NULL;
+	if(  board == NULL  ) {
+		board = new gui_departure_board_view_t();
+	}
+	const uint8 kinds = gui_departure_board_view_t::get_kinds_at( halt );
+	w.object_key( "boards" );
+	for(  int k = gui_departure_board_view_t::KIND_TRAINS;  k <= gui_departure_board_view_t::KIND_OTHERS;  k++  ) {
+		if(  (kinds & (1 << k)) == 0  ) {
+			continue;
+		}
+		board->set_kind( (gui_departure_board_view_t::kind_t)k );
+		board->set_halt( halt );   // rebuilds
+		w.array_key( board_kind_name( (gui_departure_board_view_t::kind_t)k ) );
+		for(  uint32 i = 0;  i < board->get_row_count();  i++  ) {
+			const gui_departure_board_view_t::row_t &r0 = board->get_row( i );
+			const gui_departure_board_view_t::row_t *alt = board->get_alt_row( r0 );
+			for(  int a = 0;  a < (alt ? 2 : 1);  a++  ) {
+				const gui_departure_board_view_t::row_t &r = a ? *alt : r0;
+				uint8 entry;
+				const char *number, *dest, *via;
+				board->get_row_texts( r, entry, number, dest, via );
+				w.newline();
+				w.start_object();
+				w.kv_int( "row", i );
+				if(  a  ) {
+					w.kv_bool( "coupled", true );
+				}
+				if(  r.scheduled >= 0  ) {
+					w.kv_int( "slot", r.scheduled );
+				}
+				else {
+					w.kv_null( "slot" );
+				}
+				w.kv_int( "expected", r.expected );
+				w.kv_int( "delay", r.delay );
+				w.kv_bool( "booked", r.booked );
+				w.kv_int( "convoy_id", r.cnv.is_bound() ? r.cnv.get_id() : 0 );
+				w.kv_string( "train", r.train );
+				w.kv_int( "line_id", r.line.is_bound() ? r.line.get_id() : 0 );
+				w.kv_int( "entry", entry );
+				w.kv_string( "number", number );
+				w.kv_string( "to", dest );
+				w.kv_string( "via", via );
+				w.kv_string( "platform", r.platform_number );
+				w.kv_string( "planned_platform", r.planned_number );
+				w.kv_string( "platform_state", r.pstate == gui_departure_board_view_t::PLATFORM_CONFIRMED ? "confirmed" : r.pstate == gui_departure_board_view_t::PLATFORM_CHANGED ? "changed" : "planned" );
+				w.end_object();
+			}
+		}
+		w.end_array();
+	}
+	w.end_object();
 }
 
 
@@ -1049,6 +1164,8 @@ static void export_stops( json_writer_t &w, const halt_lines_map_t &halt_lines )
 			}
 		}
 		w.end_array();
+
+		export_stop_boards( w, halt );
 
 		uint32 written_connections = 0;
 		w.array_key( "connections" );
@@ -1383,13 +1500,21 @@ static void export_convoys( json_writer_t &w, karte_t *welt )
 		w.kv_int( "distance_this_month", cnv->get_finance_history( 0, convoi_t::CONVOI_DISTANCE ) );
 		w.kv_int( "total_distance_traveled", cnv->get_total_distance_traveled() );
 
+		// the entry of its schedule it is heading for or standing at (the line's entries for a line convoy)
+		if(  cnv->get_schedule()  &&  !cnv->get_schedule()->empty()  ) {
+			w.kv_int( "schedule_entry", cnv->get_schedule()->get_current_stop() );
+		}
+		else {
+			w.kv_null( "schedule_entry" );
+		}
+
 		// the schedule of a line convoy is the line schedule, so only dump lineless ones
 		w.key( "schedule" );
 		if(  cnv->get_line().is_bound()  ) {
 			w.value_null();
 		}
 		else {
-			export_schedule( w, cnv->get_schedule(), cnv->get_owner(), cnv->get_line() );
+			export_schedule( w, cnv->get_schedule(), cnv->get_owner(), cnv->get_line(), gui_departure_board_view_t::get_kind( cnv ) );
 		}
 
 		w.end_object();
@@ -1500,6 +1625,140 @@ static void export_labels( json_writer_t &w, karte_t *welt )
 }
 
 
+// fork: what a rail signal or sign is, for the track layout (as the harness railsjson names them)
+static const char *track_sign_kind( const roadsign_desc_t *d )
+{
+	return d->is_station_boundary() ? "station_boundary" : d->is_platform_signal() ? "platform" : d->is_block_post() ? "block_post"
+		: d->is_choose_sign() ? "choose" : d->is_end_choose_signal() ? "end_of_choose" : d->is_pre_signal() ? "pre_signal"
+		: d->is_priority_signal() ? "priority" : d->is_longblock_signal() ? "longblock" : d->is_platform_display() ? "platform_display"
+		: d->is_track_sign() ? "track_sign" : d->is_simple_signal() ? "signal" : d->is_signal_type() ? "signal_other" : d->is_single_way() ? "one_way" : "sign";
+}
+
+/**
+ * fork: every track tile of the map (rail, tram, narrow gauge, monorail, maglev) and its signals, compact, for the
+ * viewer's layout diagrams and track map. Tiles: [x, y, z, ribi, way, flags, max_speed, mask, reserved_by]; way and
+ * sign are indexes into the way and sign tables; flags 1 electrified, 2 bridge, 4 tunnel, 8 stop, 16 depot,
+ * 32 level crossing, 64 slope; mask: directions a one-way sign closes; reserved_by: the convoy id holding the tile
+ * (0 none). Signals: [x, y, z, sign, dir, for, state], for = the exits whose trains obey it (roadsign_t::applies_to),
+ * state 0 red, 1 green, 2 next red.
+ */
+static void export_tracks( json_writer_t &w, karte_t *welt )
+{
+	static const waytype_t wts[] = { track_wt, narrowgauge_wt, monorail_wt, maglev_wt };
+	vector_tpl<const way_desc_t *> ways;
+	vector_tpl<const roadsign_desc_t *> signs;
+	w.object_key( "tracks" );
+	w.array_key( "tiles" );
+	vector_tpl<sint32> sig;   // 7 numbers per signal, written after the tiles
+	const sint16 wx = welt->get_size().x, wy = welt->get_size().y;
+	for(  sint16 y = 0;  y < wy;  y++  ) {
+		for(  sint16 x = 0;  x < wx;  x++  ) {
+			const planquadrat_t *pl = welt->access( koord( x, y ) );
+			if(  !pl  ) {
+				continue;
+			}
+			for(  uint8 bi = 0;  bi < pl->get_boden_count();  bi++  ) {
+				const grund_t *gr = pl->get_boden_bei( bi );
+				if(  !gr  ||  !gr->hat_wege()  ) {
+					continue;
+				}
+				for(  size_t wi = 0;  wi < lengthof( wts );  wi++  ) {
+					const weg_t *weg = gr->get_weg( wts[wi] );
+					if(  !weg  ) {
+						continue;
+					}
+					sint32 wayi = ways.is_contained( weg->get_desc() ) ? (sint32)ways.index_of( weg->get_desc() ) : -1;
+					if(  wayi < 0  ) {
+						wayi = ways.get_count();
+						ways.append( weg->get_desc() );
+					}
+					const ribi_t::ribi r = weg->get_ribi_unmasked();
+					uint32 flags = 0;
+					if(  weg->is_electrified()  ) flags |= 1;
+					if(  gr->ist_bruecke()  ) flags |= 2;
+					if(  gr->ist_tunnel()  ) flags |= 4;
+					if(  gr->is_halt()  ) flags |= 8;
+					if(  gr->get_depot()  ) flags |= 16;
+					if(  gr->ist_uebergang()  ) flags |= 32;
+					if(  gr->get_weg_hang()  ) flags |= 64;
+					const schiene_t *sch = (const schiene_t *)weg;
+					const convoihandle_t res = sch->get_reserved_convoi();
+					w.newline();
+					w.start_array();
+					w.value_int( x );
+					w.value_int( y );
+					w.value_int( gr->get_hoehe() );
+					w.value_int( r );
+					w.value_int( wayi );
+					w.value_int( flags );
+					w.value_int( weg->get_max_speed() );
+					w.value_int( weg->get_ribi_maske() );
+					w.value_int( res.is_bound() ? res.get_id() : 0 );
+					w.end_array();
+					// a signal, and a sign (one way, private way) on the tile; only the first track of a tile carries them
+					for(  int k = 0;  k < 2;  k++  ) {
+						const roadsign_t *rs = k == 0 ? (const roadsign_t *)gr->find<signal_t>() : gr->find<roadsign_t>();
+						if(  !rs  ||  rs->get_desc()->get_wtyp() != weg->get_desc()->get_wtyp()  ) {
+							continue;
+						}
+						sint32 si = signs.is_contained( rs->get_desc() ) ? (sint32)signs.index_of( rs->get_desc() ) : -1;
+						if(  si < 0  ) {
+							si = signs.get_count();
+							signs.append( rs->get_desc() );
+						}
+						uint8 obeys = 0;
+						for(  int d = 0;  d < 4;  d++  ) {
+							if(  (r & ribi_t::nsew[d])  &&  rs->applies_to( ribi_t::nsew[d] )  ) {
+								obeys |= ribi_t::nsew[d];
+							}
+						}
+						sig.append( x );
+						sig.append( y );
+						sig.append( gr->get_hoehe() );
+						sig.append( si );
+						sig.append( rs->get_dir() );
+						sig.append( obeys );
+						sig.append( rs->get_state() );
+					}
+				}
+			}
+		}
+	}
+	w.end_array();
+	w.array_key( "signals" );
+	for(  uint32 i = 0;  i + 6 < sig.get_count();  i += 7  ) {
+		w.newline();
+		w.start_array();
+		for(  uint32 k = 0;  k < 7;  k++  ) {
+			w.value_int( sig[i + k] );
+		}
+		w.end_array();
+	}
+	w.end_array();
+	w.array_key( "ways" );
+	FOR( vector_tpl<const way_desc_t *>, d, ways ) {
+		w.newline();
+		w.start_object();
+		w.kv_string( "name", d->get_name() );
+		const waytype_t wt = d->get_wtyp();
+		w.kv_string( "waytype", d->get_styp() == type_tram ? "tram" : wt == track_wt ? "rail" : wt == narrowgauge_wt ? "narrowgauge" : wt == monorail_wt ? "monorail" : wt == maglev_wt ? "maglev" : "other" );
+		w.kv_int( "topspeed", d->get_topspeed() );
+		w.end_object();
+	}
+	w.end_array();
+	w.array_key( "signs" );
+	FOR( vector_tpl<const roadsign_desc_t *>, d, signs ) {
+		w.newline();
+		w.start_object();
+		w.kv_string( "name", d->get_name() );
+		w.kv_string( "kind", track_sign_kind( d ) );
+		w.kv_bool( "autoblock", d->is_autoblock() );
+		w.end_object();
+	}
+	w.end_array();
+	w.end_object();
+}
+
 static void export_factories( json_writer_t &w, karte_t *welt )
 {
 	w.array_key( "factories" );
@@ -1557,6 +1816,7 @@ bool savegame_export_t::write_json( karte_t *welt, const char *save_name, const 
 	export_regions( w );
 	export_labels( w, welt );
 	export_factories( w, welt );
+	export_tracks( w, welt );
 	w.end_object();
 	w.newline();
 
