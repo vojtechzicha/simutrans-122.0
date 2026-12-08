@@ -27,7 +27,9 @@
 #include "../boden/wege/weg.h"
 #include "../obj/label.h"
 #include "regions.h"
+#include "../descriptor/building_desc.h"
 #include "../descriptor/goods_desc.h"
+#include "../obj/gebaeude.h"
 #include "../descriptor/vehicle_desc.h"
 #include "../player/finance.h"
 #include "../player/simplay.h"
@@ -846,6 +848,56 @@ static void export_stops( json_writer_t &w, const halt_lines_map_t &halt_lines )
 		if(  st & haltestelle_t::tramstop  )        { w.value_string( "tram" ); }
 		if(  st & haltestelle_t::maglevstop  )      { w.value_string( "maglev" ); }
 		if(  st & haltestelle_t::narrowgaugestop  ) { w.value_string( "narrowgauge" ); }
+		w.end_array();
+
+		// every building of the stop as its pak object, also those that add nothing to station_types or capacity
+		// (a road stop whose object enables neither passengers nor mail counts as "truck" above, though buses stop there)
+		w.array_key( "buildings" );
+		FOR( slist_tpl<haltestelle_t::tile_t>, const &tile, halt->get_tiles() ) {
+			const gebaeude_t *gb = tile.grund ? tile.grund->find<gebaeude_t>() : NULL;
+			const building_desc_t *desc = gb ? gb->get_tile()->get_desc() : NULL;
+			if(  !desc  ) {
+				continue;
+			}
+			w.newline();
+			w.start_object();
+			w.kv_koord3d( "pos", tile.grund->get_pos() );
+			w.kv_string( "name", desc->get_name() );
+			const building_desc_t::btype bt = desc->get_type();
+			w.kv_string( "type", bt==building_desc_t::generic_stop ? "stop" : bt==building_desc_t::generic_extension ? "extension" :
+				bt==building_desc_t::dock  ||  bt==building_desc_t::flat_dock ? "dock" : bt==building_desc_t::depot ? "depot" : "other" );
+			const char *wt = NULL;
+			if(  bt==building_desc_t::generic_stop  ||  bt==building_desc_t::generic_extension  ||  bt==building_desc_t::depot  ) {
+				switch(  desc->get_extra()  ) {
+					case road_wt:        wt = "road";        break;
+					case track_wt:       wt = "rail";        break;
+					case tram_wt:        wt = "tram";        break;
+					case water_wt:       wt = "water";       break;
+					case air_wt:         wt = "air";         break;
+					case monorail_wt:    wt = "monorail";    break;
+					case maglev_wt:      wt = "maglev";      break;
+					case narrowgauge_wt: wt = "narrowgauge"; break;
+					default: ;
+				}
+			}
+			else if(  bt==building_desc_t::dock  ||  bt==building_desc_t::flat_dock  ) {
+				wt = "water";
+			}
+			if(  wt  ) {
+				w.kv_string( "waytype", wt );
+			}
+			else {
+				w.kv_null( "waytype" );
+			}
+			w.kv_int( "capacity", desc->get_capacity() );
+			w.object_key( "enabled" );
+			w.kv_bool( "passengers", (desc->get_enabled() & 1)!=0 );
+			w.kv_bool( "mail", (desc->get_enabled() & 2)!=0 );
+			w.kv_bool( "goods", (desc->get_enabled() & 4)!=0 );
+			w.end_object();
+			w.kv_bool( "on_tram_and_road", tile.grund->has_two_ways() );
+			w.end_object();
+		}
 		w.end_array();
 
 		w.object_key( "enabled" );

@@ -45,6 +45,13 @@ and goods, the happy, unhappy and no-route counters, and the number of lines and
 page adds the tile count, the waiting goods per type, the lines and convoys that serve the stop, its
 direct connections, and the monthly statistics.
 
+Every stop also has `buildings` (export only, the viewer does not show it): one entry per tile with a
+building, `pos`, `name` (the pak object), `type` (`stop`, `extension`, `dock`, `depot`, `other`), `waytype`
+(`road`, `rail`, `tram`, `water`, `air`, `monorail`, `maglev`, `narrowgauge` or null), `capacity`, `enabled`
+(`passengers`, `mail`, `goods`) and `on_tram_and_road`. `station_types` comes from the same objects as the game
+counts them: a road stop whose object enables neither passengers nor mail (capacity 0, or a parking or layover
+object) is `truck` there although buses stop at it, so tell bus stops by a `road` building in `buildings`.
+
 Convoys lists every convoy with its line, state, vehicle count, loading level, load against capacity
 and this month's profit. The detail page lists the vehicles and, for a convoy that runs without a
 line, its own schedule. A convoy with electric and other engines (mixed traction) has `traction`
