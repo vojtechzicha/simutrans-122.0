@@ -531,7 +531,7 @@ static convoihandle_t find_cnv(const char *name)
 }
 
 // lineedit LINE insert IDX X Y | remove IDX | wait IDX MIN : edit the line's schedule like the line tool ('g') does
-static void cmd_lineedit(const char *linename, const char *op, int idx, int a1, int a2)
+static void cmd_lineedit(const char *linename, const char *op, int idx, int a1, int a2, const char *z = NULL)
 {
 	if(  lines.find(linename)==lines.end()  ) {
 		logf("ERROR no line %s\n", linename);
@@ -542,7 +542,9 @@ static void cmd_lineedit(const char *linename, const char *op, int idx, int a1, 
 	const bool batch = pending_edit.find(linename)!=pending_edit.end();
 	schedule_t *s = batch ? pending_edit[linename] : line->get_schedule()->copy();
 	if(  !strcmp(op, "insert")  ) {
-		grund_t *gr = ground(a1, a2);
+		// insert X Y [Z]: Z for a stop above or below the ground (an elevated or underground station)
+		grund_t *gr = z ? W->lookup( koord3d( a1, a2, atoi(z) ) ) : ground(a1, a2);
+		if(  !gr  ) { logf("ERROR no ground at %d,%d,%s\n", a1, a2, z ? z : "-"); failures++; return; }
 		s->set_current_stop( idx );
 		s->insert( gr, 0, 0 );
 	}
@@ -676,10 +678,11 @@ static bool log_wait = false;
 static bool log_events = true;
 static bool log_stops = false;
 static std::vector<int> stop_lines; // only these lines in the STOP log (empty: all)
-static bool stop_line_ok(convoihandle_t c) { if(  stop_lines.empty()  ) return true; for(  size_t i=0;  i<stop_lines.size();  i++  ) if(  c->get_line().is_bound()  &&  c->get_line().get_id()==stop_lines[i]  ) return true; return false; }
-static std::map<uint16, watch_t> watch;
 static std::string watch_filter;
 static bool watched(convoihandle_t c) { return watch_filter.empty()  ||  strstr(c->get_name(), watch_filter.c_str())!=NULL; }
+// the STOP log: the lines of stopline and the convoys of watchonly
+static bool stop_line_ok(convoihandle_t c) { if(  !watched( c )  ) return false; if(  stop_lines.empty()  ) return true; for(  size_t i=0;  i<stop_lines.size();  i++  ) if(  c->get_line().is_bound()  &&  c->get_line().get_id()==stop_lines[i]  ) return true; return false; }
+static std::map<uint16, watch_t> watch;
 static int report_after = 3; // calendar minutes standing outside a station before it is logged
 
 static bool on_station(const koord3d &p)
@@ -934,7 +937,7 @@ static void bay_poll()
 {
 	std::map<std::string, int> parked;
 	FOR(vector_tpl<convoihandle_t>, const cnv, W->convoys()) {
-		if(  cnv->get_vehicle_count()==0  ||  cnv->front()->get_waytype()!=road_wt  ) continue;
+		if(  cnv->get_vehicle_count()==0  ||  cnv->front()->get_waytype()!=road_wt  ||  !watched(cnv)  ) continue;   // watchonly: only those
 		const std::string s = bay_sig(cnv);
 		if(  bay_last[cnv.get_id()] != s  ) {
 			bay_last[cnv.get_id()] = s;
@@ -1256,6 +1259,15 @@ static void cmd_roads(int x0, int y0, int x1, int y1)
 			if(  gr->ist_tunnel()  ) extra += " tunnel";
 			if(  gr->get_weg_hang()  ) extra += " slope";
 			if(  const roadsign_t *rs = gr->find<roadsign_t>()  ) extra += std::string(" sign ") + rs->get_desc()->get_name();
+			if(  w->get_ribi_maske()  ) {
+				// a one-way or no-entry sign: the masked directions (weg_t::get_ribi_maske)
+				extra += " mask ";
+				const ribi_t::ribi m = w->get_ribi_maske();
+				if(  m & ribi_t::north  ) extra += "N";
+				if(  m & ribi_t::east  ) extra += "E";
+				if(  m & ribi_t::south  ) extra += "S";
+				if(  m & ribi_t::west  ) extra += "W";
+			}
 			if(  gr->get_text()  &&  !gr->get_halt().is_bound()  ) extra += std::string(" text \"") + gr->get_text() + "\"";
 			logf("  road %d,%d,%d %s%s%s owner %d %s\n", x, y, gr->get_hoehe(), dirs[0] ? dirs : "-", ribi_t::is_single(r) ? " (dead end)" : "", extra.c_str(),
 				w->get_owner() ? w->get_owner()->get_player_nr() : -1, w->get_desc()->get_name());
@@ -1273,8 +1285,9 @@ static void cmd_roads(int x0, int y0, int x1, int y1)
 		}
 		const gebaeude_t *gb = gr->find<gebaeude_t>();
 		if(  gb  &&  gb->get_stadt()  &&  gb->get_tile()->get_offset() == koord(0, 0)  ) {
-			logf("  building %d,%d %s of %s%s%s\n", x, y, gb->is_village_hall() ? "village hall" : gb->is_townhall() ? "town hall" : "house",
-				gb->get_stadt()->get_name(), gb->get_village() ? ", village " : "", gb->get_village() ? gb->get_stadt()->get_village_display_name( gb->get_village() ) : "");
+			logf("  building %d,%d %s of %s%s%s (%s)\n", x, y, gb->is_village_hall() ? "village hall" : gb->is_townhall() ? "town hall" : "house",
+				gb->get_stadt()->get_name(), gb->get_village() ? ", village " : "", gb->get_village() ? gb->get_stadt()->get_village_display_name( gb->get_village() ) : "",
+				gb->get_tile()->get_desc()->get_name());
 			towns.append_unique( gb->get_stadt() );
 		}
 		else if(  gb  &&  gb->get_tile()->get_offset() == koord(0, 0)  &&  !h.is_bound()  ) {
@@ -1342,6 +1355,7 @@ static void cmd_roadsjson(int x0, int y0, int x1, int y1, const char *file)
 				fprintf( f, ", \"stop_id\": %d, \"stop\": ", gr->get_halt().get_id() );
 				json_str( f, gr->get_halt()->get_name() );
 			}
+			if(  w->get_ribi_maske()  ) fprintf( f, ", \"mask\": %d", (int)w->get_ribi_maske() );
 			if(  gr->ist_bruecke()  ) fprintf( f, ", \"bridge\": true" );
 			if(  gr->ist_tunnel()  ) fprintf( f, ", \"tunnel\": true" );
 			if(  gr->get_weg_hang()  ) fprintf( f, ", \"slope\": %d", (int)gr->get_weg_hang() );
@@ -1355,6 +1369,90 @@ static void cmd_roadsjson(int x0, int y0, int x1, int y1, const char *file)
 	fprintf( f, "\n ]}\n" );
 	fclose( f );
 	logf("roadsjson %d,%d - %d,%d: %d road tiles -> %s\n", x0, y0, x1, y1, n, file);
+}
+
+// railsjson: what a signal or sign is and the exits of its tile it applies to (roadsign_t::applies_to: a train leaving
+// the tile that way obeys it), as PREFIX_kind and PREFIX_for ("N" for northbound trains, "NS" for both)
+static void railsjson_sign_info(FILE *f, const char *prefix, const roadsign_t *rs, ribi_t::ribi exits)
+{
+	const roadsign_desc_t *d = rs->get_desc();
+	const char *kind = d->is_station_boundary() ? "station_boundary" : d->is_platform_signal() ? "platform" : d->is_block_post() ? "block_post"
+		: d->is_choose_sign() ? "choose" : d->is_end_choose_signal() ? "end_of_choose" : d->is_pre_signal() ? "pre_signal"
+		: d->is_priority_signal() ? "priority" : d->is_longblock_signal() ? "longblock" : d->is_platform_display() ? "platform_display"
+		: d->is_track_sign() ? "track_sign" : d->is_simple_signal() ? "signal" : d->is_signal_type() ? "signal_other" : d->is_single_way() ? "one_way" : "sign";
+	char dirs[8] = "";
+	for(  int i=0;  i<4;  i++  ) {
+		if(  (exits & ribi_t::nsew[i])  &&  rs->applies_to( ribi_t::nsew[i] )  ) {
+			strcat( dirs, i==0 ? "N" : i==1 ? "S" : i==2 ? "E" : "W" );
+		}
+	}
+	fprintf( f, ", \"%s_kind\": \"%s\", \"%s_for\": \"%s\"", prefix, kind, prefix, dirs );
+	if(  d->is_autoblock()  ) fprintf( f, ", \"%s_autoblock\": true", prefix );
+}
+
+// railsjson X0 Y0 X1 Y1 FILE: every track tile in the box (rail, tram, narrow gauge, monorail, maglev) as JSON,
+// in the format of roadsjson plus the traction, electrification, signals, signs, stops, depots and level crossings
+static void cmd_railsjson(int x0, int y0, int x1, int y1, const char *file)
+{
+	FILE *f = fopen( file, "w" );
+	if(  !f  ) { logf("ERROR railsjson: cannot write %s\n", file); failures++; return; }
+	fprintf( f, "{\"box\": {\"x0\": %d, \"y0\": %d, \"x1\": %d, \"y1\": %d},\n \"ticks\": %u,\n \"tiles\": [", x0, y0, x1, y1, W->get_ticks() );
+	static const waytype_t wts[] = { track_wt, narrowgauge_wt, monorail_wt, maglev_wt };
+	int n = 0, trams = 0;
+	for(  int y=y0;  y<=y1;  y++  ) for(  int x=x0;  x<=x1;  x++  ) {
+		const planquadrat_t *pl = W->access(koord(x, y));
+		if(  !pl  ) continue;
+		for(  uint8 bi=0;  bi<pl->get_boden_count();  bi++  ) {
+			const grund_t *gr = pl->get_boden_bei(bi);
+			if(  !gr  ) continue;
+			for(  size_t wi=0;  wi<lengthof(wts);  wi++  ) {
+				const weg_t *w = gr->get_weg( wts[wi] );
+				if(  !w  ) continue;
+				const ribi_t::ribi r = w->get_ribi_unmasked();
+				char dirs[8] = "";
+				if(  r & ribi_t::north  ) strcat(dirs, "N");
+				if(  r & ribi_t::east  ) strcat(dirs, "E");
+				if(  r & ribi_t::south  ) strcat(dirs, "S");
+				if(  r & ribi_t::west  ) strcat(dirs, "W");
+				const bool tram = w->get_desc()->is_tram();
+				trams += tram;
+				const char *kind = tram ? "tram" : wts[wi]==track_wt ? "rail" : wts[wi]==narrowgauge_wt ? "narrowgauge" : wts[wi]==monorail_wt ? "monorail" : "maglev";
+				fprintf( f, "%s\n  {\"x\": %d, \"y\": %d, \"z\": %d, \"kind\": \"%s\", \"ribi\": %d, \"dirs\": \"%s\", \"dead_end\": %s, \"way\": ",
+					n++ ? "," : "", x, y, gr->get_hoehe(), kind, (int)r, dirs, ribi_t::is_single(r) ? "true" : "false" );
+				json_str( f, w->get_desc()->get_name() );
+				fprintf( f, ", \"max_speed\": %d, \"owner\": %d, \"electrified\": %s", w->get_max_speed(), w->get_owner() ? w->get_owner()->get_player_nr() : -1, w->is_electrified() ? "true" : "false" );
+				if(  gr->get_halt().is_bound()  ) {
+					fprintf( f, ", \"stop_id\": %d, \"stop\": ", gr->get_halt().get_id() );
+					json_str( f, gr->get_halt()->get_name() );
+				}
+				if(  const depot_t *dp = gr->get_depot()  ) {
+					fprintf( f, ", \"depot\": " );
+					json_str( f, dp->get_tile()->get_desc()->get_name() );
+				}
+				if(  const signal_t *sig = gr->find<signal_t>()  ) {
+					fprintf( f, ", \"signal\": " );
+					json_str( f, sig->get_desc()->get_name() );
+					fprintf( f, ", \"signal_dir\": %d", (int)sig->get_dir() );
+					railsjson_sign_info( f, "signal", sig, r );
+				}
+				if(  const roadsign_t *rs = gr->find<roadsign_t>()  ) {
+					fprintf( f, ", \"sign\": " );
+					json_str( f, rs->get_desc()->get_name() );
+					fprintf( f, ", \"sign_dir\": %d", (int)rs->get_dir() );
+					railsjson_sign_info( f, "sign", rs, r );
+				}
+				if(  gr->get_weg(road_wt)  ) fprintf( f, tram ? ", \"on_road\": true" : ", \"crossing\": true" );
+				if(  w->get_ribi_maske()  ) fprintf( f, ", \"mask\": %d", (int)w->get_ribi_maske() );
+				if(  gr->ist_bruecke()  ) fprintf( f, ", \"bridge\": true" );
+				if(  gr->ist_tunnel()  ) fprintf( f, ", \"tunnel\": true" );
+				if(  gr->get_weg_hang()  ) fprintf( f, ", \"slope\": %d", (int)gr->get_weg_hang() );
+				fprintf( f, "}" );
+			}
+		}
+	}
+	fprintf( f, "\n ]}\n" );
+	fclose( f );
+	logf("railsjson %d,%d - %d,%d: %d track tiles (%d tram) -> %s\n", x0, y0, x1, y1, n, trams, file);
 }
 
 static void cmd_dump(int x0, int y0, int x1, int y1)
@@ -3555,6 +3653,7 @@ static void run_command(std::vector<char *> &a)
 	else if(  c=="dump"  ) cmd_dump( I(1), I(2), I(3), I(4) );
 	else if(  c=="roads"  ) cmd_roads( I(1), I(2), I(3), I(4) );
 	else if(  c=="roadsjson"  ) cmd_roadsjson( I(1), I(2), I(3), I(4), S(5) );
+	else if(  c=="railsjson"  ) cmd_railsjson( I(1), I(2), I(3), I(4), S(5) );
 	else if(  c=="signs"  ) cmd_signs();
 	else if(  c=="town"  ) cmd_town( S(1), I(2), I(3), I(4) );
 	else if(  c=="placeholder"  ) { std::string n; for(size_t i=3;i<a.size();i++) n += std::string(i>3?" ":"")+a[i]; cmd_placeholder( I(1), I(2), n ); }
@@ -3845,7 +3944,7 @@ static void run_command(std::vector<char *> &a)
 	else if(  c=="run_until_aspect"  ) cmd_run_until_aspect( I(1), I(2), I(3), I(4) );
 	else if(  c=="pax"  ) cmd_pax( I(1), I(2), I(3), I(4), I(5) );
 	else if(  c=="loads"  ) cmd_loads( S(1) );
-	else if(  c=="lineedit"  ) cmd_lineedit( S(1), S(2), I(3), I(4), I(5) );
+	else if(  c=="lineedit"  ) cmd_lineedit( S(1), S(2), I(3), I(4), I(5), a.size()>6 ? S(6) : NULL );
 	else if(  c=="linebegin"  ) cmd_linebegin( S(1) );
 	else if(  c=="linecommit"  ) cmd_linecommit( S(1) );
 	else if(  c=="desync"  ) cmd_desync( S(1), I(2) );

@@ -112,7 +112,7 @@ Running and looking:
 - `save NAME`, `load NAME`, `lineedit`, `stoptype`, `retarget`, `delcnv`, `todepot`, `rotate`, `remove`,
   `pax`, `loads`, `snap` (screenshot), `hoverscan` (platform cards under the mouse must not blink) and more: see `run_command` in `fork_test_harness.cc`. On a loaded game,
   `useline ID NAME` names a line for them, `freshline NAME` makes a line count as just made (as the line tool does: first trains wait for whole slots), and `lineedit NAME interval IDX MINUTES OFFSET` sets an entry's
-  timetable (0: none). A convoy is named
+  timetable (0: none); `lineedit NAME insert IDX X Y [Z]` takes Z for a stop above or below the ground (an elevated station). A convoy is named
   by part of its name (one word: arguments split at spaces) or as `id:ID`; `#` starts a comment anywhere
 - `ltentries` lists every signal (no P or block post) that leads onto a single-track section through a
   station boundary, so it acts as a P (useful on a real save)
@@ -186,7 +186,7 @@ are described in documentation/fork-features/, feature by feature; rebuild them 
   `expect_placeholder(s)`, `removehall(named)`, `villagereassign`, `townreassign`, `newvillage`, `villagetool`,
   `expect_shown`, `expect_boxvillage`, `stopin`, `expect_stopname`, `renametown`, `expect_townshown`, `minisnap`.
   A deleted town back from an older save: `towncapture FILE NAME...`, `townrestore FILE [apply]`, `townverify FILE` (`documentation/fork-features/save-tools.md`).
-  Road listings of a box on any save: `roads X0 Y0 X1 Y1` (grid and tiles in the log), `roadsjson X0 Y0 X1 Y1 FILE`. `killcnv NAME|id:N` takes a train out (to test whether a locked save runs on without it). `offroute NAME` makes the train's routes start a tile ahead of it until the guard catches one (the guard in `can_go_alte_richtung`, `documentation/fork-features/crash-rescue.md`); `expect_messages TEXT OP N` counts the news messages that contain TEXT (`_` for a space). Details in
+  Road listings of a box on any save: `roads X0 Y0 X1 Y1` (grid and tiles in the log), `roadsjson X0 Y0 X1 Y1 FILE`; track the same way with `railsjson X0 Y0 X1 Y1 FILE` (rail, tram, narrow gauge, monorail, maglev: way, speed, electrification, stops, depots, crossings, and each signal or sign with its kind and the exits whose trains obey it, `signal_for`/`sign_for` by `roadsign_t::applies_to`). `killcnv NAME|id:N` takes a train out (to test whether a locked save runs on without it). `offroute NAME` makes the train's routes start a tile ahead of it until the guard catches one (the guard in `can_go_alte_richtung`, `documentation/fork-features/crash-rescue.md`); `expect_messages TEXT OP N` counts the news messages that contain TEXT (`_` for a space). Details in
   `documentation/fork-features/villages.md`.
 - Bay platforms: trains turning back take bays, through trains do not (`bay_t1`-`bay_t9`).
 - `P`/`LT` single-track sections: claims, last free track, longest waiter first, the loop claim
