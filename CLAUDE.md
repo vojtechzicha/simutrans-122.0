@@ -207,6 +207,7 @@ Map and tools:
   search ran `sync_step`, whose searches overwrote the shared nodes; `interrupt_check` now waits while
   `route_t::is_searching()`.
 - `reassign-city.md`: moving buildings to another town.
+- `jump-to-position.md`: a click on the status bar's coordinates opens Jump to, which takes "1234, 567" as pasted.
 - `landscaping.md`: level, raise, lower, ramp, smooth, gentle area tools (`bauer/landscaper.*`).
 
 ## Windows: the fork is the Steam game

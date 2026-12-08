@@ -60,6 +60,7 @@
 #include "loadfont_frame.h"
 #include "scenario_info.h"
 #include "depot_frame.h"
+#include "jump_frame.h"
 
 #include "../simversion.h"
 
@@ -133,6 +134,10 @@ static const void * tooltip_group = 0;   // group to which the owner belongs
 static uint32 tooltip_register_time = 0; // time at which a tooltip is initially registered
 
 static bool show_ticker=0;
+
+// where the status bar shows the cursor's coordinates (screen x); a click there opens the Jump to dialog
+static scr_coord_val statusbar_pos_left = 0;
+static scr_coord_val statusbar_pos_right = 0;
 
 /* if we are inside the event handler,
  * the window handler has gui pointer as value,
@@ -1400,6 +1405,10 @@ bool check_pos_win(event_t *ev)
 
 	// swallow all other events in the infobar
 	if(  !(ev->ev_class == EVENT_KEYBOARD  ||  ev->ev_class == EVENT_STRING)  &&  y > display_get_height()- win_get_statusbar_height()  ) {
+		if(  IS_LEFTCLICK(ev)  &&  x >= statusbar_pos_left  &&  x < statusbar_pos_right  ) {
+			// the coordinates: type or paste a position ("1234, 567") to centre the map there
+			create_win( new jump_frame_t(), w_info, magic_jump );
+		}
 		// swallow event
 		return true;
 	}
@@ -1783,6 +1792,7 @@ void win_display_flush(double konto)
 	if(  pos!=koord3d::invalid  ) {
 		info.printf( "(%s)", pos.get_str() );
 	}
+	const size_t pos_text_len = info.len();
 	if(  skinverwaltung_t::timelinesymbol==NULL  ) {
 		info.printf( " %s", translator::translate(wl->use_timeline()?"timeline":"no timeline") );
 	}
@@ -1818,6 +1828,14 @@ void win_display_flush(double konto)
 #endif
 	scr_coord_val w_left = 20+display_proportional_rgb(20, status_bar_text_y, time, ALIGN_LEFT, SYSCOL_STATUSBAR_TEXT, true);
 	scr_coord_val w_right  = display_proportional_rgb(right_border-4, status_bar_text_y, info, ALIGN_RIGHT, SYSCOL_STATUSBAR_TEXT, true);
+
+	// the coordinates are the start of the right text; at least a small target when the cursor is off the map
+	statusbar_pos_left = right_border-4-w_right;
+	statusbar_pos_right = statusbar_pos_left + max( (int)display_calc_proportional_string_len_width( info, pos_text_len ), LINESPACE );
+	if(  tooltip_check  &&  tooltip_xpos >= statusbar_pos_left  &&  tooltip_xpos < statusbar_pos_right  ) {
+		tooltip_text = translator::translate("Click to go to a position (x, y)");
+		tooltip_check = false;
+	}
 	scr_coord_val middle = (disp_width+((w_left+8)&0xFFF0)-((w_right+8)&0xFFF0))/2;
 
 	if(wl->get_active_player()) {

@@ -30,6 +30,9 @@ public:
 	const char * get_help_filename() const OVERRIDE { return "jump_frame.txt"; }
 
 	bool action_triggered(gui_action_creator_t*, value_t) OVERRIDE;
+
+	/// reads x and y from text such as "1234, 567" or "(1234,567,3)"; false if it holds fewer than two numbers
+	static bool parse_position( const char *text, koord &pos );
 };
 
 #endif
