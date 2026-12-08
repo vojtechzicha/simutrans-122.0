@@ -29,6 +29,16 @@ python3 -m http.server 8765 --directory tools/saveviewer
 then open `http://localhost:8765/index.html?file=czr.json` with the JSON copied into this folder.
 The page fetches that name on load and falls back to the file picker if it is not there.
 
+## Live, from the running game
+
+The game serves this viewer itself at **http://localhost:13390/** (`documentation/fork-features/live-viewer.md`). It
+builds a snapshot while it runs on: the same JSON as `-export`, ready in 15–25 s on a large game, with progress shown.
+The clock, the trains on the maps and the stops' departure boards then stay live (every 2 s). **Refresh** in the top bar
+takes a new snapshot. `#board/ID` (the "Full-screen board" button on a stop's page; `#board` to choose a stop) shows a
+stop's boards large, for a second screen, at once and without a snapshot. The game carries its own copy of these files
+(`network/live_viewer_files.cc`): **after changing the viewer, run `python3 tools/saveviewer/embed.py`** (the Makefile
+does it when python3 is there) and commit the result.
+
 ## What the views show
 
 The top bar has the save, the calendar time and a search box (`/` or Cmd/Ctrl+K) over lines (also by number),

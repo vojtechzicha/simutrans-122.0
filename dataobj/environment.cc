@@ -61,6 +61,8 @@ sint32 env_t::additional_client_frames_behind = 4;
 sint32 env_t::network_frames_per_step = 4;
 uint32 env_t::server_sync_steps_between_checks = 24;
 bool env_t::pause_server_no_clients = false;
+sint32 env_t::live_viewer_port = 13390;
+bool env_t::live_viewer_lan = false;
 
 std::string env_t::nickname = "";
 

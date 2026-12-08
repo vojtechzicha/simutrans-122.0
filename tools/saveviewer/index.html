@@ -12,6 +12,7 @@
   <header class="topbar">
     <a class="brand" href="#overview">Save viewer</a>
     <span class="meta" id="topmeta"></span>
+    <span class="livestatus" id="livestatus" hidden></span>
     <span class="spacer"></span>
     <div class="searchwrap">
       <input type="search" id="search" placeholder="Search lines, stops, towns, trains  ( / )" autocomplete="off">
@@ -36,6 +37,8 @@
   </div>
 </div>
 
+<div class="kiosk" id="kiosk" hidden></div>
+
 <input type="file" id="fileinput" accept=".json,application/json" hidden>
 
 <!-- plain scripts, in order: they work from file:// as well as over http -->
@@ -54,6 +57,7 @@
 <script src="js/view-convoys.js"></script>
 <script src="js/view-places.js"></script>
 <script src="js/view-map.js"></script>
+<script src="js/live.js"></script>
 <script>SV.initLoading();</script>
 </body>
 </html>

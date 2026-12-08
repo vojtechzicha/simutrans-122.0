@@ -129,6 +129,11 @@ public:
 	/// pause server if no client connected
 	static bool pause_server_no_clients;
 
+	/// fork: the live viewer's port (network/live_server.h), 0 = off; simuconf.tab only
+	static sint32 live_viewer_port;
+	/// fork: the live viewer also answers other computers of the network (else only this one)
+	static bool live_viewer_lan;
+
 	/// nickname of player
 	static std::string nickname;
 

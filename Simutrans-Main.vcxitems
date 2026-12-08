@@ -254,6 +254,8 @@
     <ClCompile Include="$(MSBuildThisFileDirectory)gui\components\gui_world_view_t.cc" />
     <ClCompile Include="$(MSBuildThisFileDirectory)network\checksum.cc" />
     <ClCompile Include="$(MSBuildThisFileDirectory)network\memory_rw.cc" />
+    <ClCompile Include="$(MSBuildThisFileDirectory)network\live_server.cc" />
+    <ClCompile Include="$(MSBuildThisFileDirectory)network\live_viewer_files.cc" />
     <ClCompile Include="$(MSBuildThisFileDirectory)network\network.cc" />
     <ClCompile Include="$(MSBuildThisFileDirectory)network\network_address.cc" />
     <ClCompile Include="$(MSBuildThisFileDirectory)network\network_cmd.cc" />
@@ -624,6 +626,8 @@
     <ClInclude Include="$(MSBuildThisFileDirectory)music\music.h" />
     <ClInclude Include="$(MSBuildThisFileDirectory)network\checksum.h" />
     <ClInclude Include="$(MSBuildThisFileDirectory)network\memory_rw.h" />
+    <ClInclude Include="$(MSBuildThisFileDirectory)network\live_server.h" />
+    <ClInclude Include="$(MSBuildThisFileDirectory)network\live_viewer_files.h" />
     <ClInclude Include="$(MSBuildThisFileDirectory)network\network.h" />
     <ClInclude Include="$(MSBuildThisFileDirectory)network\network_address.h" />
     <ClInclude Include="$(MSBuildThisFileDirectory)network\network_cmd.h" />

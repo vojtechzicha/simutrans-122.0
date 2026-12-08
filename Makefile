@@ -449,6 +449,8 @@ SOURCES += gui/vehiclelist_frame.cc
 SOURCES += gui/welt.cc
 SOURCES += network/checksum.cc
 SOURCES += network/memory_rw.cc
+SOURCES += network/live_server.cc
+SOURCES += network/live_viewer_files.cc
 SOURCES += network/network.cc
 SOURCES += network/network_address.cc
 SOURCES += network/network_cmd.cc
@@ -777,3 +779,12 @@ clean:
 	$(Q)rm -fr $(PROGDIR)/$(PROG).app
 	$(Q)$(MAKE) -e -C makeobj clean
 	$(Q)$(MAKE) -e -C nettools clean
+
+# fork: the live viewer's built-in copy of the save viewer (network/live_server.h), written anew when tools/saveviewer
+# changes; without python3 (the Windows build) the checked-in file is used
+ifneq ($(shell command -v python3 2>/dev/null),)
+network/live_viewer_files.cc: tools/saveviewer/embed.py tools/saveviewer/index.html tools/saveviewer/viewer.css $(wildcard tools/saveviewer/js/*.js)
+	@echo "===> embedding tools/saveviewer"
+	$(Q)python3 tools/saveviewer/embed.py
+	$(Q)touch $@
+endif

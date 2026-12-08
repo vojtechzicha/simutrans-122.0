@@ -68,6 +68,7 @@
 #include "gui/player_frame_t.h"
 
 #include "network/network.h"
+#include "network/live_server.h"
 #include "network/network_file_transfer.h"
 #include "network/network_socket_list.h"
 #include "network/network_cmd_ingame.h"
@@ -535,6 +536,8 @@ void karte_t::destroy()
 	is_sound = false; // karte_t::play_sound_area_clipped needs valid zeiger (pointer/drawer)
 	destroying = true;
 	DBG_MESSAGE("karte_t::destroy()", "destroying world");
+	// fork: the live viewer's snapshot reads this world
+	live_server_t::world_destroyed();
 	region_manager_t::clear();
 
 	uint32 max_display_progress = 256+stadt.get_count()*10 + haltestelle_t::get_alle_haltestellen().get_count() + convoi_array.get_count() + (cached_size.x*cached_size.y)*2;
@@ -7353,6 +7356,9 @@ bool karte_t::interactive(uint32 quit_month)
 		if (env_t::quit_simutrans){
 			break;
 		}
+
+		// fork: the live viewer's browsers (network/live_server.h; not in network games)
+		live_server_t::poll( this );
 
 		if(  env_t::networkmode  ) {
 			process_network_commands(&ms_difference);

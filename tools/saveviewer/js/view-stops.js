@@ -51,7 +51,9 @@ SV.DETAILS.stop = function (host, id, sub) {
   if (!s) { html(host, '<div class="empty">No stop with id ' + esc(id) + " in this export.</div>"); return; }
   id = s.id;
   html(host, '<div class="crumbs"><a href="#stops">Stops</a></div>');
-  html(host, '<div class="detail-head"><h1>' + esc(SV.shortStop(id)) + "</h1>" + arr(s.station_types).map(typeBadge).join("") + "</div>");
+  html(host, '<div class="detail-head"><h1>' + esc(SV.shortStop(id)) + "</h1>" + arr(s.station_types).map(typeBadge).join("") +
+    (SV.LIVE || s.boards ? '<span class="spacer"></span><a class="btn" href="#board/' + s.id + '" title="The departure boards alone, large, for a second screen' +
+      (SV.LIVE ? ", live" : "") + '">Full-screen board</a>' : "") + "</div>");
   if (SV.shortStop(id) !== str(s.name)) html(host, '<div class="lead">' + esc(str(s.name)) + "</div>");
   var lines = arr(SV.X.linesOfStop[id]);
   var hasTrack = SV.X.tracks && arr(s.tiles).some(function (t) { return arr(SV.X.tracks.at.get(t.x * 65536 + t.y)).length; });
@@ -115,7 +117,7 @@ function stopOverview(host, s) {
     { key: "m", label: "Missed a full vehicle", num: true, html: function (w) { return num(w.missed) ? fmtInt(w.missed) : '<span class="faint">-</span>'; } }
   ], arr(s.waiting), { short: true, onSort: false, emptyText: "Nothing is waiting here." });
 
-  heading(right, "Departure boards", '<span class="sub">as in the save</span>');
+  heading(right, "Departure boards", '<span class="sub">' + (SV.LIVE ? "live, the game now" : "as in the save") + '</span>');
   if (lines.length) {
     savedBoards(right, s, 8);
     html(right, '<a href="#stop/' + s.id + '/departures">Whole boards, or the timetable at any time</a>');
@@ -145,12 +147,13 @@ function uniq(a) { var o = [], s = {}; a.forEach(function (x) { if (!s[x]) { s[x
 SV.BOARD_KINDS = [{ id: "trains", label: "Trains" }, { id: "others", label: "Buses, trams and boats" }];
 function boardKindOf(l) { return str(l.board_kind, SV.TRAIN_TYPES[l.type] ? "trains" : "others"); }
 
-/* rows of the board as saved, times as minutes of today */
-function savedBoardRows(s, kind) {
-  var cal = obj(obj(obj(SV.D.meta).date).calendar), base = num(cal.minutes) - SV.nowMinute();
+/* rows of a boards object (stop.boards of the export, or the running game's api/stop), times as minutes of that
+   day; cal: the calendar of the moment the boards are from */
+SV.boardRows = function (boards, kind, cal) {
+  var base = num(cal.minutes) - (num(cal.hour) * 60 + num(cal.minute));
   var rows = [], byRow = {};
-  arr(obj(s.boards)[kind]).forEach(function (r) {
-    var l = SV.X.line[r.line_id];
+  arr(obj(boards)[kind]).forEach(function (r) {
+    var l = SV.X ? SV.X.line[r.line_id] : null;
     var row = { time: has(r.slot) ? r.slot - base : r.expected - base, expected: r.expected - base, delay: r.delay, train: str(r.train), convoy: r.convoy_id,
       line: l, number: str(r.number), to: str(r.to), via: str(r.via), platform: str(r.platform), planned: str(r.planned_platform),
       pstate: str(r.platform_state), timed: has(r.slot) };
@@ -159,7 +162,9 @@ function savedBoardRows(s, kind) {
     rows.push(row);
   });
   return rows;
-}
+};
+/* rows of the board as saved */
+function savedBoardRows(s, kind) { return SV.boardRows(s.boards, kind, obj(obj(obj(SV.D.meta).date).calendar)); }
 /* rows worked out from the timetables between from and to */
 function plannedBoardRows(s, kind, from, to) {
   var r = SV.departuresAt(s.id, from, to), rows = [];
@@ -174,15 +179,44 @@ function plannedBoardRows(s, kind, from, to) {
   var untimed = r.untimed.filter(function (x) { return boardKindOf(x.line) === kind && SV.boardOf(x.line, x.idx); });
   return { rows: rows, untimed: untimed };
 }
+/* a line number as the boards show it: "Ex1/R62" (every part beginning with a letter, at most 4) shows its parts
+   in turn every 3 s (SV.switchNumbers), as wide as the widest part (board_names_t::split_line_number) */
+SV.numberParts = function (n) {
+  n = str(n);
+  var p = n.split("/");
+  if (p.length < 2 || p.length > 4 || !p.every(function (x) { return /^\p{L}/u.test(x); })) return [n];
+  return p;
+};
+SV.numberHtml = function (n) {
+  var p = SV.numberParts(n);
+  if (p.length < 2) return esc(n);
+  return '<span class="swn" title="' + esc(n) + '">' + p.map(function (x, i) { return '<span class="' + (i === SV.switchPhase % p.length ? "on" : "") + '">' + esc(x) + "</span>"; }).join("") + "</span>";
+};
+SV.switchPhase = 0;
+SV.switchNumbers = function () {
+  SV.switchPhase++;
+  var all = document.querySelectorAll(".swn");
+  for (var i = 0; i < all.length; i++) {
+    var k = all[i].children;
+    for (var j = 0; j < k.length; j++) k[j].classList.toggle("on", j === SV.switchPhase % k.length);
+  }
+};
+setInterval(SV.switchNumbers, 3000);
+/* the colour of a board row's number: its board line's, or (no snapshot, the board page) one by the number */
+SV.boardColor = function (row) {
+  var g = row.line && SV.X ? SV.X.blineOf[row.line.id] : null;
+  if (g) return SV.blineColor(g);
+  return row.number ? palette(hashStr(SV.numberParts(row.number)[0])) : cssVar("--text-dim");
+};
 function badgeHtml(row) {
-  var g = row.line ? SV.X.blineOf[row.line.id] : null;
-  var c = g ? SV.blineColor(g) : cssVar("--text-dim");
-  var inner = '<span class="chip" style="--c:' + c + ";color:" + chipInk(c) + '">' + esc(row.number || "–") + "</span>";
+  var g = row.line && SV.X ? SV.X.blineOf[row.line.id] : null;
+  var c = SV.boardColor(row);
+  var inner = '<span class="chip" style="--c:' + c + ";color:" + chipInk(c) + '">' + (row.number ? SV.numberHtml(row.number) : "–") + "</span>";
   return g ? '<a class="chiplink" href="#bline/' + encodeURIComponent(g.key) + '">' + inner + "</a>" : inner;
 }
 function renderBoard(host, rows, kind, opt) {
   opt = opt || {};
-  var train = kind === "trains", nowM = SV.nowMinute();
+  var train = kind === "trains", nowM = has(opt.now) ? opt.now : SV.nowMinute();
   var h = '<div class="gboard ' + (train ? "gb-train" : "gb-other") + '"><div class="gb-head"><span>' + esc(opt.title || (train ? "Departures" : "Departures")) +
     '</span><span class="gb-clock">' + esc(opt.clock || "") + "</span></div>";
   if (!rows.length) return html(host, h + '<div class="gb-empty">' + esc(opt.empty || "No departures.") + "</div></div>");
@@ -213,6 +247,7 @@ function stopKinds(s) {
 }
 /* the boards as saved, small, for the overview */
 function savedBoards(host, s, limit) {
+  if (SV.LIVE) { SV.liveBoards(host, s.id, limit); return; }
   var kinds = stopKinds(s);
   if (!s.boards) { html(host, '<div class="empty">This export has no departure boards: export the save again with the current game.</div>'); return; }
   var wrap = el("div", "boardcols");
@@ -226,8 +261,8 @@ function savedBoards(host, s, limit) {
 }
 function stopDepartures(host, s) {
   var kinds = stopKinds(s);
-  var f = SV.filters["dep" + s.id] || (SV.filters["dep" + s.id] = { mode: s.boards ? "saved" : "planned", from: Math.floor(SV.nowMinute() / 5) * 5, hours: 2 });
-  var bar = [SV.select(f.mode, [{ value: "saved", label: "Boards as in the save" }, { value: "planned", label: "Timetable at any time" }], function (v) { f.mode = v; SV.rerender(); })];
+  var f = SV.filters["dep" + s.id] || (SV.filters["dep" + s.id] = { mode: SV.LIVE || s.boards ? "saved" : "planned", from: Math.floor(SV.nowMinute() / 5) * 5, hours: 2 });
+  var bar = [SV.select(f.mode, [{ value: "saved", label: SV.LIVE ? "Live boards (the game now)" : "Boards as in the save" }, { value: "planned", label: "Timetable at any time" }], function (v) { f.mode = v; SV.rerender(); })];
   if (f.mode === "planned") {
     var fromIn = el("input"); fromIn.type = "time"; fromIn.value = pad2(Math.floor(f.from / 60)) + ":" + pad2(f.from % 60);
     fromIn.addEventListener("change", function () { var p = fromIn.value.split(":"); f.from = (+p[0]) * 60 + (+p[1] || 0); SV.rerender(); });
@@ -236,7 +271,8 @@ function stopDepartures(host, s) {
       SV.button("Now", function () { f.from = Math.floor(SV.nowMinute() / 5) * 5; SV.rerender(); }),
       el("span", "count", "The timetable's slots and the running times from the last timetabled stop (~ estimated); the trains are known only in the save's boards"));
   } else {
-    bar.push(el("span", "count", "As the stop's boards showed them at " + esc(calendarText(SV.D.meta.date)) + ": the trains taking the slots, delays, track changes (yellow)"));
+    bar.push(el("span", "count", SV.LIVE ? "As the stop's boards show them in the running game, every 2 seconds: the trains taking the slots, delays, track changes (yellow)" :
+      "As the stop's boards showed them at " + esc(calendarText(SV.D.meta.date)) + ": the trains taking the slots, delays, track changes (yellow)"));
   }
   SV.toolbar(host, bar);
   if (f.mode === "saved") { savedBoards(host, s, 0); return; }

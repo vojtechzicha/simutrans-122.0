@@ -772,6 +772,11 @@ fast_forward = 50
 # Pause server when no clients are connected
 #pause_server_no_clients = 1
 
+# Fork: the save viewer, served live by the running game at http://localhost:PORT/ (0 = off)
+#live_viewer_port = 13390
+# 1 = also for other computers of the network (a tablet as a departure board); 0 = this computer only
+#live_viewer_lan = 0
+
 # Server saves savegame when being killed (default=0 off)
 #server_save_game_on_quit = 0
 

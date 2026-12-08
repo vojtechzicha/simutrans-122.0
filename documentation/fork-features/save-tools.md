@@ -15,6 +15,8 @@ carries what those need: each schedule entry's board texts and every stop's boar
 (`tracks`), each schedule entry's running time from its timetabled anchor (`run_time`, by
 `simline_t::estimate_run_times` as the boards time it) and each convoy's `schedule_entry`. Keep the JSON
 keys stable: the exporter and the viewer are the two halves of one format.
+The running game also serves the viewer, live, at http://localhost:13390/ (`live-viewer.md`): a snapshot built in slices
+while the game runs, live boards, trains and clock, and a full-screen board page.
 
 Renaming in a save: `simutrans -load NAME -rename LIST.tsv -saveas OUT.sve` renames stops, lines,
 convoys, players, cities, factories and markers through the rename tool (`dataobj/savegame_rename.*`,

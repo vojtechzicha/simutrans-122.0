@@ -81,6 +81,10 @@ stable, exporter and viewer are one format), `-rename LIST.tsv`, `-strip-parking
 `-regions FILE`, `-villages convert|revert`, `-saveas OUT.sve [-saveversion 0.122.0]` (without `-saveas` the edits are
 dry runs; an older version turns village halls back into placeholders), `-forktest SCRIPT`. Details:
 `documentation/fork-features/save-tools.md`; Windows wrappers in `tools/windows/steam-fork.sh`.
+The running game serves the viewer live at http://localhost:13390/ (`network/live_server.*`, main thread, snapshot built in
+slices, live boards and trains, `#board/ID` full-screen board; `simuconf.tab` `live_viewer_port`, `live_viewer_lan`):
+`documentation/fork-features/live-viewer.md`. The viewer is built into the program (`network/live_viewer_files.cc`):
+after changing `tools/saveviewer`, run `python3 tools/saveviewer/embed.py` and commit its output.
 
 ## Windows is the real target
 

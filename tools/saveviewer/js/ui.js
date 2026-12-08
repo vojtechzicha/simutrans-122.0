@@ -190,6 +190,7 @@ SV.parseHash = function () {
 SV.render = function () {
   SV.cleanup.forEach(function (f) { try { f(); } catch (e) {} });
   SV.cleanup = [];
+  SV.liveHooks = [];
   var main = document.getElementById("main");
   main.className = "main";
   main.innerHTML = "";
@@ -206,7 +207,7 @@ SV.render = function () {
 };
 SV.rerender = function () { var m = document.getElementById("main"), y = m.scrollTop; SV.render(); m.scrollTop = y; };
 SV.onHash = function () {
-  if (!SV.D) return;
+  if (!SV.D || SV.kioskRoute()) return;
   var prev = SV.route;
   SV.route = SV.parseHash();
   if (!SV.DETAILS[SV.route.view]) { try { localStorage.setItem("simutrans-saveviewer-tab", SV.route.view); } catch (e) {} }
@@ -250,11 +251,13 @@ SV.markNav = function (view) {
 SV.renderTop = function () {
   var m = obj(SV.D.meta), d = obj(m.date), mp = obj(m.map), bits = [];
   bits.push("<b>" + esc(str(m.save_file, "unnamed save")) + "</b>");
-  if (calendarText(d)) bits.push('<span class="clock" title="Calendar time of the save (game year ' + esc(String(num(d.year))) + ')">' + esc(calendarText(d)) + "</span>");
+  if (SV.LIVE) bits.push('<span id="livebar" class="livebar"></span>');
+  else if (calendarText(d)) bits.push('<span class="clock" title="Calendar time of the save (game year ' + esc(String(num(d.year))) + ')">' + esc(calendarText(d)) + "</span>");
   else if (d.year) bits.push(SV.MONTHS[Math.max(0, Math.min(11, num(d.month, 1) - 1))] + " " + d.year);
   if (str(m.pakset)) bits.push(esc(m.pakset));
   if (mp.width) bits.push(mp.width + " × " + mp.height);
   document.getElementById("topmeta").innerHTML = bits.join('<span class="sep">·</span>');
+  if (SV.LIVE) SV.liveTop();
 };
 
 /* --------------------------------------------------------- search box */
@@ -348,9 +351,10 @@ SV.loadJSON = function (text, sourceName) {
   SV.buildIndex();
   SV.buildSearch();
   document.getElementById("loader").hidden = true;
-  document.getElementById("app").hidden = false;
   SV.renderTop();
   SV.renderSidebar();
+  if (SV.kioskRoute()) { SV.kiosk(); return; }   // the board page stays; the viewer is there when it is left
+  document.getElementById("app").hidden = false;
   if (!location.hash) {
     var last = "overview";
     try { last = localStorage.getItem("simutrans-saveviewer-tab") || "overview"; } catch (e) {}
@@ -393,6 +397,8 @@ SV.initLoading = function () {
   });
   /* ?file=name.json when the folder is served over http */
   var m = /[?&]file=([^&]+)/.exec(location.search);
+  if (!m) SV.liveInit();   // served by the running game?
+  else if (SV.kioskRoute()) document.getElementById("loader").hidden = false;
   if (m) {
     var name = decodeURIComponent(m[1]);
     SV.setProgress("Fetching " + name + " …");

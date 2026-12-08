@@ -94,6 +94,7 @@ SV.canvasView = function (holder, opt) {
   var onResize = function () { resize(); draw(); };
   window.addEventListener("resize", onResize);
   SV.cleanup.push(function () { window.removeEventListener("resize", onResize); });
+  SV.liveHooks.push(draw);   // the live game moves the trains (js/live.js)
   resize();
   return { v: v, draw: draw, fit: fit, center: center, zoomAt: zoomAt, resize: resize, canvas: canvas };
 };
