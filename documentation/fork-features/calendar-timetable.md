@@ -22,7 +22,10 @@ window as `[1h+30' late 15']`, the export as `departure_window` (null = automati
 The schedule dialog (convoy and line) keeps the current entry's settings in tabs above the always
 visible entry list: Scheduling (timetable, calendar only, the default), Loading (full load, wait
 time and the crowding checkboxes of the whole schedule), Coupling (rail only); the return ticket
-button sits in the Add/Insert/Remove row. Every minute input has a "= 1h30" label (`show_minutes`). A convoy leaves only when its loading rules are met (minimum load or
+button sits in the Add/Insert/Remove row. Beside it Duplicate
+(`schedule_t::duplicate_entries`, all transport types) appends a copy of all entries with their settings (up to 127
+entries; each copy has departure slots of its own). Both ask first (`confirm_frame_t` in `gui/messagebox.*`: Enter or
+the named button does it, Esc or Cancel not; scenario `confirm_dialogs`). Every minute input has a "= 1h30" label (`show_minutes`). A convoy leaves only when its loading rules are met (minimum load or
 maximum wait, unchanged) and a slot is open that no other convoy of the line used at that entry
 (`simline_t::take_departure_slot`, `last_departure_slot` saved with the line; a schedule edit
 keeps it, and the missed couplings, for the entries that stayed: `keep_slots_across_edit` matches

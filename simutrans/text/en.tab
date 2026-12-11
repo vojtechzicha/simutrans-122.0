@@ -2056,3 +2056,11 @@ The game stopped on an error last time.\nIt was saved just before as %s:\nload i
 The game stopped on an error last time.\nIt was saved just before as %s:\nload it from the load dialog.
 Click to go to a position (x, y)
 Click to go to a position (x, y)
+Please confirm
+Please confirm
+Add the way back to the end of the schedule? New stops: %i
+Add the way back to the end of the schedule? New stops: %i
+Add a copy of all stops at the end of the schedule
+Add a copy of all stops at the end of the schedule
+Add a copy of all stops to the end of the schedule? New stops: %i
+Add a copy of all stops to the end of the schedule? New stops: %i

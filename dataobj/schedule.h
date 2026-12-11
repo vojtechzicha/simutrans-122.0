@@ -175,6 +175,9 @@ public:
 	 */
 	void add_return_way();
 
+	/// fork: appends a copy of all entries with their settings (nothing when there would be too many)
+	bool duplicate_entries();
+
 	virtual schedule_t* copy() = 0;//{ return new schedule_t(this); }
 
 	// copy all entries from schedule src to this and adjusts current_stop

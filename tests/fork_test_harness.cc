@@ -55,6 +55,9 @@
 #include "../gui/citylist_frame_t.h"
 #include "../gui/regions_frame.h"
 #include "../gui/halt_info.h"
+#include "../gui/line_management_gui.h"
+#include "../gui/schedule_list.h"
+#include "../simevent.h"
 #include "../gui/region_edit.h"
 #include "../obj/zeiger.h"
 #include "../obj/baum.h"
@@ -3102,6 +3105,72 @@ static void cmd_framesnap(const char *what, const char *file)
 	logf("framesnap %s -> %s\n", what ? what : "?", file);
 }
 
+// openline NAME: that line's schedule window; openlist NAME: the line management window at that line
+static void cmd_openline(const char *name, bool list)
+{
+	if(  !name  ||  lines.find(name)==lines.end()  ) {
+		logf("ERROR no line %s\n", name ? name : "-");
+		failures++;
+		return;
+	}
+	linehandle_t l = lines[name];
+	if(  list  ) {
+		schedule_list_gui_t *f = new schedule_list_gui_t( PL );
+		create_win( 10, 30, f, w_info, magic_line_management_t + PL->get_player_nr() );
+		f->show_lineinfo( l );
+	}
+	else {
+		create_win( 10, 30, new line_management_gui_t( l, PL ), w_info, (ptrdiff_t)l.get_rep() );
+	}
+}
+
+// winclick X Y: a left click on the windows at that point of the display; returns after the release
+static void cmd_winclick(int x, int y)
+{
+	sys_event.mx = x;
+	sys_event.my = y;
+	for(  int k = 0;  k < 2;  k++  ) {
+		event_t ev( k==0 ? EVENT_CLICK : EVENT_RELEASE );
+		ev.ev_code = MOUSE_LEFTBUTTON;
+		ev.mx = ev.cx = x;
+		ev.my = ev.cy = y;
+		ev.button_state = k==0 ? 1 : 0;
+		check_pos_win( &ev );
+	}
+	for(  int i = 0;  i < 2;  i++  ) {
+		// (a window that closes itself while it is drawn is gone in the next frame)
+		W->get_view()->display( true );
+		win_display_flush( 0.0 );
+	}
+	logf("winclick %d,%d\n", x, y);
+}
+
+// winkey CODE: that key to the top window (13 Enter, 27 Escape closes it as in the game)
+static void cmd_winkey(int code)
+{
+	event_t ev( EVENT_KEYBOARD );
+	ev.ev_code = code;
+	if(  !check_pos_win( &ev )  &&  code == SIM_KEY_ESCAPE  ) {
+		destroy_win( win_get_top() );
+	}
+	for(  int i = 0;  i < 2;  i++  ) {
+		// (a window that closes itself while it is drawn is gone in the next frame)
+		W->get_view()->display( true );
+		win_display_flush( 0.0 );
+	}
+	logf("winkey %d\n", code);
+}
+
+static void cmd_winsnap(const char *file)
+{
+	for(  int i = 0;  i < 3;  i++  ) {
+		W->get_view()->display( true );
+		win_display_flush( 0.0 );
+	}
+	dr_screenshot( file, 0, 0, display_get_width(), display_get_height() );
+	logf("winsnap %s, %d windows\n", file, win_get_open_count());
+}
+
 static uint16 region_arg(const char *name);
 
 // regionsnap X Y ZOOM REGION brush|outline|towns|merge|none HX HY FILE: the view on X,Y, the Regions window at the
@@ -4051,6 +4120,19 @@ static void run_command(std::vector<char *> &a)
 	}
 	else if(  c=="mapsnap"  ) cmd_mapsnap( S(1) );
 	else if(  c=="framesnap"  ) cmd_framesnap( S(1), S(2) );
+	else if(  c=="openline"  ||  c=="openlist"  ) cmd_openline( S(1), c=="openlist" );
+	else if(  c=="winclick"  ) cmd_winclick( I(1), I(2) );
+	else if(  c=="winkey"  ) cmd_winkey( I(1) );
+	else if(  c=="winsnap"  ) cmd_winsnap( S(1) );
+	else if(  c=="expect_windows"  ) {
+		if(  win_get_open_count() != I(1)  ) { logf("ERROR %d windows open, not %d\n", win_get_open_count(), I(1)); failures++; }
+		else logf("OK %d windows\n", I(1));
+	}
+	else if(  c=="expect_lineentries"  ) {   // expect_lineentries NAME N: the line's schedule has N entries
+		const int n = lines.find( S(1) )!=lines.end() ? lines[S(1)]->get_schedule()->get_count() : -1;
+		if(  n != I(2)  ) { logf("ERROR line %s has %d entries, not %d\n", S(1), n, I(2)); failures++; }
+		else logf("OK line %s %d entries\n", S(1), n);
+	}
 	else if(  c=="minisnap"  ) cmd_minisnap( I(1), I(2), I(3), I(4), S(5) );
 	else if(  c=="regionsnap"  ) cmd_regionsnap( I(1), I(2), I(3), S(4), S(5), I(6), I(7), S(8) );
 	else if(  c=="regiongaps"  ) cmd_regiongaps( I(1), I(2), I(3), I(4) );   // regiongaps [X0 Y0 X1 Y1]

@@ -29,6 +29,7 @@
 #include "../tpl/vector_tpl.h"
 
 #include "depot_frame.h"
+#include "messagebox.h"
 #include "schedule_gui.h"
 #include "../simplatform.h"
 #include "departure_board.h"
@@ -401,6 +402,7 @@ schedule_gui_t::schedule_gui_t(schedule_t* schedule_, player_t* player_, convoih
 
 schedule_gui_t::~schedule_gui_t()
 {
+	confirm_frame_t::owner_closed( this );
 	if(  player  ) {
 		update_tool( false );
 		// hide schedule on minimap (may not current, but for safe)
@@ -627,7 +629,7 @@ void schedule_gui_t::init(schedule_t* schedule_, player_t* player, convoihandle_
 	// action button row, with the return tickets where they are offered
 	//  (hidden on rail stuff, where it causes much trouble)
 	const bool show_return = !env_t::hide_rail_return_ticket  ||  schedule->get_waytype()==road_wt  ||  schedule->get_waytype()==air_wt  ||  schedule->get_waytype()==water_wt;
-	add_table(show_return ? 4 : 3, 1)->set_force_equal_columns(true);
+	add_table(show_return ? 5 : 4, 1)->set_force_equal_columns(true);
 	bt_add.init(button_t::roundbox_state | button_t::flexible, "Add Stop");
 	bt_add.set_tooltip("Appends stops at the end of the schedule");
 	bt_add.add_listener(this);
@@ -645,6 +647,11 @@ void schedule_gui_t::init(schedule_t* schedule_, player_t* player, convoihandle_
 	bt_remove.add_listener(this);
 	bt_remove.pressed = false;
 	add_component(&bt_remove);
+
+	bt_duplicate.init(button_t::roundbox | button_t::flexible, "Duplicate");
+	bt_duplicate.set_tooltip("Add a copy of all stops at the end of the schedule");
+	bt_duplicate.add_listener(this);
+	add_component(&bt_duplicate);
 
 	if(  show_return  ) {
 		bt_return.init(button_t::roundbox | button_t::flexible, "return ticket");
@@ -1255,7 +1262,29 @@ DBG_MESSAGE("schedule_gui_t::action_triggered()","comp=%p combo=%p",comp,&line_s
 		}
 	}
 	else if(comp == &bt_return) {
-		schedule->add_return_way();
+		if(  p.i == confirm_frame_t::CONFIRMED  ) {
+			schedule->add_return_way();
+		}
+		else if(  schedule->get_count() > 2  &&  schedule->get_count() < 127  ) {
+			// (otherwise add_return_way adds nothing)
+			cbuffer_t buf;
+			buf.printf( translator::translate("Add the way back to the end of the schedule? New stops: %i"), schedule->get_count() - 2 );
+			confirm_frame_t::ask( this, &bt_return, buf, "return ticket" );
+		}
+	}
+	else if(comp == &bt_duplicate) {
+		if(  p.i == confirm_frame_t::CONFIRMED  ) {
+			schedule->duplicate_entries();
+		}
+		else if(  schedule->get_count() > 127  ) {
+			create_win( new news_img("Maximum 254 stops\nin a schedule!\n"), w_time_delete, magic_none );
+		}
+		else if(  schedule->get_count() > 1  ) {
+			// (the same stop twice in a row would be removed when the window closes)
+			cbuffer_t buf;
+			buf.printf( translator::translate("Add a copy of all stops to the end of the schedule? New stops: %i"), schedule->get_count() );
+			confirm_frame_t::ask( this, &bt_duplicate, buf, "Duplicate" );
+		}
 	}
 	else if(comp == &line_selector) {
 		uint32 selection = p.i;

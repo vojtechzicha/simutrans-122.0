@@ -10,7 +10,9 @@
 #include "../descriptor/skin_desc.h"
 
 #include "../dataobj/translator.h"
+#include "../simevent.h"
 #include "messagebox.h"
+#include "simwin.h"
 
 
 news_window::news_window(const char* text, FLAGGED_PIXVAL title_color) :
@@ -83,4 +85,112 @@ koord3d news_loc::get_weltpos(bool)
 void news_loc::map_rotate90( sint16 new_ysize )
 {
 	view.map_rotate90(new_ysize);
+}
+
+
+confirm_frame_t *confirm_frame_t::current = NULL;
+
+
+confirm_frame_t::confirm_frame_t(action_listener_t *owner_, gui_action_creator_t *comp_, const char *question_, const char *yes_text) :
+	gui_frame_t( translator::translate("Please confirm") ),
+	owner(owner_),
+	comp(comp_)
+{
+	question.buf().append( question_ );
+	question.update();
+
+	set_table_layout(1,0);
+	add_component( &question );
+
+	add_table(3,1);
+	new_component<gui_fill_t>();
+	bt_yes.init( button_t::roundbox, yes_text );
+	bt_yes.add_listener( this );
+	add_component( &bt_yes );
+	bt_cancel.init( button_t::roundbox, "Cancel" );
+	bt_cancel.add_listener( this );
+	add_component( &bt_cancel );
+	end_table();
+
+	reset_min_windowsize();
+	set_windowsize( get_min_windowsize() );
+}
+
+
+confirm_frame_t::~confirm_frame_t()
+{
+	if(  current == this  ) {
+		current = NULL;
+	}
+}
+
+
+void confirm_frame_t::ask(action_listener_t *owner, gui_action_creator_t *comp, const char *question, const char *yes_text)
+{
+	// create_win would only bring an older question to the front
+	destroy_win( magic_confirm );
+
+	confirm_frame_t *win = new confirm_frame_t( owner, comp, question, yes_text );
+	current = win;
+
+	// beside the mouse, never under it: a hasty second click must not answer
+	const scr_size size = win->get_windowsize();
+	const scr_coord_val x = max( 0, min( get_mouse_x() - size.w/2, display_get_width() - size.w ) );
+	scr_coord_val y = get_mouse_y() - size.h - D_BUTTON_HEIGHT;
+	if(  y < env_t::iconsize.h  ) {
+		y = get_mouse_y() + D_BUTTON_HEIGHT;
+	}
+	create_win( x, y, win, w_info, magic_confirm );
+}
+
+
+void confirm_frame_t::owner_closed(const action_listener_t *owner)
+{
+	// only forgets it, the dialog closes itself at its next draw: the list of windows may be in use now
+	if(  current  &&  current->owner == owner  ) {
+		current->owner = NULL;
+	}
+}
+
+
+void confirm_frame_t::confirm()
+{
+	action_listener_t *const to = owner;
+	owner = NULL;
+	destroy_win( this );
+	if(  to  ) {
+		to->action_triggered( comp, CONFIRMED );
+	}
+}
+
+
+bool confirm_frame_t::infowin_event(const event_t *ev)
+{
+	if(  ev->ev_class == EVENT_KEYBOARD  &&  ev->ev_code == SIM_KEY_ENTER  ) {
+		confirm();
+		return true;
+	}
+	return gui_frame_t::infowin_event( ev );
+}
+
+
+void confirm_frame_t::draw(scr_coord pos, scr_size size)
+{
+	if(  owner == NULL  ) {
+		destroy_win( this );
+		return;
+	}
+	gui_frame_t::draw( pos, size );
+}
+
+
+bool confirm_frame_t::action_triggered(gui_action_creator_t *c, value_t)
+{
+	if(  c == &bt_yes  ) {
+		confirm();
+	}
+	else if(  c == &bt_cancel  ) {
+		destroy_win( this );
+	}
+	return true;
 }

@@ -64,6 +64,7 @@ class schedule_gui_t : public gui_frame_t, public action_listener_t
 	// always needed
 	button_t bt_add, bt_insert, bt_remove; // stop management
 	button_t bt_return;
+	button_t bt_duplicate; // fork: a copy of all entries at the end
 
 	// settings of the current entry in tabs (fork): timetable, loading, coupling
 	gui_fixed_height_tab_panel_t tabs;

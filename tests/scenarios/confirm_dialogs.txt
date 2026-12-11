@@ -1,0 +1,53 @@
+# The schedule window's "Duplicate" (a copy of all entries with their settings at the end) and "copy backward" ask first
+# (11 Dec 2026): Cancel and Esc change nothing, the named button and Enter do it once, another click of a button
+# replaces the question, and closing the schedule window closes the question unanswered. The clicks are points of the
+# 704x560 display the tests run on (add "winsnap FILE.bmp" to see the windows when a layout changes). Fails before.
+newworld 64 64
+waydesc Road_050
+track 10 6 34 6
+track 34 6 34 22
+track 34 22 10 22
+track 10 22 10 6
+station CZR-Stops-ODIS_Bus-Empty-L 15 6
+station CZR-Stops-ODIS_Bus-Empty-L 27 6
+station CZR-Stops-ODIS_Bus-Empty-L 27 22
+busline L
+stop 15 6 0 0 R
+stop 27 6 0 0 T
+timetable 60 10
+stop 27 22 0 0 R
+endline
+openline L
+# Duplicate: Cancel, Esc
+winclick 462 175
+expect_windows 2
+winclick 608 140
+expect_windows 1
+winclick 462 175
+winkey 27
+expect_windows 1
+# copy backward asked, then Duplicate instead: only that one is done
+winclick 589 175
+winclick 462 175
+expect_windows 2
+winclick 505 140
+expect_windows 1
+winkey 27
+expect_windows 0
+expect_lineentries L 6
+# copy backward: Cancel, then Enter (4 more)
+openline L
+winclick 589 175
+winclick 643 140
+expect_windows 1
+winclick 589 175
+winkey 13
+winkey 27
+expect_lineentries L 10
+# closed while it asks
+openline L
+winclick 462 175
+expect_windows 2
+winclick 17 41
+expect_windows 0
+expect_lineentries L 10

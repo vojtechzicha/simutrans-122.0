@@ -467,6 +467,22 @@ void schedule_t::add_return_way()
 }
 
 
+bool schedule_t::duplicate_entries()
+{
+	const uint8 count = entries.get_count();
+	if(  count > 127  ) {
+		// stored in minivec, so we have to avoid adding too many
+		return false;
+	}
+	for(  uint8 i=0;  i<count;  i++  ) {
+		// (a copy first, as above)
+		const schedule_entry_t entry = entries[i];
+		entries.append(entry);
+	}
+	return true;
+}
+
+
 
 void schedule_t::sprintf_schedule( cbuffer_t &buf ) const
 {
