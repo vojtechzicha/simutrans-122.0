@@ -2064,3 +2064,31 @@ Add a copy of all stops at the end of the schedule
 Add a copy of all stops at the end of the schedule
 Add a copy of all stops to the end of the schedule? New stops: %i
 Add a copy of all stops to the end of the schedule? New stops: %i
+change point
+change point
+passes %s (planned as a change)
+passes %s (planned as a change)
+(no stop)
+(no stop)
+Change point
+Change point
+Passengers plan no ride past this stop on this line; when it loads, those whose next leg after their change goes on with it stay aboard
+Passengers plan no ride past this stop on this line; when it loads, those whose next leg after their change goes on with it stay aboard
+Stop there
+Stop there
+The passed stop becomes a stop of the schedule again, after this one
+The passed stop becomes a stop of the schedule again, after this one
+Pass this stop
+Pass this stop
+The train does not stop here: passengers plan it as a change here, it never drives there (the stop is kept with the one before)
+The train does not stop here: passengers plan it as a change here, it never drives there (the stop is kept with the one before)
+Extra service
+Extra service
+Nobody plans a trip on this schedule; when it stops, waiting passengers board if it takes them at least as well as their plan
+Nobody plans a trip on this schedule; when it stops, waiting passengers board if it takes them at least as well as their plan
+Through
+Through
+Passes no stop after this one
+Passes no stop after this one
+Then passes %s
+Then passes %s

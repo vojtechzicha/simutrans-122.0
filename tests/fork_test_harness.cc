@@ -19,6 +19,7 @@
 #include <string>
 #include <vector>
 #include <map>
+#include <chrono>
 #include "../utils/cbuffer_t.h"
 #include "../simdebug.h"
 #include <stdarg.h>
@@ -3671,6 +3672,221 @@ static void cmd_expect_townregion(const char *name, const char *region)
 static void run_script(const std::string &path);
 static std::vector<std::string> script_dirs; // the directory of each script being read (include)
 
+// paxr X Y DX DY N: N passengers at the stop on X,Y for the stop on DX,DY, routed by the planner
+static void cmd_paxr(int x, int y, int dx, int dy, int n)
+{
+	halthandle_t h = haltestelle_t::get_halt( ground(x,y)->get_pos(), PL );
+	halthandle_t d = haltestelle_t::get_halt( ground(dx,dy)->get_pos(), PL );
+	if(  !h.is_bound()  ||  !d.is_bound()  ) { logf("ERROR paxr: no halt\n"); failures++; return; }
+	ware_t w( goods_manager_t::passengers );
+	w.menge = n;
+	w.set_zielpos( d->get_basis_pos() );
+	if(  haltestelle_t::search_route( &h, 1u, false, w ) != haltestelle_t::ROUTE_OK  ) {
+		logf("  paxr %d at %s for %s: no route\n", n, h->get_name(), d->get_name());
+		return;
+	}
+	h->starte_mit_route( w );
+	logf("  paxr %d at %s for %s via %s\n", n, h->get_name(), d->get_name(), w.get_zwischenziel().is_bound() ? w.get_zwischenziel()->get_name() : "-");
+}
+// expect_route X Y DX DY yes|no: does the planner find a route from the stop on X,Y to the one on DX,DY?
+static void cmd_expect_route(int x, int y, int dx, int dy, const char *want)
+{
+	halthandle_t h = haltestelle_t::get_halt( ground(x,y)->get_pos(), PL );
+	halthandle_t d = haltestelle_t::get_halt( ground(dx,dy)->get_pos(), PL );
+	ware_t w( goods_manager_t::passengers );
+	w.menge = 1;
+	w.set_zielpos( d.is_bound() ? d->get_basis_pos() : koord(dx,dy) );
+	const bool found = h.is_bound()  &&  haltestelle_t::search_route( &h, 1u, false, w ) == haltestelle_t::ROUTE_OK;
+	const bool ok = found == (want  &&  strcmp( want, "yes" )==0);
+	logf("%s expect_route %s -> %s %s (%s%s%s)\n", ok ? "ok  " : "FAIL", h.is_bound() ? h->get_name() : "?", d.is_bound() ? d->get_name() : "?", want ? want : "?", found ? "via " : "no route", found  &&  w.get_zwischenziel().is_bound() ? w.get_zwischenziel()->get_name() : "", "");
+	if(  !ok  ) failures++;
+}
+// expect_via X Y DX DY VX VY OP N: passengers waiting at the stop on X,Y for the one on DX,DY whose next stop is the one on VX,VY
+static void cmd_expect_via(int x, int y, int dx, int dy, int vx, int vy, const char *op, int limit)
+{
+	halthandle_t h = haltestelle_t::get_halt( ground(x,y)->get_pos(), PL );
+	halthandle_t d = haltestelle_t::get_halt( ground(dx,dy)->get_pos(), PL );
+	halthandle_t v = haltestelle_t::get_halt( ground(vx,vy)->get_pos(), PL );
+	sint64 n = 0;
+	const vector_tpl<ware_t> *wa = h.is_bound() ? h->get_waiting( goods_manager_t::passengers->get_catg_index() ) : NULL;
+	if(  wa  ) {
+		FOR(vector_tpl<ware_t>, const &w, *wa) {
+			if(  w.get_ziel()==d  &&  w.get_zwischenziel()==v  ) n += w.menge;
+		}
+	}
+	const bool ok = compare( n, op, limit );
+	logf("%s expect_via %s -> %s via %s %s %d (%lld)\n", ok ? "ok  " : "FAIL", h.is_bound() ? h->get_name() : "?", d.is_bound() ? d->get_name() : "?", v.is_bound() ? v->get_name() : "?", op, limit, (long long)n);
+	if(  !ok  ) failures++;
+}
+// expect_aboard NAME VX VY OP N: passengers aboard the convoy whose next stop is the one on VX,VY
+// expect_through NAME OP N: passengers aboard riding on past their planned change (ware_t::planned_via)
+static void cmd_expect_aboard(const char *name, halthandle_t via, bool through, const char *op, int limit)
+{
+	convoihandle_t cnv = find_cnv( name );
+	sint64 n = 0;
+	if(  cnv.is_bound()  ) {
+		for(  uint8 i=0;  i<cnv->get_vehicle_count();  i++  ) {
+			FOR(slist_tpl<ware_t>, const &w, cnv->get_vehikel(i)->get_cargo()) {
+				if(  through ? w.planned_via.is_bound() : w.get_zwischenziel()==via  ) n += w.menge;
+			}
+		}
+	}
+	const bool ok = cnv.is_bound()  &&  compare( n, op, limit );
+	logf("%s expect_%s %s %s%s %s %d (%lld)\n", ok ? "ok  " : "FAIL", through ? "through" : "aboard", name, through ? "" : "via ", through ? "" : (via.is_bound() ? via->get_name() : "?"), op, limit, (long long)n);
+	if(  !ok  ) failures++;
+}
+// expect_entry NAME IDX CHANGEPOINT PX PY EXTRA: the line's entry IDX has that change point flag and passes the stop on
+// PX,PY (-1 -1: none); the line is an extra service (0/1)
+static void cmd_expect_entry(const char *name, int idx, int cp, int px, int py, int extra)
+{
+	if(  lines.find(name)==lines.end()  ) { logf("FAIL expect_entry: no line %s\n", name); failures++; return; }
+	const schedule_t *s = lines[name]->get_schedule();
+	if(  idx < 0  ||  idx >= s->get_count()  ) { logf("FAIL expect_entry %s %d: %d entries\n", name, idx, s->get_count()); failures++; return; }
+	const schedule_entry_t &e = s->entries[idx];
+	const bool passes_ok = px < 0 ? !e.has_passes() : (e.has_passes()  &&  e.passes.x == px  &&  e.passes.y == py);
+	const bool ok = (e.is_change_point() ? 1 : 0) == cp  &&  passes_ok  &&  (s->is_extra() ? 1 : 0) == extra;
+	logf("%s expect_entry %s %d: change point %d, passes %s, extra %d\n", ok ? "ok  " : "FAIL", name, idx, e.change_point, e.has_passes() ? e.passes.get_str() : "-", s->is_extra());
+	if(  !ok  ) failures++;
+}
+// setextra LINEID [0|1]: a line of a loaded game (by id) and its convoys become an extra service (or not)
+// linerides LINEID: what the line's convoys carry: aboard, riding past their planned change, where they stand
+static linehandle_t line_by_id(int id)
+{
+	for(  int i=0;  i<MAX_PLAYER_COUNT;  i++  ) {
+		if(  player_t *pl = W->get_player(i)  ) {
+			vector_tpl<linehandle_t> all;
+			pl->simlinemgmt.get_lines( simline_t::line, &all );
+			FOR(vector_tpl<linehandle_t>, l, all) {
+				if(  l.get_id()==id  ) {
+					PL = pl;
+					return l;
+				}
+			}
+		}
+	}
+	logf("ERROR no line %d\n", id);
+	failures++;
+	return linehandle_t();
+}
+static void cmd_setextra(int id, bool on)
+{
+	linehandle_t l = line_by_id( id );
+	if(  !l.is_bound()  ) return;
+	l->get_schedule()->set_extra( on );
+	for(  uint32 k=0;  k<l->count_convoys();  k++  ) {
+		l->get_convoy(k)->get_schedule()->set_extra( on );
+	}
+	W->set_schedule_counter();
+	logf("setextra %s %d (%u convoys)\n", l->get_name(), on, l->count_convoys());
+}
+// findlines TEXT: lines with convoys that stop at a stop whose name contains TEXT ("_" for a space)
+static void cmd_findlines(const char *pat)
+{
+	std::string p = pat ? pat : "";
+	for(  size_t i=0;  i<p.size();  i++  ) if(  p[i]=='_'  ) p[i] = ' ';
+	for(  int i=0;  i<MAX_PLAYER_COUNT;  i++  ) {
+		player_t *pl = W->get_player(i);
+		if(  !pl  ) continue;
+		vector_tpl<linehandle_t> all;
+		pl->simlinemgmt.get_lines( simline_t::line, &all );
+		FOR(vector_tpl<linehandle_t>, l, all) {
+			const schedule_t *s = l->get_schedule();
+			int at = -1;
+			for(  uint8 k=0;  k<s->get_count();  k++  ) {
+				const halthandle_t h = haltestelle_t::get_halt( s->entries[k].pos, pl );
+				if(  h.is_bound()  &&  strstr( h->get_name(), p.c_str() )  ) { at = k; break; }
+			}
+			if(  at >= 0  &&  l->count_convoys() > 0  ) {
+				logf("LINE %d type %d convoys %u entries %u at entry %d: %s\n", l.get_id(), (int)l->get_linetype(), l->count_convoys(), s->get_count(), at, l->get_name());
+			}
+		}
+	}
+}
+// setchangepoint LINEID TEXT: every entry of the line at a stop whose name contains TEXT becomes a change point
+static void cmd_setchangepoint(int id, const char *pat)
+{
+	linehandle_t l = line_by_id( id );
+	if(  !l.is_bound()  ) return;
+	std::string p = pat ? pat : "";
+	for(  size_t i=0;  i<p.size();  i++  ) if(  p[i]=='_'  ) p[i] = ' ';
+	int n = 0;
+	for(  int c=-1;  c<(int)l->count_convoys();  c++  ) {
+		schedule_t *s = c<0 ? l->get_schedule() : l->get_convoy(c)->get_schedule();
+		for(  uint8 k=0;  k<s->get_count();  k++  ) {
+			const halthandle_t h = haltestelle_t::get_halt( s->entries[k].pos, l->get_owner() );
+			if(  h.is_bound()  &&  strstr( h->get_name(), p.c_str() )  ) { s->entries[k].change_point = 1; if(  c<0  ) n++; }
+		}
+	}
+	W->set_schedule_counter();
+	logf("setchangepoint %s: %d entries\n", l->get_name(), n);
+}
+// ridescan LINEID: for every loading stop of the line, how many waiting passengers would ride through and what one
+// scan costs (fresh choices, as when a train arrives after the routes changed)
+static void cmd_ridescan(int id)
+{
+	linehandle_t l = line_by_id( id );
+	if(  !l.is_bound()  ) return;
+	const schedule_t *s = l->get_schedule();
+	const uint8 n = s->get_count();
+	double total_ms = 0;
+	for(  uint8 e=0;  e<n;  e++  ) {
+		const halthandle_t h = haltestelle_t::get_halt( s->entries[e].pos, l->get_owner() );
+		if(  !h.is_bound()  ||  !s->entries[e].loads()  ) continue;
+		vector_tpl<halthandle_t> stops;
+		ride_rules_t rules;
+		for(  uint8 k=1;  k<n;  k++  ) {
+			const schedule_entry_t &en = s->entries[(e+k)%n];
+			const halthandle_t ph = haltestelle_t::get_halt( en.pos, l->get_owner() );
+			if(  !ph.is_bound()  ) continue;
+			if(  ph==h  ) break;
+			if(  en.unloads()  ) stops.append( ph );
+			if(  !en.rides_through()  ) break;
+			if(  en.is_change_point()  ) rules.cuts.append( ride_cut_t( ph, stops.get_count() ) );
+		}
+		if(  rules.cuts.empty()  ) continue;
+		rules.prepare( h, stops );
+		const vector_tpl<ware_t> *wa = h->get_waiting( goods_manager_t::passengers->get_catg_index() );
+		if(  !wa  ) continue;
+		long waiting = 0, rides = 0;
+		const auto t0 = std::chrono::steady_clock::now();
+		FOR(vector_tpl<ware_t>, const &w, *wa) {
+			if(  !w.menge  ||  !w.get_zwischenziel().is_bound()  ||  w.get_ziel()==w.get_zwischenziel()  ) { waiting += w.menge; continue; }
+			waiting += w.menge;
+			if(  haltestelle_t::find_ride_through( w, w.get_zwischenziel(), stops, rules ).is_bound()  ) rides += w.menge;
+		}
+		const double ms = std::chrono::duration_cast<std::chrono::microseconds>( std::chrono::steady_clock::now() - t0 ).count() / 1000.0;
+		total_ms += ms;
+		logf("  at %s: waiting %ld, would ride through %ld (%.2f ms, %u packets)\n", h->get_name(), waiting, rides, ms, wa->get_count());
+	}
+	logf("RIDESCAN %s total %.2f ms\n", l->get_name(), total_ms);
+}
+static void cmd_linerides(int id)
+{
+	linehandle_t l = line_by_id( id );
+	if(  !l.is_bound()  ) return;
+	for(  uint32 k=0;  k<l->count_convoys();  k++  ) {
+		convoihandle_t cnv = l->get_convoy(k);
+		sint64 aboard = 0, through = 0;
+		for(  uint8 i=0;  i<cnv->get_vehicle_count();  i++  ) {
+			FOR(slist_tpl<ware_t>, const &w, cnv->get_vehikel(i)->get_cargo()) {
+				aboard += w.menge;
+				if(  w.planned_via.is_bound()  ) through += w.menge;
+			}
+		}
+		const halthandle_t at = haltestelle_t::get_halt( cnv->front()->get_pos(), cnv->get_owner() );
+		logf("  %s %s at %s: aboard %lld, past their planned change %lld, transported %lld\n", cnv->get_name(), state_name(cnv->get_state()), at.is_bound() ? at->get_name() : "-", (long long)aboard, (long long)through, (long long)cnv->get_finance_history(0, convoi_t::CONVOI_TRANSPORTED_GOODS));
+	}
+}
+// expect_waiting X Y OP N: passengers waiting at the stop on X,Y
+static void cmd_expect_waiting(int x, int y, const char *op, int limit)
+{
+	halthandle_t h = haltestelle_t::get_halt( ground(x,y)->get_pos(), PL );
+	const sint64 n = h.is_bound() ? (sint64)h->get_ware_summe( goods_manager_t::passengers ) : -1;
+	const bool ok = compare( n, op, limit );
+	logf("%s expect_waiting %s %s %d (%lld)\n", ok ? "ok  " : "FAIL", h.is_bound() ? h->get_name() : "?", op, limit, (long long)n);
+	if(  !ok  ) failures++;
+}
+
 static void run_command(std::vector<char *> &a)
 {
 	const std::string c = a[0];
@@ -4163,6 +4379,21 @@ static void run_command(std::vector<char *> &a)
 	else if(  c=="haltname"  ) {   /* haltname X Y NAME...: rename the stop on that tile */ std::string n; for(size_t i=3;i<a.size();i++) n += std::string(i>3?" ":"")+a[i]; halthandle_t h = haltestelle_t::get_halt( ground(I(1),I(2))->get_pos(), PL ); if(h.is_bound()) h->set_name(n.c_str()); logf("haltname %s\n", n.c_str()); }
 	else if(  c=="run_until_aspect"  ) cmd_run_until_aspect( I(1), I(2), I(3), I(4) );
 	else if(  c=="pax"  ) cmd_pax( I(1), I(2), I(3), I(4), I(5) );
+	else if(  c=="paxr"  ) cmd_paxr( I(1), I(2), I(3), I(4), I(5) );
+	else if(  c=="changepoint"  ) { cur_sched->entries.back().change_point = 1; }   /* changepoint: the last stop added is a change point (through trains) */
+	else if(  c=="passes"  ) { cur_sched->entries.back().passes = ground( I(1), I(2) )->get_pos(); }   /* passes X Y: after the last stop added the train passes the stop on X,Y */
+	else if(  c=="extra"  ) { cur_sched->set_extra( true ); }   /* extra: the line being made is an extra service */
+	else if(  c=="expect_route"  ) cmd_expect_route( I(1), I(2), I(3), I(4), S(5) );
+	else if(  c=="expect_via"  ) cmd_expect_via( I(1), I(2), I(3), I(4), I(5), I(6), S(7), I(8) );
+	else if(  c=="expect_aboard"  ) cmd_expect_aboard( S(1), haltestelle_t::get_halt( ground(I(2),I(3))->get_pos(), PL ), false, S(4), I(5) );
+	else if(  c=="expect_through"  ) cmd_expect_aboard( S(1), halthandle_t(), true, S(2), I(3) );
+	else if(  c=="expect_waiting"  ) cmd_expect_waiting( I(1), I(2), S(3), I(4) );
+	else if(  c=="setextra"  ) cmd_setextra( I(1), a.size()>2 ? I(2)!=0 : true );
+	else if(  c=="linerides"  ) cmd_linerides( I(1) );
+	else if(  c=="findlines"  ) cmd_findlines( S(1) );
+	else if(  c=="setchangepoint"  ) cmd_setchangepoint( I(1), S(2) );
+	else if(  c=="ridescan"  ) cmd_ridescan( I(1) );
+	else if(  c=="expect_entry"  ) cmd_expect_entry( S(1), I(2), I(3), I(4), I(5), I(6) );
 	else if(  c=="loads"  ) cmd_loads( S(1) );
 	else if(  c=="lineedit"  ) cmd_lineedit( S(1), S(2), I(3), I(4), I(5), a.size()>6 ? S(6) : NULL );
 	else if(  c=="linebegin"  ) cmd_linebegin( S(1) );

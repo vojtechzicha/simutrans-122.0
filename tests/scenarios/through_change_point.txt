@@ -1,0 +1,47 @@
+# Through trains (fork, 122.24): the through train Brno - Praha - Decin has Praha marked as a change point. The
+# planner sees it as two trains: Brno -> Decin passengers plan their change at Praha (the south line every 60 minutes
+# and the north line), not on the through train. When it loads at Brno, those whose next leg after Praha goes to Decin
+# ride on aboard (planned_via Praha), the Praha passengers board for Praha as ever. At Praha the through riders stay
+# on; save and load keep them, the change point and their planned change.
+include ../layouts/through.inc
+line South
+stop 13 20
+timetable 60 30
+stop 60 20
+endline
+line Thru
+stop 13 22
+timetable 120 10
+stop 63 22
+changepoint
+stop 110 22
+timetable 120 70
+stop 60 22
+changepoint
+endline
+convoy 6 20 South
+convoy 6 22 Thru
+run 3 0
+expect_route 11 20 111 20 yes
+paxr 11 20 111 20 40
+paxr 11 20 61 20 30
+# planned on the south line, changing at Praha: the through train is not a way to Decin for the planner
+expect_via 11 20 111 20 61 20 == 40
+run_until Thru DRIVING 30
+expect_through Thru == 40
+expect_aboard Thru 111 20 == 40
+expect_aboard Thru 61 20 == 30
+expect_waiting 11 20 == 0
+save through_change_point.sve
+load through_change_point.sve
+expect_through Thru == 40
+expect_aboard Thru 111 20 == 40
+paxr 11 20 111 20 5
+expect_via 11 20 111 20 61 20 == 5
+# at Praha the Praha passengers leave, the through riders stay on to Decin
+run_until Thru DRIVING 120 2
+expect_through Thru == 40
+expect_aboard Thru 61 20 == 0
+run_until Thru LOADING 120 2
+run 2 0
+expect_through Thru == 0

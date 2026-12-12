@@ -37,7 +37,7 @@ public:
 	/// departure_window value: a slot stays open for half the gap to the next slot (fork)
 	static const uint16 WINDOW_AUTO = 0xFFFF;
 
-	schedule_entry_t() : minimum_loading(0), waiting_time_shift(0), waiting_time(0), departure_interval(0), departure_offset(0), extra_offset_count(0), departure_window(WINDOW_AUTO), stop_type(regular), couple_line_id(0), couple_max_wait(0), board_auto(0) { memset( extra_offsets, 0, sizeof(extra_offsets) ); }
+	schedule_entry_t() : minimum_loading(0), waiting_time_shift(0), waiting_time(0), departure_interval(0), departure_offset(0), extra_offset_count(0), departure_window(WINDOW_AUTO), stop_type(regular), couple_line_id(0), couple_max_wait(0), board_auto(0), change_point(0), passes(koord3d::invalid) { memset( extra_offsets, 0, sizeof(extra_offsets) ); }
 
 	schedule_entry_t(koord3d const& pos, uint const minimum_loading, sint8 const waiting_time_shift, uint16 const waiting_time = 0, uint16 const departure_interval = 0, uint16 const departure_offset = 0, uint8 const stop_type = regular) :
 		pos(pos),
@@ -51,7 +51,9 @@ public:
 		stop_type(stop_type < max_stop_type ? stop_type : (uint8)regular),
 		couple_line_id(0),
 		couple_max_wait(0),
-		board_auto(0)
+		board_auto(0),
+		change_point(0),
+		passes(koord3d::invalid)
 	{
 		memset( extra_offsets, 0, sizeof(extra_offsets) );
 	}
@@ -174,6 +176,25 @@ public:
 	bool is_board_none(uint8 what) const { return (board_auto & (1 << (BOARD_NONE_SHIFT + what))) != 0; }
 	bool sets_board_text(uint8 what) const { return has_board_text( what )  ||  is_board_auto( what )  ||  is_board_none( what ); }
 
+	/**
+	 * Through trains (fork, 122.24): the route planner treats a change point as if the train ended
+	 * here and began again (no connection across it), so passengers keep planning on the lines they
+	 * change to; when the train loads, a waiting passenger whose next leg after the change goes to one
+	 * of its later stops boards for that stop and stays aboard (haltestelle_t::fetch_goods).
+	 */
+	uint8 change_point;
+
+	/**
+	 * Through trains (fork, 122.24): after this entry the train passes this stop without stopping
+	 * (it never drives there); the planner treats it as a change point at that stop. invalid: none.
+	 */
+	koord3d passes;
+
+	bool is_change_point() const { return change_point != 0; }
+	bool has_passes() const { return passes != koord3d::invalid; }
+	/// nothing is planned across this entry: a change point, a passed stop after it, or no riding through
+	bool cuts_planning() const { return change_point != 0  ||  passes != koord3d::invalid; }
+
 	/// the same stop with the same settings, the board texts aside (they change no driving)
 	bool same_except_board(const schedule_entry_t &b) const
 	{
@@ -182,6 +203,12 @@ public:
 			&&  extra_offset_count == b.extra_offset_count  &&  memcmp( extra_offsets, b.extra_offsets, extra_offset_count * sizeof(uint16) ) == 0
 			&&  departure_window == b.departure_window
 			&&  couple_line_id == b.couple_line_id  &&  couple_max_wait == b.couple_max_wait;
+	}
+
+	/// the same planning cuts (through trains: they change only how passengers plan and board, no driving)
+	bool same_through(const schedule_entry_t &b) const
+	{
+		return change_point == b.change_point  &&  passes == b.passes;
 	}
 
 	bool same_board(const schedule_entry_t &b) const
@@ -202,7 +229,7 @@ public:
 
 inline bool operator ==(const schedule_entry_t &a, const schedule_entry_t &b)
 {
-	return a.same_except_board( b )  &&  a.same_board( b );
+	return a.same_except_board( b )  &&  a.same_board( b )  &&  a.same_through( b );
 }
 
 

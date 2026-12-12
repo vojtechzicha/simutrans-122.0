@@ -142,6 +142,15 @@ void ware_t::rdwr(loadsave_t *file)
 		}
 	}
 	zielpos.rdwr(file);
+	if(  file->is_version_atleast(122, 24)  ) {
+		// fork: the planned change of a passenger riding through
+		uint16 via_id = planned_via.is_bound() ? planned_via.get_id() : 0;
+		file->rdwr_short(via_id);
+		planned_via.set_id(via_id);
+	}
+	else if(  file->is_loading()  ) {
+		planned_via = halthandle_t();
+	}
 	// restore factory-flag
 	if(  file->is_version_less(110, 5)  &&  file->is_loading()  ) {
 		if (fabrik_t::get_fab(zielpos)) {

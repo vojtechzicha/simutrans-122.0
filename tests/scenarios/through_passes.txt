@@ -1,0 +1,35 @@
+# Through trains (fork, 122.24): the through train runs Brno - Decin without stopping at Praha, with Praha as a
+# passed stop after Brno and after Decin. The planner treats Praha as a change: Brno -> Decin passengers plan on the
+# south line to Praha. The through train takes those whose next leg after Praha goes to Decin (the second pass of
+# fetch_goods, their next stop not being one of its stops); the Praha passengers stay for the south train. It never
+# stops at Praha, and the through riders get off at Decin.
+include ../layouts/through.inc
+line South
+stop 13 20
+timetable 60 30
+stop 60 20
+endline
+line Thru
+stop 13 22
+timetable 120 10
+passes 60 22
+stop 110 22
+timetable 120 70
+passes 60 22
+endline
+convoy 6 20 South
+convoy 6 22 Thru
+run 3 0
+paxr 11 20 111 20 40
+paxr 11 20 61 20 30
+expect_via 11 20 111 20 61 20 == 40
+run_until Thru DRIVING 30
+expect_through Thru == 40
+expect_aboard Thru 111 20 == 40
+expect_aboard Thru 61 20 == 0
+# the Praha passengers boarded the south train, which waits for its slot at Brno
+expect_aboard South 61 20 == 30
+run_until Thru LOADING 120 1
+run 2 0
+expect_through Thru == 0
+expect_aboard Thru 111 20 == 0

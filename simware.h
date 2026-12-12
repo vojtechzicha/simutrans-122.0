@@ -72,6 +72,14 @@ public:
 	 */
 	uint8 boarded_here : 1;
 
+	/**
+	 * Fork (122.24): aboard a through train or an extra service, the change the route planner gave the
+	 * passenger at the stop they boarded (their next stop is a later stop of the train instead). A train
+	 * that leaves that stop first for this change still takes them over (convoi_t::take_boarded_passengers).
+	 * Unbound for everybody else; never set on packets waiting at a halt.
+	 */
+	halthandle_t planned_via;
+
 private:
 	/**
 	 * Update target (zielpos) for factory-going goods (after loading or rotating)
@@ -116,6 +124,7 @@ public:
 			to_factory == w.to_factory &&
 			missed_connection == w.missed_connection &&
 			boarded_here == w.boarded_here &&
+			planned_via == w.planned_via &&
 			ziel  == w.ziel  &&
 			zwischenziel == w.zwischenziel &&
 			zielpos == w.zielpos;
@@ -126,7 +135,7 @@ public:
 	// mail and passengers just care about target station
 	// freight needs to obey coordinates (since more than one factory might by connected!)
 	inline bool same_destination(const ware_t &w) const {
-		return index==w.get_index()  &&  ziel==w.get_ziel()  &&  to_factory==w.to_factory  &&  missed_connection==w.missed_connection  &&  boarded_here==w.boarded_here  &&  (!to_factory  ||  zielpos==w.get_zielpos());
+		return index==w.get_index()  &&  ziel==w.get_ziel()  &&  to_factory==w.to_factory  &&  missed_connection==w.missed_connection  &&  boarded_here==w.boarded_here  &&  planned_via==w.planned_via  &&  (!to_factory  ||  zielpos==w.get_zielpos());
 	}
 
 	/**

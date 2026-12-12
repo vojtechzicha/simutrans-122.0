@@ -45,6 +45,7 @@ void schedule_t::copy_from(const schedule_t *src)
 	set_current_stop( src->get_current_stop() );
 	no_standing = src->no_standing;
 	no_overcrowding = src->no_overcrowding;
+	extra = src->extra;
 
 	editing_finished = src->is_editing_finished();
 }
@@ -259,8 +260,15 @@ void schedule_t::rdwr(loadsave_t *file)
 				file->rdwr_short(entries[i].departure_offset);
 			}
 			if(file->is_version_atleast(122, 3)) {
-				// fork: stop type
-				file->rdwr_byte(entries[i].stop_type);
+				// fork: stop type (saved for a version before 122.24, a change point becomes a terminal:
+				// without it the through train would draw everybody past the change)
+				if(  file->is_saving()  &&  !file->is_version_atleast(122, 24)  &&  entries[i].change_point  &&  entries[i].stop_type == schedule_entry_t::regular  ) {
+					uint8 terminal = schedule_entry_t::terminal;
+					file->rdwr_byte(terminal);
+				}
+				else {
+					file->rdwr_byte(entries[i].stop_type);
+				}
 				if(  entries[i].stop_type >= schedule_entry_t::max_stop_type  ||  (entries[i].stop_type == schedule_entry_t::hold  &&  !allows_hold())  ) {
 					entries[i].stop_type = schedule_entry_t::regular;
 				}
@@ -306,18 +314,29 @@ void schedule_t::rdwr(loadsave_t *file)
 					}
 				}
 			}
+			if(file->is_version_atleast(122, 24)) {
+				// fork: through trains, change point and passed stop
+				file->rdwr_byte(entries[i].change_point);
+				entries[i].passes.rdwr(file);
+			}
+			else if(  file->is_loading()  ) {
+				entries[i].change_point = 0;
+				entries[i].passes = koord3d::invalid;
+			}
 		}
 	}
 	if(  file->is_version_atleast(122, 8)  ) {
-		// fork: standing and overcrowded passengers
-		uint8 flags = (no_standing ? 1 : 0) | (no_overcrowding ? 2 : 0);
+		// fork: standing and overcrowded passengers; extra service (122.24)
+		uint8 flags = (no_standing ? 1 : 0) | (no_overcrowding ? 2 : 0) | (extra  &&  file->is_version_atleast(122, 24) ? 4 : 0);
 		file->rdwr_byte(flags);
 		no_standing = (flags & 1) != 0;
 		no_overcrowding = (flags & 2) != 0;
+		extra = (flags & 4) != 0  &&  file->is_version_atleast(122, 24);
 	}
 	else if(  file->is_loading()  ) {
 		no_standing = false;
 		no_overcrowding = false;
+		extra = false;
 	}
 	if(file->is_loading()) {
 		editing_finished = true;
@@ -458,11 +477,17 @@ bool schedule_t::similar( const schedule_t *schedule, const player_t *player )
 void schedule_t::add_return_way()
 {
 	if(  entries.get_count()<127  &&  entries.get_count()>1  ) {
-		for(  uint8 maxi=entries.get_count()-2;  maxi>0;  maxi--  ) {
+		// fork, through trains: a stop passed between entries i and i+1 is passed going back after the copy of i+1
+		// (and after the last entry, which now turns back), so each copy takes the passed stop of the entry before it
+		const uint8 count = entries.get_count();
+		const koord3d last_passes = entries[count-2].passes;
+		for(  uint8 maxi=count-2;  maxi>0;  maxi--  ) {
 			// (a copy first: appending may move the entries, and theirs texts with them)
-			const schedule_entry_t entry = entries[maxi];
+			schedule_entry_t entry = entries[maxi];
+			entry.passes = entries[maxi-1].passes;
 			entries.append(entry);
 		}
+		entries[count-1].passes = last_passes;
 	}
 }
 
@@ -487,7 +512,7 @@ bool schedule_t::duplicate_entries()
 void schedule_t::sprintf_schedule( cbuffer_t &buf ) const
 {
 	// fork: the type is followed by the standing/overcrowding flags
-	buf.printf("%u|%d,%d|", current_stop, (int)get_type(), (no_standing ? 1 : 0) | (no_overcrowding ? 2 : 0));
+	buf.printf("%u|%d,%d|", current_stop, (int)get_type(), (no_standing ? 1 : 0) | (no_overcrowding ? 2 : 0) | (extra ? 4 : 0));
 	FOR(minivec_tpl<schedule_entry_t>, const& i, entries) {
 		buf.printf("%s,%i,%i,%i,%i,%i,%i,%i", i.pos.get_str(), (int)i.minimum_loading, (int)i.waiting_time_shift, (int)i.waiting_time, (int)i.departure_interval, (int)i.departure_offset, (int)i.stop_type, (int)i.extra_offset_count);
 		for(  uint8 k=0;  k<i.extra_offset_count;  k++  ) {
@@ -507,6 +532,8 @@ void schedule_t::sprintf_schedule( cbuffer_t &buf ) const
 				}
 			}
 		}
+		// fork: through trains
+		buf.printf(",%i,%i,%i,%i", (int)i.change_point, (int)i.passes.x, (int)i.passes.y, (int)i.passes.z);
 		buf.append("|");
 	}
 }
@@ -542,12 +569,14 @@ bool schedule_t::sscanf_schedule( const char *ptr )
 	}
 	no_standing = false;
 	no_overcrowding = false;
+	extra = false;
 	while(  *p  &&  *p!='|'  ) {
 		if(  *p==','  ) {
-			// fork: standing/overcrowding flags
+			// fork: standing/overcrowding flags, extra service
 			const int flags = atoi( p+1 );
 			no_standing = (flags & 1) != 0;
 			no_overcrowding = (flags & 2) != 0;
+			extra = (flags & 4) != 0;
 		}
 		p++;
 	}
@@ -559,7 +588,7 @@ bool schedule_t::sscanf_schedule( const char *ptr )
 	// now scan the entries: nine fixed values, then the number of extra offsets and those offsets,
 	// then the coupling line and its maximum wait, then the departure window, then the board texts
 	while(  *p>0  ) {
-		const int max_values = 16 + schedule_entry_t::MAX_EXTRA_OFFSETS;
+		const int max_values = 20 + schedule_entry_t::MAX_EXTRA_OFFSETS;
 		sint32 values[max_values];
 		const char *fields[max_values];
 		int count = 0;
@@ -629,10 +658,26 @@ bool schedule_t::sscanf_schedule( const char *ptr )
 				entry.board_text[k] = n ? text : NULL;
 			}
 		}
+		if(  count >= 20 + extra_count  &&  20 + extra_count <= max_values  ) {
+			// fork: through trains
+			entry.change_point = values[16 + extra_count] != 0;
+			entry.passes = koord3d( values[17 + extra_count], values[18 + extra_count], values[19 + extra_count] );
+		}
 		entries.append(entry);
 	}
 	sanitize_stop_types();
 	return true;
+}
+
+
+bool schedule_t::has_planning_cuts() const
+{
+	FOR(minivec_tpl<schedule_entry_t>, const& e, entries) {
+		if(  e.cuts_planning()  ) {
+			return true;
+		}
+	}
+	return false;
 }
 
 

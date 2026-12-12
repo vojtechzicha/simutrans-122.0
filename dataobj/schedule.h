@@ -32,6 +32,8 @@ class schedule_t
 	bool no_standing;
 	/// fork: passenger vehicles take no overcrowded passengers
 	bool no_overcrowding;
+	/// fork (122.24): extra service, the route planner never uses it; waiting passengers board it when it suits them
+	bool extra;
 
 	static schedule_entry_t dummy_entry;
 
@@ -49,7 +51,7 @@ class schedule_t
 	}
 
 protected:
-	schedule_t() : editing_finished(false), current_stop(0), no_standing(false), no_overcrowding(false) {}
+	schedule_t() : editing_finished(false), current_stop(0), no_standing(false), no_overcrowding(false), extra(false) {}
 
 public:
 	enum schedule_type {
@@ -118,6 +120,11 @@ public:
 	bool is_no_overcrowding() const { return no_overcrowding; }
 	void set_no_standing( bool b ) { no_standing = b; }
 	void set_no_overcrowding( bool b ) { no_overcrowding = b; }
+	/// fork: an extra service (see extra)
+	bool is_extra() const { return extra; }
+	void set_extra( bool b ) { extra = b; }
+	/// fork: does any entry cut the planning (change point or passed stop)?
+	bool has_planning_cuts() const;
 
 	inline bool is_editing_finished() const { return editing_finished; }
 	void finish_editing() { editing_finished = true; }

@@ -1292,6 +1292,10 @@ sint32 haltestelle_t::rebuild_connections()
 			goods_catg_index = &cnv->get_goods_catg_index();
 		}
 
+		if(  schedule->is_extra()  ) {
+			// fork: an extra service is never planned; waiting passengers choose it when it stops
+			continue;
+		}
 		// find the index from which to start processing
 		uint8 start_index = 0;
 		while(  start_index < schedule->get_count()  &&  get_halt( schedule->entries[start_index].pos, owner ) != self  ) {
@@ -1323,14 +1327,19 @@ sint32 haltestelle_t::rebuild_connections()
 		uint16 aggregate_weight = WEIGHT_WAIT;
 		// fork, stop types: the last entry of self we passed decides whether cargo may leave with this
 		// schedule; a terminal or all-off entry on the way blocks the walk until the next entry of self
+		// (fork, through trains: nor across a change point or a stop the train passes; a stop passed
+		// right after self cuts everything from self)
 		const schedule_entry_t &home_entry = schedule->entries[ (start_index-1) % schedule->get_count() ];
-		bool blocked = !home_entry.plans_departure();
+		bool blocked = !home_entry.plans_departure()  ||  home_entry.has_passes();
 		for(  uint8 j=0;  j<schedule->get_count();  ++j  ) {
 
 			const schedule_entry_t &entry = schedule->entries[(start_index+j)%schedule->get_count()];
 			halthandle_t current_halt = get_halt(entry.pos, owner );
 			if(  !current_halt.is_bound()  ) {
-				// ignore way points
+				// ignore way points (fork: a stop passed after one cuts the walk there)
+				if(  entry.has_passes()  ) {
+					blocked = true;
+				}
 				continue;
 			}
 			if(  current_halt == self  ) {
@@ -1342,14 +1351,14 @@ sint32 haltestelle_t::rebuild_connections()
 						previous_halt[catg_index] = self;
 					}
 				}
-				if(  !entry.rides_through()  ) {
+				if(  !entry.rides_through()  ||  entry.cuts_planning()  ) {
 					FOR(minivec_tpl<uint8>, const catg_index, supported_catg_index) {
 						changes_here[catg_index] = true;
 					}
 				}
 				// reset aggregate weight
 				aggregate_weight = WEIGHT_WAIT;
-				blocked = !entry.plans_departure();
+				blocked = !entry.plans_departure()  ||  entry.has_passes();
 				continue;
 			}
 
@@ -1375,8 +1384,8 @@ sint32 haltestelle_t::rebuild_connections()
 					}
 				}
 			}
-			if(  !entry.rides_through()  ) {
-				// nothing aboard continues past this entry
+			if(  !entry.rides_through()  ||  entry.cuts_planning()  ) {
+				// nothing aboard continues past this entry (fork: or the planner does not see it)
 				blocked = true;
 			}
 		}
@@ -2188,12 +2197,254 @@ bool haltestelle_t::recall_ware( ware_t& w, uint32 menge )
 
 
 
-void haltestelle_t::fetch_goods( slist_tpl<ware_t> &load, const goods_desc_t *good_category, uint32 requested_amount, const vector_tpl<halthandle_t>& destination_halts, bool only_missed)
+const ride_cut_t *ride_rules_t::get_cut(halthandle_t h) const
+{
+	FOR( vector_tpl<ride_cut_t>, const &c, cuts ) {
+		if(  c.halt == h  ) {
+			return &c;
+		}
+	}
+	return NULL;
+}
+
+
+void ride_rules_t::prepare(halthandle_t halt, const vector_tpl<halthandle_t> &destination_halts)
+{
+	const uint8 counter = world()->get_schedule_counter();
+	bool same = at == halt  &&  counter == schedule_counter  &&  stops.get_count() == destination_halts.get_count();
+	for(  uint32 i=0;  same  &&  i<stops.get_count();  i++  ) {
+		same = stops[i] == destination_halts[i];
+	}
+	if(  !same  ) {
+		choices.clear();
+		at = halt;
+		schedule_counter = counter;
+		stops.clear();
+		FOR( vector_tpl<halthandle_t>, const h, destination_halts ) {
+			stops.append( h );
+		}
+	}
+}
+
+
+halthandle_t ride_rules_t::lookup(uint64 key, bool &known) const
+{
+	const uint32 v = choices.get( key );
+	known = v != 0;
+	halthandle_t h;
+	if(  v >= 2  ) {
+		h.set_id( (uint16)(v - 2) );
+	}
+	return h;
+}
+
+
+void ride_rules_t::remember(uint64 key, halthandle_t h)
+{
+	choices.set( key, h.is_bound() ? 2u + h.get_id() : 1u );
+}
+
+
+uint16 haltestelle_t::get_route_weight(const ware_t &ware)
+{
+	ware_t t( ware );
+	search_route_resumable( t );
+	if(  !t.get_ziel().is_bound()  ) {
+		return 65535u;
+	}
+	if(  t.get_ziel() == self  ) {
+		return 0;
+	}
+	return halt_data[ t.get_ziel().get_id() ].best_weight;
+}
+
+
+halthandle_t haltestelle_t::find_ride_through(const ware_t &ware, halthandle_t via, const vector_tpl<halthandle_t>& destination_halts, ride_rules_t &rules)
+{
+	if(  !via.is_bound()  ||  ware.get_ziel() == via  ||  rules.cuts.empty()  ) {
+		return halthandle_t();
+	}
+	const uint64 key = ride_rules_t::make_key( 1, via, ware.get_desc()->get_catg_index(), ware.get_zielpos() );
+	bool known;
+	halthandle_t best = rules.lookup( key, known );
+	if(  known  ) {
+		return best;
+	}
+	// from the passenger's change one leg at a time, as the halts there would route them: a leg that ends at
+	// a stop of ours beyond the cut lets them ride on to it; a leg that ends at a further cut goes on from there
+	halthandle_t at = via;
+	for(  int step=0;  step<8;  step++  ) {
+		const ride_cut_t *cut = rules.get_cut( at );
+		if(  (cut == NULL  &&  step > 0)  ||  ware.get_ziel() == at  ) {
+			break;
+		}
+		// (a change somewhere else, before the first cut: the leg after it must end beyond that cut)
+		const uint32 from = cut ? cut->from : rules.cuts[0].from;
+		ware_t t( ware );
+		at->search_route_resumable( t );
+		const halthandle_t next = t.get_zwischenziel();
+		if(  !t.get_ziel().is_bound()  ||  !next.is_bound()  ) {
+			break;
+		}
+		bool beyond = false;
+		for(  uint32 d=from;  d<destination_halts.get_count()  &&  !beyond;  d++  ) {
+			beyond = destination_halts[d] == next;
+		}
+		if(  beyond  ) {
+			best = next;
+		}
+		else if(  rules.get_cut( next ) == NULL  ) {
+			break;
+		}
+		at = next;
+	}
+	rules.remember( key, best );
+	return best;
+}
+
+
+halthandle_t haltestelle_t::choose_extra(const ware_t &ware, const vector_tpl<halthandle_t>& destination_halts, ride_rules_t &rules)
+{
+	const uint64 key = ride_rules_t::make_key( 2, halthandle_t(), ware.get_desc()->get_catg_index(), ware.get_zielpos() );
+	bool known;
+	halthandle_t best = rules.lookup( key, known );
+	if(  known  ) {
+		return best;
+	}
+	const uint16 planned = get_route_weight( ware );
+	uint32 best_total = 65535u;
+	for(  uint32 k=0;  k<destination_halts.get_count();  k++  ) {
+		const halthandle_t t = destination_halts[k];
+		if(  !t.is_bound()  ||  t == self  ) {
+			continue;
+		}
+		const uint16 rest = t->get_route_weight( ware );
+		if(  rest == 65535u  ) {
+			continue;
+		}
+		const uint32 total = WEIGHT_WAIT + (k + 1) * WEIGHT_HALT + rest;
+		if(  total < best_total  ) {
+			best_total = total;
+			best = t;
+		}
+	}
+	if(  best_total > planned  ) {
+		best = halthandle_t();
+	}
+	rules.remember( key, best );
+	return best;
+}
+
+
+bool haltestelle_t::board_packet( slist_tpl<ware_t> &load, ware_t &tmp, uint32 &requested_amount, halthandle_t stop )
+{
+	ware_t neu(tmp);
+	neu.missed_connection = 0;
+	if(  stop != tmp.get_zwischenziel()  ) {
+		// fork: riding on past their planned change (through train) or another way (extra service)
+		neu.planned_via = tmp.get_zwischenziel();
+		neu.set_zwischenziel( stop );
+	}
+	if(  tmp.menge > requested_amount  ) {
+		// not all can be loaded
+		neu.menge = requested_amount;
+		tmp.menge -= requested_amount;
+		requested_amount = 0;
+	}
+	else {
+		requested_amount -= tmp.menge;
+		// leave an empty entry => joining will more often work
+		tmp.menge = 0;
+	}
+	load.insert(neu);
+
+	book(neu.menge, HALT_DEPARTED);
+	resort_freight_info = true;
+	return requested_amount > 0;
+}
+
+
+void haltestelle_t::fetch_extra( slist_tpl<ware_t> &load, vector_tpl<ware_t> &warray, uint32 requested_amount, const vector_tpl<halthandle_t>& destination_halts, bool only_missed, ride_rules_t &rules )
+{
+	// the destinations not looked at yet, one packet each; the searches go one origin at a time, so they resume
+	inthashtable_tpl<uint64, uint32> seen;
+	vector_tpl<uint32> todo;
+	FOR( vector_tpl<ware_t>, const &w, warray ) {
+		if(  w.menge == 0  ||  (only_missed  &&  !w.missed_connection)  ||  !w.get_ziel().is_bound()  ||  !w.get_zwischenziel().is_bound()  ) {
+			continue;
+		}
+		const uint64 key = ride_rules_t::make_key( 2, halthandle_t(), w.get_desc()->get_catg_index(), w.get_zielpos() );
+		bool known;
+		rules.lookup( key, known );
+		if(  !known  &&  !seen.get( key )  ) {
+			seen.set( key, 1 );
+			todo.append( (uint32)(&w - warray.begin()) );
+		}
+	}
+	if(  !todo.empty()  ) {
+		vector_tpl<uint16> planned( todo.get_count() );
+		vector_tpl<uint32> best_total( todo.get_count() );
+		vector_tpl<halthandle_t> best( todo.get_count() );
+		FOR( vector_tpl<uint32>, const z, todo ) {
+			planned.append( get_route_weight( warray[z] ) );
+			best_total.append( 65535u );
+			best.append( halthandle_t() );
+		}
+		for(  uint32 k=0;  k<destination_halts.get_count();  k++  ) {
+			const halthandle_t t = destination_halts[k];
+			if(  !t.is_bound()  ||  t == self  ) {
+				continue;
+			}
+			for(  uint32 z=0;  z<todo.get_count();  z++  ) {
+				const uint16 rest = t->get_route_weight( warray[todo[z]] );
+				const uint32 total = WEIGHT_WAIT + (k + 1) * WEIGHT_HALT + rest;
+				if(  rest != 65535u  &&  total < best_total[z]  ) {
+					best_total[z] = total;
+					best[z] = t;
+				}
+			}
+		}
+		for(  uint32 z=0;  z<todo.get_count();  z++  ) {
+			const ware_t &w = warray[todo[z]];
+			rules.remember( ride_rules_t::make_key( 2, halthandle_t(), w.get_desc()->get_catg_index(), w.get_zielpos() ), best_total[z] <= planned[z] ? best[z] : halthandle_t() );
+		}
+	}
+
+	// board, nearest stop first, in a random order as fetch_goods does
+	for(  uint32 k=0;  k<destination_halts.get_count();  k++  ) {
+		const halthandle_t stop = destination_halts[k];
+		uint32 offset = simrand( warray.get_count() );
+		for(  uint32 n=0;  n<warray.get_count();  n++  ) {
+			ware_t &tmp = warray[ (n + offset) % warray.get_count() ];
+			if(  tmp.menge == 0  ||  (only_missed  &&  !tmp.missed_connection)  ||  !tmp.get_ziel().is_bound()  ||  !tmp.get_zwischenziel().is_bound()  ) {
+				continue;
+			}
+			bool known;
+			if(  rules.lookup( ride_rules_t::make_key( 2, halthandle_t(), tmp.get_desc()->get_catg_index(), tmp.get_zielpos() ), known ) != stop  ) {
+				continue;
+			}
+			if(  !board_packet( load, tmp, requested_amount, stop )  ) {
+				return;
+			}
+		}
+	}
+}
+
+
+void haltestelle_t::fetch_goods( slist_tpl<ware_t> &load, const goods_desc_t *good_category, uint32 requested_amount, const vector_tpl<halthandle_t>& destination_halts, bool only_missed, ride_rules_t *rules)
 {
 	// first iterate over the next stop, then over the ware
 	// might be a little slower, but ensures that passengers to nearest stop are served first
 	// this allows for separate high speed and normal service
 	vector_tpl<ware_t> *warray = cargo[good_category->get_catg_index()];
+
+	if(  warray  &&  !warray->empty()  &&  rules  &&  rules->extra  ) {
+		// fork: an extra service, nobody planned it
+		fetch_extra( load, *warray, requested_amount, destination_halts, only_missed, *rules );
+		return;
+	}
+	// fork: a through train, passengers decide now whether they ride on past their change
+	const bool through = rules  &&  !rules->cuts.empty();
 
 	if(  warray  &&  !warray->empty()  ) {
 		for(  uint32 i=0; i < destination_halts.get_count();  i++  ) {
@@ -2233,32 +2484,38 @@ void haltestelle_t::fetch_goods( slist_tpl<ware_t> &load, const goods_desc_t *go
 							}
 						}
 
-						// not too much?
-						ware_t neu(tmp);
-						neu.missed_connection = 0;
-						if(  tmp.menge > requested_amount  ) {
-							// not all can be loaded
-							neu.menge = requested_amount;
-							tmp.menge -= requested_amount;
-							requested_amount = 0;
+						// fork, through train: their next leg after this change may be on this train
+						halthandle_t stop = plan_halt;
+						if(  through  &&  tmp.get_ziel() != plan_halt  ) {
+							const halthandle_t on = find_ride_through( tmp, plan_halt, destination_halts, *rules );
+							if(  on.is_bound()  ) {
+								stop = on;
+							}
 						}
-						else {
-							requested_amount -= tmp.menge;
-							// leave an empty entry => joining will more often work
-							tmp.menge = 0;
-						}
-						load.insert(neu);
-
-						book(neu.menge, HALT_DEPARTED);
-						resort_freight_info = true;
-
-						if (requested_amount==0) {
+						if(  !board_packet( load, tmp, requested_amount, stop )  ) {
 							return;
 						}
 					}
 				}
 
 				// nothing there to load
+		}
+
+		// fork, through train: those who change somewhere this train does not stop (the stop it passes, or
+		// another one) and whose next leg after that change is a later stop of the train
+		if(  through  &&  requested_amount > 0  ) {
+			uint32 offset = simrand( warray->get_count() );
+			for(  uint32 n=0;  n<warray->get_count();  n++  ) {
+				ware_t &tmp = (*warray)[ (n + offset) % warray->get_count() ];
+				if(  tmp.menge==0  ||  (only_missed  &&  !tmp.missed_connection)  ||  !tmp.get_zwischenziel().is_bound()
+					||  tmp.get_ziel()==tmp.get_zwischenziel()  ||  destination_halts.is_contained( tmp.get_zwischenziel() )  ) {
+					continue;
+				}
+				const halthandle_t on = find_ride_through( tmp, tmp.get_zwischenziel(), destination_halts, *rules );
+				if(  on.is_bound()  &&  !board_packet( load, tmp, requested_amount, on )  ) {
+					return;
+				}
+			}
 		}
 	}
 }

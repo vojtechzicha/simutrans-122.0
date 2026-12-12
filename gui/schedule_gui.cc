@@ -162,6 +162,10 @@ public:
 		}
 		// departure board texts set here: {line S22, to Brno hl.n.}
 		schedule_t::append_board_texts( stop.buf(), entry );
+		if(  entry.is_change_point()  ) {
+			// through trains: the planner sees the train end here and begin again
+			stop.buf().printf( " [%s]", translator::translate("change point") );
+		}
 		stop.update();
 	}
 
@@ -212,6 +216,40 @@ public:
 			}
 			else {
 				call_listeners(number);
+			}
+			return true;
+		}
+		return false;
+	}
+};
+
+/**
+ * Fork, through trains: the stop an entry's train passes after it, shown as a row of its own under the entry.
+ * A click selects the entry it belongs to.
+ */
+class gui_schedule_passes_t : public gui_aligned_container_t, public gui_action_creator_t
+{
+	uint number;
+	koord3d pos;
+	gui_label_buf_t text;
+public:
+	gui_schedule_passes_t(player_t *pl, const schedule_entry_t &e, uint n) : number(n), pos(e.passes), text(SYSCOL_TEXT_UNUSED)
+	{
+		set_table_layout(2,1);
+		new_component<gui_margin_t>( D_POS_BUTTON_WIDTH + D_H_SPACE + proportional_string_width("MMM") );
+		add_component(&text);
+		const halthandle_t h = haltestelle_t::get_halt( e.passes, pl );
+		text.buf().printf( translator::translate("passes %s (planned as a change)"), h.is_bound() ? h->get_name() : translator::translate("(no stop)") );
+		text.update();
+	}
+	bool infowin_event(const event_t *ev) OVERRIDE
+	{
+		if(  ev->ev_class == EVENT_CLICK  ) {
+			if(  IS_RIGHTCLICK(ev)  ) {
+				welt->get_viewport()->change_world_position( pos );
+			}
+			else {
+				call_listeners( (long)number );
 			}
 			return true;
 		}
@@ -322,6 +360,9 @@ public:
 				for(uint i=0; i<schedule->entries.get_count(); i++) {
 					entries.append( new_component<gui_schedule_entry_t>(player, schedule->entries[i], i, schedule));
 					entries.back()->add_listener( this );
+					if(  schedule->entries[i].has_passes()  ) {
+						new_component<gui_schedule_passes_t>( player, schedule->entries[i], i )->add_listener( this );
+					}
 				}
 				entries[ schedule->get_current_stop() ]->set_active(true);
 			}
@@ -563,6 +604,34 @@ void schedule_gui_t::init(schedule_t* schedule_, player_t* player, convoihandle_
 	}
 	update_crowding_buttons();
 	tabs.add_tab( &cont_loading, translator::translate("Loading") );
+
+	// through trains and extra services (fork)
+	cont_through.set_table_layout(2,4);
+	cont_through.set_margin( page_margin_tl, page_margin_br );
+	{
+		bt_change_point.init( button_t::square_state, "Change point" );
+		bt_change_point.set_tooltip( "Passengers plan no ride past this stop on this line; when it loads, those whose next leg after their change goes on with it stay aboard" );
+		bt_change_point.add_listener(this);
+		cont_through.add_component(&bt_change_point, 2);
+
+		lb_passes.set_min_width( proportional_string_width("MMMMMMMMMMMMMMMMMMMMMMMMMMMM") );
+		cont_through.add_component(&lb_passes);
+		bt_unpass.init( button_t::roundbox, "Stop there" );
+		bt_unpass.set_tooltip( "The passed stop becomes a stop of the schedule again, after this one" );
+		bt_unpass.add_listener(this);
+		cont_through.add_component(&bt_unpass);
+
+		bt_make_passed.init( button_t::roundbox, "Pass this stop" );
+		bt_make_passed.set_tooltip( "The train does not stop here: passengers plan it as a change here, it never drives there (the stop is kept with the one before)" );
+		bt_make_passed.add_listener(this);
+		cont_through.add_component(&bt_make_passed, 2);
+
+		bt_extra.init( button_t::square_state, "Extra service" );
+		bt_extra.set_tooltip( "Nobody plans a trip on this schedule; when it stops, waiting passengers board if it takes them at least as well as their plan" );
+		bt_extra.add_listener(this);
+		cont_through.add_component(&bt_extra, 2);
+	}
+	tabs.add_tab( &cont_through, translator::translate("Through") );
 
 	if(  schedule->allows_coupling()  ) {
 		// coupling: a train of this line joins a train of that line here
@@ -918,6 +987,7 @@ void schedule_gui_t::update_selection()
 			extra_buf[0] = 0;
 		}
 	}
+	update_through();
 	show_board_texts( false );
 }
 
@@ -1180,6 +1250,45 @@ DBG_MESSAGE("schedule_gui_t::action_triggered()","comp=%p combo=%p",comp,&line_s
 		schedule->set_no_standing( !schedule->is_no_standing() );
 		update_crowding_buttons();
 	}
+	else if(  comp == &bt_change_point  ) {
+		if(  !schedule->empty()  ) {
+			schedule_entry_t &entry = schedule->entries[schedule->get_current_stop()];
+			entry.change_point = !entry.change_point;
+			update_through();
+		}
+	}
+	else if(  comp == &bt_extra  ) {
+		schedule->set_extra( !schedule->is_extra() );
+		update_through();
+	}
+	else if(  comp == &bt_make_passed  ) {
+		// the current stop becomes the stop the entry before passes
+		const uint8 count = schedule->get_count();
+		const uint8 i = schedule->get_current_stop();
+		if(  count >= 3  &&  haltestelle_t::get_halt( schedule->entries[i].pos, player ).is_bound()  ) {
+			const uint8 prev = (i + count - 1) % count;
+			stats->highlight_schedule( false );
+			schedule->entries[prev].passes = schedule->entries[i].pos;
+			schedule->remove();
+			schedule->set_current_stop( prev < i ? prev : count - 2 );
+			update_selection();
+		}
+	}
+	else if(  comp == &bt_unpass  ) {
+		// the passed stop becomes a stop again, after the current one
+		if(  !schedule->empty()  &&  schedule->get_count() < 254  ) {
+			const uint8 i = schedule->get_current_stop();
+			schedule_entry_t &entry = schedule->entries[i];
+			if(  entry.has_passes()  ) {
+				const koord3d pos = entry.passes;
+				entry.passes = koord3d::invalid;
+				stats->highlight_schedule( false );
+				schedule->entries.insert_at( i + 1, schedule_entry_t( pos, 0, 0 ) );
+				schedule->set_current_stop( i + 1 );
+				update_selection();
+			}
+		}
+	}
 	else if(comp == &bt_no_overcrowding) {
 		schedule->set_no_overcrowding( !schedule->is_no_overcrowding() );
 		update_crowding_buttons();
@@ -1438,6 +1547,34 @@ void schedule_gui_t::draw(scr_coord pos, scr_size size)
 	// always dirty, to cater for shortening of halt names and change of selections
 	set_dirty();
 	gui_frame_t::draw(pos,size);
+}
+
+
+void schedule_gui_t::update_through()
+{
+	bt_extra.pressed = schedule->is_extra();
+	bt_change_point.disable();
+	bt_make_passed.disable();
+	bt_unpass.disable();
+	lb_passes.buf().append( translator::translate("Passes no stop after this one") );
+	if(  !schedule->empty()  ) {
+		const uint8 i = schedule->get_current_stop();
+		const schedule_entry_t &entry = schedule->entries[i];
+		const bool is_halt = haltestelle_t::get_halt( entry.pos, player ).is_bound();
+		bt_change_point.pressed = entry.is_change_point();
+		bt_change_point.enable( is_halt  &&  !schedule->is_extra() );
+		bt_make_passed.enable( is_halt  &&  schedule->get_count() >= 3  &&  !schedule->is_extra() );
+		if(  entry.has_passes()  ) {
+			const halthandle_t h = haltestelle_t::get_halt( entry.passes, player );
+			lb_passes.buf().clear();
+			lb_passes.buf().printf( translator::translate("Then passes %s"), h.is_bound() ? h->get_name() : translator::translate("(no stop)") );
+			bt_unpass.enable();
+		}
+	}
+	else {
+		bt_change_point.pressed = false;
+	}
+	lb_passes.update();
 }
 
 

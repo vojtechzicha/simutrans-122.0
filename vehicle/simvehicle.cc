@@ -714,9 +714,10 @@ uint16 vehicle_t::unload_cargo(halthandle_t halt, bool unload_all, bool unload_a
 //						halt->get_name());
 
 					// here, only ordinary goods should be processed
-					// (fork: what waits at a halt never counts as boarded)
+					// (fork: what waits at a halt never counts as boarded, nor rides through)
 					ware_t delivered = tmp;
 					delivered.boarded_here = 0;
+					delivered.planned_via = halthandle_t();
 					int menge = halt->liefere_an(delivered);
 					sum_menge += menge;
 					total_freight -= menge;
@@ -789,7 +790,7 @@ void vehicle_t::get_crowd_split(uint16 &seated, uint16 &standing, uint16 &overcr
 }
 
 
-uint16 vehicle_t::load_cargo(halthandle_t halt, const vector_tpl<halthandle_t>& destination_halts, uint16 limit, bool only_missed)
+uint16 vehicle_t::load_cargo(halthandle_t halt, const vector_tpl<halthandle_t>& destination_halts, uint16 limit, bool only_missed, ride_rules_t *rules)
 {
 	if(  !halt.is_bound()  ||  !halt->gibt_ab(desc->get_freight_type())  ) {
 		return 0;
@@ -800,7 +801,7 @@ uint16 vehicle_t::load_cargo(halthandle_t halt, const vector_tpl<halthandle_t>& 
 	if (capacity_left > 0) {
 
 		slist_tpl<ware_t> freight_add;
-		halt->fetch_goods( freight_add, desc->get_freight_type(), capacity_left, destination_halts, only_missed );
+		halt->fetch_goods( freight_add, desc->get_freight_type(), capacity_left, destination_halts, only_missed, rules );
 
 		if(  freight_add.empty()  ) {
 			// now empty, but usually, we can get it here ...
@@ -880,7 +881,8 @@ uint16 vehicle_t::take_boarded(halthandle_t via, uint16 amount, slist_tpl<ware_t
 	uint16 taken = 0;
 	for(  slist_tpl<ware_t>::iterator i = fracht.begin();  i != fracht.end()  &&  taken < amount;  ) {
 		ware_t &w = *i;
-		if(  !w.boarded_here  ||  w.menge == 0  ||  w.get_zwischenziel() != via  ) {
+		// (fork: through riders and those on an extra service also for the change they had planned)
+		if(  !w.boarded_here  ||  w.menge == 0  ||  (w.get_zwischenziel() != via  &&  w.planned_via != via)  ) {
 			++i;
 			continue;
 		}
@@ -888,6 +890,8 @@ uint16 vehicle_t::take_boarded(halthandle_t via, uint16 amount, slist_tpl<ware_t
 		ware_t part = w;
 		part.menge = n;
 		part.boarded_here = 0;
+		part.set_zwischenziel( via );
+		part.planned_via = halthandle_t();
 		out.append( part );
 		taken += n;
 		total_freight -= n;

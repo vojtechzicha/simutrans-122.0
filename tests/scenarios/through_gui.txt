@@ -1,0 +1,50 @@
+# Through trains (fork, 122.24), the schedule window's Through tab (display 704x560): line Brno - Praha (change point)
+# - Decin, the first entry selected. "Pass this stop" makes Brno the stop Decin passes after it (kept with the entry
+# before, so the train never drives there); "Extra service" marks the line; closing the window applies both through
+# the schedule's text form (sprintf_schedule / sscanf_schedule). Opened again, "Stop there" turns the passed stop back
+# into an entry after Decin and the extra flag goes off again.
+include ../layouts/through.inc
+line Thru
+stop 13 22
+stop 63 22
+changepoint
+stop 110 22
+endline
+convoy 6 22 Thru
+run 1 0
+expect_entry Thru 1 1 -1 -1 0
+expect_route 11 20 61 20 yes
+openline Thru
+run 1 0
+# the Through tab, "Pass this stop", "Extra service"
+winclick 162 72
+run 1 0
+winclick 68 128
+run 1 0
+winclick 25 146
+run 1 0
+winkey 27
+run 1 0
+expect_windows 0
+expect_lineentries Thru 2
+expect_entry Thru 0 1 -1 -1 1
+expect_entry Thru 1 0 13 22 1
+# Brno passed and the line an extra service: the planner has no way from Brno to Praha
+run 2 0
+expect_route 11 20 61 20 no
+openline Thru
+run 1 0
+winclick 162 72
+run 1 0
+# the current entry is Decin (the one before the passed stop): "Stop there", then "Extra service" off
+winclick 297 108
+run 1 0
+winclick 25 146
+run 1 0
+winkey 27
+run 1 0
+expect_lineentries Thru 3
+expect_entry Thru 1 0 -1 -1 0
+expect_entry Thru 2 0 -1 -1 0
+run 2 0
+expect_route 11 20 61 20 yes

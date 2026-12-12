@@ -162,6 +162,7 @@ static bool is_traction_active(const vehicle_desc_t *desc, bool mixed, bool off_
 void convoi_t::init(player_t *player)
 {
 	owner = player;
+	ride_rules = NULL;
 
 	is_electric = false;
 	traction_mixed = traction_off_wire = traction_both_under_wire = false;
@@ -305,6 +306,8 @@ DBG_MESSAGE("convoi_t::~convoi_t()", "destroying %d, %p", self.get_id(), this);
 
 	welt->sync.remove( this );
 	welt->rem_convoi( self );
+	delete ride_rules;
+	ride_rules = NULL;
 	// fork: the one left with this name no longer needs its id in front
 	refresh_name_ids( owner, get_internal_name() );
 
@@ -4401,9 +4404,19 @@ void convoi_t::calc_gewinn()
  * The halts a convoi standing at halt with this schedule loads for, in schedule order: up to its next visit
  * of halt, a depot or a terminal/all-off entry (fork: stop types). next_depot: the next entry is a depot.
  */
-static void collect_destination_halts(const schedule_t *sched, halthandle_t halt, player_t *owner, vector_tpl<halthandle_t> &destination_halts, bool &next_depot)
+static void collect_destination_halts(const schedule_t *sched, halthandle_t halt, player_t *owner, vector_tpl<halthandle_t> &destination_halts, bool &next_depot, vector_tpl<ride_cut_t> *cuts = NULL)
 {
 	const uint8 count = sched->get_count();
+	// fork, through trains: the change points and passed stops ahead, and from which destination on a stop is beyond
+	if(  cuts  &&  (sched->is_extra()  ||  !sched->has_planning_cuts())  ) {
+		cuts = NULL;
+	}
+	if(  cuts  &&  sched->get_current_entry().has_passes()  ) {
+		const halthandle_t passed = haltestelle_t::get_halt( sched->get_current_entry().passes, owner );
+		if(  passed.is_bound()  &&  passed != halt  ) {
+			cuts->append( ride_cut_t( passed, 0 ) );
+		}
+	}
 	for(  uint8 i=1;  i<count;  i++  ) {
 		const uint8 wrap_i = (i + sched->get_current_stop()) % count;
 		const schedule_entry_t &next_entry = sched->entries[wrap_i];
@@ -4422,6 +4435,13 @@ static void collect_destination_halts(const schedule_t *sched, halthandle_t halt
 					break;
 				}
 			}
+			// fork, through trains: a stop passed after a waypoint
+			if(  cuts  &&  next_entry.has_passes()  ) {
+				const halthandle_t passed = haltestelle_t::get_halt( next_entry.passes, owner );
+				if(  passed.is_bound()  &&  passed != halt  ) {
+					cuts->append( ride_cut_t( passed, destination_halts.get_count() ) );
+				}
+			}
 			continue;
 		}
 		if(  next_entry.unloads()  ) {
@@ -4431,7 +4451,44 @@ static void collect_destination_halts(const schedule_t *sched, halthandle_t halt
 			// terminal or all-off: nothing aboard continues past it
 			break;
 		}
+		if(  cuts  &&  next_entry.is_change_point()  ) {
+			cuts->append( ride_cut_t( plan_halt, destination_halts.get_count() ) );
+		}
+		if(  cuts  &&  next_entry.has_passes()  ) {
+			const halthandle_t passed = haltestelle_t::get_halt( next_entry.passes, owner );
+			if(  passed.is_bound()  &&  passed != halt  ) {
+				cuts->append( ride_cut_t( passed, destination_halts.get_count() ) );
+			}
+		}
 	}
+}
+
+
+ride_rules_t *convoi_t::prepare_ride_rules( halthandle_t halt, const vector_tpl<halthandle_t> &destination_halts, const vector_tpl<ride_cut_t> &cuts )
+{
+	if(  !schedule->is_extra()  &&  cuts.empty()  ) {
+		if(  ride_rules  ) {
+			// an ordinary train here: nothing remembered may count at this stop
+			ride_rules->forget();
+		}
+		return NULL;
+	}
+	if(  ride_rules == NULL  ) {
+		ride_rules = new ride_rules_t();
+	}
+	ride_rules->extra = schedule->is_extra();
+	ride_rules->cuts.clear();
+	FOR( vector_tpl<ride_cut_t>, const &c, cuts ) {
+		ride_rules->cuts.append( c );
+	}
+	ride_rules->prepare( halt, destination_halts );
+	return ride_rules;
+}
+
+
+ride_rules_t *convoi_t::get_ride_rules_at( halthandle_t halt ) const
+{
+	return ride_rules  &&  ride_rules->is_at( halt )  &&  ride_rules->needed() ? ride_rules : NULL;
 }
 
 
@@ -4500,7 +4557,8 @@ station_tile_search_ready: ;
 		const schedule_entry_t *entry;
 		const schedule_t *schedule;
 		vector_tpl<halthandle_t> destination_halts;
-		portion_t() : next_depot(false), loads(false), no_load(false), hold_loading(false), entry(NULL), schedule(NULL) {}
+		ride_rules_t *rules;      // fork: a through train or an extra service here
+		portion_t() : next_depot(false), loads(false), no_load(false), hold_loading(false), entry(NULL), schedule(NULL), rules(NULL) {}
 		bool may_load() const { return !no_load  &&  loads  &&  !hold_loading  &&  !next_depot; }
 	};
 	portion_t portions[2];
@@ -4518,7 +4576,9 @@ station_tile_search_ready: ;
 
 		// prepare a list of all destination halts in the schedule
 		if (!pt.no_load  &&  pt.loads) {
-			collect_destination_halts( sched, halt, owner, pt.destination_halts, pt.next_depot );
+			vector_tpl<ride_cut_t> cuts;
+			collect_destination_halts( sched, halt, owner, pt.destination_halts, pt.next_depot, &cuts );
+			pt.rules = c->prepare_ride_rules( halt, pt.destination_halts, cuts );
 		}
 
 		// timetable (fork): while a convoy of the line that arrived earlier still waits at this stop,
@@ -4571,7 +4631,7 @@ station_tile_search_ready: ;
 			// load if: unloaded something (might go back) or previous non-filled car requested different cargo type
 			if (amount>0  ||  cargo_type_prev==NULL  ||  !cargo_type_prev->is_interchangeable(v->get_cargo_type())) {
 				// load
-				amount += v->load_cargo(halt, pt.destination_halts, v->get_cargo_max());
+				amount += v->load_cargo(halt, pt.destination_halts, v->get_cargo_max(), false, pt.rules);
 			}
 			if (v->get_total_cargo() < v->get_cargo_max()) {
 				// not full
@@ -4619,7 +4679,7 @@ station_tile_search_ready: ;
 			if(  v->get_total_cargo() >= limit  ) {
 				continue;
 			}
-			const uint16 amount = v->load_cargo( halt, portions[p].destination_halts, limit, layer==2 );
+			const uint16 amount = v->load_cargo( halt, portions[p].destination_halts, limit, layer==2, portions[p].rules );
 			space_left[p][layer] |= v->get_total_cargo() < limit;
 			if(  amount  ) {
 				time = max( time, (amount*v->get_desc()->get_loading_time()) / max(v->get_cargo_max(), 1) );
@@ -4933,10 +4993,14 @@ void convoi_t::take_boarded_passengers()
 					continue;
 				}
 				// the next stops of those who boarded here
+				// (fork: through riders and those on an extra service also by the change they had planned)
 				vector_tpl<halthandle_t> vias;
 				FOR( slist_tpl<ware_t>, const &w, sv->get_cargo() ) {
 					if(  w.boarded_here  &&  w.menge > 0  ) {
 						vias.append_unique( w.get_zwischenziel() );
+						if(  w.planned_via.is_bound()  ) {
+							vias.append_unique( w.planned_via );
+						}
 					}
 				}
 				const int op = (other->is_coupled_primary()  &&  i >= other->coupled_first) ? 1 : 0;
@@ -4955,7 +5019,16 @@ void convoi_t::take_boarded_passengers()
 						collect_destination_halts( c->schedule, halt, owner, other_halts[op], next_depot );
 					}
 					// (held at the platform: the halts it loaded for when it finished loading)
-					const sint32 their_idx = find_halt( other_held ? other->leaving_halts[op] : other_halts[op], via );
+					sint32 their_idx = find_halt( other_held ? other->leaving_halts[op] : other_halts[op], via );
+					if(  their_idx < 0  ) {
+						// fork: a through train passing that change counts as getting there after the stops before it
+						const convoi_t *const c = op==0 ? other : other->coupled_convoi.get_rep();
+						const ride_rules_t *const rr = c->get_ride_rules_at( halt );
+						const ride_cut_t *const cut = rr ? rr->get_cut( via ) : NULL;
+						if(  cut  ) {
+							their_idx = (sint32)cut->from;
+						}
+					}
 					if(  their_idx >= 0  ) {
 						if(  !other_known  ) {
 							other_known = true;
@@ -5117,7 +5190,8 @@ void convoi_t::load_while_held()
 			}
 			if(  v->get_total_cargo() < limit  &&  (unfilled[p]==NULL  ||  !unfilled[p]->is_interchangeable( v->get_cargo_type() ))  ) {
 				const uint16 free_before = v->get_cargo_max() > v->get_total_cargo() ? v->get_cargo_max() - v->get_total_cargo() : 0;
-				const uint16 amount = v->load_cargo( halt, leaving_halts[p], limit );
+				const convoi_t *const part = p==0 ? this : joined;
+				const uint16 amount = v->load_cargo( halt, leaving_halts[p], limit, false, part->get_ride_rules_at( halt ) );
 				if(  amount  ) {
 					// the free capacity was booked at departure already
 					const uint16 free_after = v->get_cargo_max() > v->get_total_cargo() ? v->get_cargo_max() - v->get_total_cargo() : 0;

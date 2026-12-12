@@ -156,7 +156,7 @@ feature, and update it (not this file) when the behaviour changes**; keep this i
 Savegame versions so far: 122.1 calendar, 122.2/122.4 timetable, 122.3 stop types, 122.5 Hold, 122.6 coupling,
 122.7 platform signals, 122.8 crowding, 122.9 departure window, 122.10 block posts and boarded bit, 122.11 delay,
 122.12 layover, 122.13/122.14 departure boards, 122.15 far reach, 122.16 passenger factor, 122.17 stop names,
-122.18 platforms, 122.19/122.20 regions, 122.21 villages, 122.22 region land as tiles, 122.23 name codes written in. Saves of the fork do not load in the stock 122.0 exe (`steam-fork.sh downgrade`, `-saveversion`).
+122.18 platforms, 122.19/122.20 regions, 122.21 villages, 122.22 region land as tiles, 122.23 name codes written in, 122.24 through trains and extra services. Saves of the fork do not load in the stock 122.0 exe (`steam-fork.sh downgrade`, `-saveversion`).
 
 Timetables and passengers:
 - `calendar-timetable.md`: `minutes_per_month` clock (`karte_t::get_calendar_minutes`), stop types (Regular, Terminal,
@@ -164,6 +164,10 @@ Timetables and passengers:
   slot, the schedule dialog tabs.
 - `crowding.md`: standing and overcrowded passengers, `missed_connection`, revenue by load.
 - `boarded-transfer.md`: passengers move to the train that leaves first (`take_boarded_passengers`).
+- `through-trains.md`: change points and passed stops (the planner sees no ride across them; passengers decide when
+  boarding to ride on, `find_ride_through`, `ware_t::planned_via`), extra services (never planned; waiting passengers
+  board when it suits them, `choose_extra`), `ride_rules_t`, the schedule window's Through tab.
+  Plan: `fork-through-trains-plan.md`.
 - `departure-board.md`: the stop window's train / other / freight boards, names (`board_names_t`), learned running
   times, board texts per schedule entry (`Ex1/R62`: two line numbers shown in turn), destination signs (`convoy_sign_t`).
 - `platforms.md`: platform model (`simplatform.*`), numbers, cards on the map, the Platforms tab, boards' track column,

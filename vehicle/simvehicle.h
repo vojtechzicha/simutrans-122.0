@@ -24,6 +24,7 @@ class signal_t;
 class roadsign_t;
 class ware_t;
 class route_t;
+class ride_rules_t;
 struct station_tracks_t;
 
 /*----------------------- Movables ------------------------------------*/
@@ -447,7 +448,7 @@ public:
 	 * only_missed takes only those who missed a full convoy before)
 	 * @return amount loaded
 	 */
-	uint16 load_cargo(halthandle_t halt, const vector_tpl<halthandle_t>& destination_halts, uint16 limit, bool only_missed = false);
+	uint16 load_cargo(halthandle_t halt, const vector_tpl<halthandle_t>& destination_halts, uint16 limit, bool only_missed = false, ride_rules_t *rules = NULL);
 
 	/// fork: on arrival, those who boarded at the last stop become ordinary riders (ware_t::boarded_here)
 	void clear_boarded_here();

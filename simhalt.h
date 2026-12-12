@@ -58,6 +58,56 @@ template<class T> class bucket_heap_tpl;
 // -------------------------- Haltestelle ----------------------------
 
 /**
+ * Fork, through trains: a place past which the route planner does not see a train (a change point,
+ * or a stop it passes without stopping): halt, and from which index of the train's destination halts
+ * on a stop counts as beyond it.
+ */
+struct ride_cut_t {
+	halthandle_t halt;
+	uint32 from;
+	ride_cut_t() : from(0) {}
+	ride_cut_t(halthandle_t h, uint32 f) : halt(h), from(f) {}
+};
+
+/**
+ * Fork: how passengers choose a through train or an extra service when it loads (built by the convoy
+ * for the stop it stands at, see convoi_t::get_ride_rules; used by haltestelle_t::fetch_goods). The
+ * choices are remembered per (planned change, destination) until the train stands at another stop or
+ * the routes change (karte_t::get_schedule_counter): they depend only on the network.
+ */
+class ride_rules_t
+{
+	halthandle_t at;
+	uint8 schedule_counter;
+	vector_tpl<halthandle_t> stops;
+	/// key -> 0 not looked at, 1 none, 2 + id of the stop to ride to
+	inthashtable_tpl<uint64, uint32> choices;
+public:
+	/// an extra service: the planner never uses it, passengers board when it suits them
+	bool extra;
+	/// change points and passed stops ahead
+	vector_tpl<ride_cut_t> cuts;
+
+	ride_rules_t() : schedule_counter(0), extra(false) {}
+
+	bool needed() const { return extra  ||  !cuts.empty(); }
+	/// an ordinary train now: nothing of before counts
+	void forget() { at = halthandle_t(); extra = false; cuts.clear(); choices.clear(); stops.clear(); }
+	const ride_cut_t *get_cut(halthandle_t h) const;
+
+	/// forget the choices unless they were made at this stop for these stops since the routes last changed
+	void prepare(halthandle_t halt, const vector_tpl<halthandle_t> &destination_halts);
+	bool is_at(halthandle_t halt) const { return at == halt; }
+
+	static uint64 make_key(uint8 kind, halthandle_t via, uint8 catg, koord zielpos) {
+		return ((uint64)kind << 62) | ((uint64)via.get_id() << 40) | ((uint64)catg << 32) | ((uint64)(uint16)zielpos.x << 16) | (uint64)(uint16)zielpos.y;
+	}
+	/// known: looked at before; returns the stop (unbound: none)
+	halthandle_t lookup(uint64 key, bool &known) const;
+	void remember(uint64 key, halthandle_t h);
+};
+
+/**
  * Haltestellen in Simutrans. Diese Klasse managed das Routing und Verladen
  * von Waren. Eine Haltestelle ist somit auch ein Warenumschlagplatz.
  * @see stadt_t
@@ -620,6 +670,9 @@ public:
 	/// true, if we accept/deliver this kind of good
 	bool gibt_ab(const goods_desc_t *warentyp) const { return cargo[warentyp->get_catg_index()] != NULL; }
 
+	/// the packets waiting here of this goods category (NULL: none accepted)
+	const vector_tpl<ware_t> *get_waiting(uint8 catg_index) const { return cargo[catg_index]; }
+
 	/**
 	 * retrieves a ware packet for any destination in the list
 	 * needed, if the factory in question wants to remove something
@@ -635,7 +688,33 @@ public:
 	 * @param sp Company that's requesting the fetch.
 	 * @param only_missed fork: only goods that missed a full convoy before (overcrowded passengers)
 	 */
-	void fetch_goods( slist_tpl<ware_t> &load, const goods_desc_t *good_category, uint32 requested_amount, const vector_tpl<halthandle_t>& destination_halts, bool only_missed = false);
+	void fetch_goods( slist_tpl<ware_t> &load, const goods_desc_t *good_category, uint32 requested_amount, const vector_tpl<halthandle_t>& destination_halts, bool only_missed = false, ride_rules_t *rules = NULL);
+
+	/**
+	 * Fork, through trains: a passenger whose next change is via; with a train of these destination
+	 * halts and rules, to which later stop would they ride on, past a change point or passed stop,
+	 * because their next leg after the change goes there? Unbound: none.
+	 */
+	static halthandle_t find_ride_through(const ware_t &ware, halthandle_t via, const vector_tpl<halthandle_t>& destination_halts, ride_rules_t &rules);
+
+	/**
+	 * Fork, extra service: the stop of destination_halts a passenger waiting here boards it for (unbound:
+	 * none): the one with the lowest planner weight to the destination when riding there (as if the planner
+	 * knew the service) plus the rest from there, if no more than as planned; a tie goes to the service,
+	 * which is here.
+	 */
+	halthandle_t choose_extra(const ware_t &ware, const vector_tpl<halthandle_t>& destination_halts, ride_rules_t &rules);
+
+	/// Fork: the route planner's weight from this halt to the ware's destination (65535: no route)
+	uint16 get_route_weight(const ware_t &ware);
+
+private:
+	/// fork: the boarding of an extra service (fetch_goods)
+	void fetch_extra( slist_tpl<ware_t> &load, vector_tpl<ware_t> &warray, uint32 requested_amount, const vector_tpl<halthandle_t>& destination_halts, bool only_missed, ride_rules_t &rules );
+	/// fork: move (part of) a waiting packet into load, riding to stop; false once requested_amount is used up
+	bool board_packet( slist_tpl<ware_t> &load, ware_t &tmp, uint32 &requested_amount, halthandle_t stop );
+
+public:
 
 	/**
 	 * Fork: a full convoy leaves for these next stops; everybody still waiting for them missed it

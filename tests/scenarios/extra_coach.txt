@@ -1,0 +1,71 @@
+# Extra service (fork, 122.24): a coach line marked extra is never planned; when it stops, waiting passengers board it
+# if riding it (as the planner would weigh it) is no worse than their plan. Road ring 10..34 x 6..22: West 10,14,
+# North 27,6, East 34,14, South 27,22. Local buses West - North and North - East every 30 minutes; the extra coach
+# West - South - East and back, every 60 minutes. Expect: South (served only by the coach) is unreachable for the
+# planner; West -> East passengers plan via North but board the coach for East (planned change North kept); West ->
+# North passengers do not (it does not go there); at East, passengers for North do not ride the coach round via West,
+# those for West do. Save and load keep the flag and the riders. (A coach waiting for its slot loads again only at
+# its next loading step, so the checks come after it leaves.)
+newworld 64 64
+waydesc Road_050
+track 10 6 34 6
+track 34 6 34 22
+track 34 22 10 22
+track 10 22 10 6
+track 12 5 12 6
+depot roaddepot_2000 12 5
+station CZR-Stops-ODIS_Bus-Empty-L 27 6
+station CZR-Stops-ODIS_Bus-Empty-L 27 22
+station CZR-Stops-ODIS_Bus-Empty-L 34 14
+station CZR-Stops-ODIS_Bus-Empty-L 10 14
+haltname 27 6 North
+haltname 27 22 South
+haltname 34 14 East
+haltname 10 14 West
+busline LocalWN
+stop 10 14
+timetable 30 20
+stop 27 6
+timetable 30 5
+endline
+busline LocalNE
+stop 27 6
+timetable 30 10
+stop 34 14
+timetable 30 25
+endline
+busline Coach
+stop 10 14
+timetable 60 15
+stop 27 22
+stop 34 14
+timetable 60 45
+stop 27 22
+extra
+endline
+vehicles CZ-ODIS-SOR_BN95-Green
+convoy 12 5 LocalWN
+convoy 12 5 LocalNE
+convoy 12 5 Coach
+run 2 0
+expect_route 10 14 27 22 no
+expect_route 10 14 34 14 yes
+run_until Coach LOADING 60 0
+paxr 10 14 34 14 20
+paxr 10 14 27 6 15
+run_until Coach DRIVING 30 1
+expect_through Coach == 20
+expect_aboard Coach 34 14 == 20
+expect_aboard Coach 27 6 == 0
+save extra_coach.sve
+load extra_coach.sve
+expect_route 10 14 27 22 no
+expect_through Coach == 20
+# at East: those for North keep to the local bus (the coach would take them round via West), those for West board
+run_until Coach LOADING 90 2
+paxr 34 14 27 6 10
+paxr 34 14 10 14 12
+run_until Coach DRIVING 60 3
+expect_aboard Coach 10 14 == 12
+expect_aboard Coach 27 6 == 0
+expect_through Coach == 12

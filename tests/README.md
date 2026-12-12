@@ -189,6 +189,12 @@ are described in documentation/fork-features/, feature by feature; rebuild them 
 - Windows, without touching the real screen: `openline NAME` (the line's schedule window), `openlist NAME` (Line
   Management at that line), `winclick X Y` (left click at a point of the display, 704x560), `winkey CODE` (13 Enter,
   27 Esc), `winsnap FILE`, `expect_windows N`, `expect_lineentries NAME N`.
+- Through trains and extra services: `paxr X Y DX DY N` (passengers routed by the planner, unlike `pax`), in a line
+  `changepoint` (the last stop added), `passes X Y` (after the last stop added), `extra` (the line); `expect_route X Y
+  DX DY yes|no`, `expect_via X Y DX DY VX VY OP N` (waiting for D with next stop V), `expect_aboard NAME VX VY OP N`,
+  `expect_through NAME OP N` (aboard past their planned change), `expect_waiting X Y OP N`, `expect_entry NAME IDX CP
+  PX PY EXTRA`; on a loaded game `setextra LINEID [0|1]` and `linerides LINEID`. Details in
+  `documentation/fork-features/through-trains.md`.
 - Villages: `placeholder X Y NAME`, `villages convert|dry|revert`, `villageinfo`, `villagestats`, `expect_village`,
   `expect_villages`, `expect_hall`, `expect_hallnamed`, `expect_nearest`, `marklimits`/`expect_limits`,
   `expect_placeholder(s)`, `removehall(named)`, `villagereassign`, `townreassign`, `newvillage`, `villagetool`,

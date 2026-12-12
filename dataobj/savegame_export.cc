@@ -390,6 +390,8 @@ static void export_schedule( json_writer_t &w, const schedule_t *schedule, playe
 	// fork: standing and overcrowded passengers
 	w.kv_bool( "no_standing", schedule->is_no_standing() );
 	w.kv_bool( "no_overcrowding", !schedule->allows_overcrowding() );
+	// fork: an extra service, never planned (122.24)
+	w.kv_bool( "extra", schedule->is_extra() );
 	w.array_key( "entries" );
 	uint8 entry_nr = 0;
 	FOR( minivec_tpl<schedule_entry_t>, const &entry, schedule->entries ) {
@@ -435,6 +437,22 @@ static void export_schedule( json_writer_t &w, const schedule_t *schedule, playe
 			w.kv_null( "couple_line_id" );
 		}
 		w.kv_int( "couple_max_wait", entry.couple_max_wait );
+		// fork, through trains (122.24): the planner sees no ride across this entry; the stop passed after it
+		w.kv_bool( "change_point", entry.is_change_point() );
+		if(  entry.has_passes()  ) {
+			const halthandle_t passed = haltestelle_t::get_halt( entry.passes, owner );
+			w.kv_koord3d( "passes", entry.passes );
+			if(  passed.is_bound()  ) {
+				w.kv_int( "passes_halt_id", passed.get_id() );
+			}
+			else {
+				w.kv_null( "passes_halt_id" );
+			}
+		}
+		else {
+			w.kv_null( "passes" );
+			w.kv_null( "passes_halt_id" );
+		}
 		// fork, platforms: the number of the track or stand it stops at (null: none, or the platform has no number)
 		{
 			const char *number = NULL;

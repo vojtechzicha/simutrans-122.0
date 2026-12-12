@@ -1,0 +1,30 @@
+# Through trains (fork, 122.24): the through train stands at Brno until its slot at :40; passengers who board it and
+# would ride through keep their planned change (Praha). The south train leaves first at :30 for Praha, so it takes
+# them over (convoi_t::take_boarded_passengers through ware_t::planned_via), with those for Praha: nobody waits for the
+# through train because it happens to stand there.
+include ../layouts/through.inc
+line South
+stop 13 20
+timetable 60 30
+stop 60 20
+endline
+line Thru
+stop 13 22
+timetable 120 40
+stop 63 22
+changepoint
+stop 110 22
+timetable 120 100
+stop 60 22
+changepoint
+endline
+convoy 6 20 South
+convoy 6 22 Thru
+run 5 0
+paxr 11 20 111 20 40
+paxr 11 20 61 20 30
+run 5 0
+expect_waiting 11 20 == 0
+run_until South DRIVING 40
+expect_through Thru == 0
+expect_aboard South 61 20 == 70

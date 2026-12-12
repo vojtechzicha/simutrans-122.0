@@ -114,6 +114,13 @@ class schedule_gui_t : public gui_frame_t, public action_listener_t
 	void show_board_texts(bool force); // force: also an input being edited
 	void read_board_text(uint8 what);  // the typed text into the current entry
 
+	/// through trains and extra services (fork): the current entry's change point and passed stop, and for the
+	/// whole schedule the extra service
+	gui_aligned_container_t cont_through;
+	button_t bt_change_point, bt_make_passed, bt_unpass, bt_extra;
+	gui_label_minw_t lb_passes;
+	void update_through();
+
 	/// the schedule belongs to a line (timetable slots only work with lines)
 	bool has_line() const;
 

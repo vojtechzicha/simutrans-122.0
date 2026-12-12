@@ -35,6 +35,8 @@ class vehicle_t;
 class vehicle_desc_t;
 class schedule_t;
 class cbuffer_t;
+class ride_rules_t;
+struct ride_cut_t;
 
 /**
  * Base class for all vehicle consists. Convoys can be referenced by handles, see halthandle_t.
@@ -322,6 +324,19 @@ private:
 	halthandle_t leaving_halt;
 	uint16 leaving_loadable;
 	vector_tpl<halthandle_t> leaving_halts[2];
+
+	/**
+	 * Fork: through trains and extra services, how passengers choose it at the stop it stands at and
+	 * what they chose (NULL until needed). Not saved: made again when loading.
+	 */
+	ride_rules_t *ride_rules;
+
+	/// fork: the ride rules for loading at halt for these destination halts and cuts, or NULL for an ordinary train
+	ride_rules_t *prepare_ride_rules( halthandle_t halt, const vector_tpl<halthandle_t> &destination_halts, const vector_tpl<ride_cut_t> &cuts );
+public:
+	/// fork: the ride rules last made at halt (NULL: none, an ordinary train there)
+	ride_rules_t *get_ride_rules_at( halthandle_t halt ) const;
+private:
 
 	/**
 	 * Fork, rail: the platform signal at the end of the station track the train stands on is red, so it
