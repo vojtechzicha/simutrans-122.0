@@ -1,0 +1,45 @@
+# Walking links (2026-12-12, the owner: Pečky, one terminal of several stops with a free change). Routes over a link
+# by hand of cost 0, a costed one, an automatic one and "No walk", on tests/layouts/walk_links.inc: line West A - P,
+# line East Q - C, P and Q four tiles apart and not one stop. Expect: no route A -> C without a link; with a 0 link the
+# same route as with P and Q merged into one stop (board at A, next stop P), a passenger at P walks to Q for C, a ride
+# to P arrives for a house near Q only, P -> near Q is a walk; with a link of 4 the same routes; with no link by hand
+# but automatic links within 4 tiles A -> C rides and walks, but P -> near Q is no route (an automatic walk never
+# makes a trip alone); "No walk" blocks the automatic link. Fails before (no walking links).
+include ../layouts/walk_links.inc
+expect_paxroute 8 10 58 10 none
+expect_paxroute 30 10 36 10 none
+# a link of 0: one place
+walklink 30 10 34 10 0
+run 5 0
+expect_paxroute 8 10 58 10 ok A>P
+expect_paxreroute 30 10 58 10 ok Q>C
+expect_paxroute 34 10 8 10 ok P>A
+expect_paxroute 8 10 36 10 ok A>P
+expect_paxroute 30 10 36 10 walk
+expect_paxreroute 30 10 36 10 walk
+# a walk of 4
+walklink 30 10 34 10 4
+run 5 0
+expect_paxroute 8 10 58 10 ok A>P
+expect_paxreroute 30 10 58 10 ok Q>C
+expect_paxroute 8 10 36 10 ok A>P
+expect_paxroute 30 10 36 10 walk
+# automatic links only
+walklink 30 10 34 10 remove
+walkdist 4
+run 5 0
+expect_paxroute 8 10 58 10 ok A>P
+expect_paxreroute 30 10 58 10 ok Q>C
+expect_paxroute 30 10 36 10 none
+# farther than the distance: no automatic link
+walkdist 3
+run 5 0
+expect_paxroute 8 10 58 10 none
+walkdist 4
+walklink 30 10 34 10 block
+run 5 0
+expect_paxroute 8 10 58 10 none
+walklink 30 10 34 10 remove
+walkdist 0
+run 5 0
+expect_paxroute 8 10 58 10 none

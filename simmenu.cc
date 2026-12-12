@@ -129,6 +129,7 @@ tool_t *create_general_tool(int toolnr)
 		case TOOL_BUILD_VILLAGE_HALL:          tool = new tool_build_village_hall_t();  break;
 		case TOOL_EDIT_REGION:                 tool = new tool_edit_region_t();         break;
 		case TOOL_NUMBER_PLATFORM:             tool = new tool_number_platform_t();     break;
+		case TOOL_WALK_LINK:                   tool = new tool_walk_link_t();           break;
 		default:
 			dbg->error("create_general_tool()","cannot satisfy request for general_tool[%i]!",toolnr);
 			return NULL;

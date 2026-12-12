@@ -1,0 +1,31 @@
+# Walking links (2026-12-12): the stop window's tool and its Walking tab. tests/layouts/walk_links.inc: the tool "Link
+# to stop" from P, clicking Q, makes a link of 3; the tool "Split off" on a merged C + D splits D (two tiles away) off with a link of 0;
+# the Walking tab of P drawn with a link by hand and an automatic one (screenshots walk_tab_*.png in the work dir).
+# Expect: the routes over both links, the split stop's name, the window's button switching the tool on and off with one
+# click each, no error.
+include ../layouts/walk_links.inc
+walktool pick 30 10 34 10 3
+run 5 0
+expect_paxreroute 30 10 58 10 ok Q>C
+station CZR-Stops-ODIS_Bus-Empty-L 61 10
+mergehalt 58 10 61 10
+haltname 58 10 C / Town, D
+walktool split 58 10 61 10
+run 5 0
+expect_haltname 58 10 C
+expect_haltname 61 10 Town, D
+walkdist 4
+run 5 0
+framesnap walk:30:10 walk_tab_p.png
+framesnap walk:58:10 walk_tab_c.png
+# the window's "Link to stop" button (at 163,215 in the 704x560 headless screen): one click on, one off
+framesnap walk:30:10 walk_tab_p2.png
+# (the first click only gives the window the focus)
+winclick 300 300
+expect_walkpick 30 10 0
+winclick 163 215
+expect_walkpick 30 10 1
+winclick 163 215
+expect_walkpick 30 10 0
+winclick 163 215
+expect_walkpick 30 10 1

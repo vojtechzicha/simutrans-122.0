@@ -298,6 +298,27 @@ public:
 	static bool is_working_for( halthandle_t halt );
 };
 
+/**
+ * Fork, walking links: default_param "p<stop>,<cost>" picks the other stop on the map and links the two by hand with
+ * that cost (the stop window's "Link to stop", then back to the query tool); "x<stop>" splits off the clicked tiles
+ * of the stop into a new stop 0-linked to it (each click adds to the same new stop until the tool is put away);
+ * "s<a>,<b>,<cost>" sets a link at once (cost 255: No walk), "r<a>,<b>" removes it.
+ */
+class tool_walk_link_t : public tool_t {
+	halthandle_t split_into;
+public:
+	tool_walk_link_t() : tool_t(TOOL_WALK_LINK | GENERAL_TOOL) {}
+	char const* get_tooltip(player_t const*) const OVERRIDE;
+	bool init(player_t*) OVERRIDE;
+	char const* work(player_t*, koord3d) OVERRIDE;
+	bool is_init_network_safe() const OVERRIDE { return default_param  &&  (*default_param == 'p'  ||  *default_param == 'x'); }
+
+	/// the stop the pick or split works for (unbound unless default_param is one)
+	halthandle_t get_source_halt() const;
+	/// is it the stop window's pick (or split, mode 'x') working for this stop?
+	static bool is_picking_for( halthandle_t halt, char mode = 'p' );
+};
+
 // fork, platforms: click a track or stand of the stop (default_param: its id) to type its number in the stop window
 class tool_number_platform_t : public tool_t {
 public:

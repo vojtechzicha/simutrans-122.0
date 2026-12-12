@@ -1,0 +1,104 @@
+# The exact route search (walking links, 2026-12-12; it applies to every route): stock search_route closed a stop for
+# good when it first met it at no better weight than the best destination found so far, so a cheaper way to that stop
+# found later was lost (the owner's game: 7 of 398 local test trips got a worse route or none). Lines on one road,
+# weights 8 a ride and 1 a stop: S -> Dest direct costs 30 (21 stops of Z1 between); S -> P (9), then P -> N costs 29
+# (20 stops of Z2): N is first met at 38, above the 30 of Dest; S -> Q -> M (10), M -> N (9), N -> Dest (9): 28. Expect
+# the passenger at S to go via M (next stop M), not the direct line (next stop Dest), which the stock early close
+# chooses.
+newworld 60 20
+waydesc Road_050
+track 5 10 45 10
+track 5 9 5 10
+depot roaddepot_2000 5 9
+station CZR-Stops-ODIS_Bus-Empty-L 10 10
+station CZR-Stops-ODIS_Bus-Empty-L 14 10
+station CZR-Stops-ODIS_Bus-Empty-L 18 10
+station CZR-Stops-ODIS_Bus-Empty-L 22 10
+station CZR-Stops-ODIS_Bus-Empty-L 26 10
+station CZR-Stops-ODIS_Bus-Empty-L 30 10
+station CZR-Stops-ODIS_Bus-Empty-L 34 10
+station CZR-Stops-ODIS_Bus-Empty-L 38 10
+haltname 10 10 S
+haltname 14 10 P
+haltname 18 10 M
+haltname 22 10 N
+haltname 26 10 Dest
+haltname 30 10 Z1
+haltname 34 10 Z2
+haltname 38 10 Q
+busline L0
+stop 10 10 0 0 R
+stop 30 10 0 0 R
+stop 30 10 0 0 R
+stop 30 10 0 0 R
+stop 30 10 0 0 R
+stop 30 10 0 0 R
+stop 30 10 0 0 R
+stop 30 10 0 0 R
+stop 30 10 0 0 R
+stop 30 10 0 0 R
+stop 30 10 0 0 R
+stop 30 10 0 0 R
+stop 30 10 0 0 R
+stop 30 10 0 0 R
+stop 30 10 0 0 R
+stop 30 10 0 0 R
+stop 30 10 0 0 R
+stop 30 10 0 0 R
+stop 30 10 0 0 R
+stop 30 10 0 0 R
+stop 30 10 0 0 R
+stop 30 10 0 0 R
+stop 26 10 0 0 R
+endline
+busline L1
+stop 10 10 0 0 R
+stop 14 10 0 0 R
+endline
+busline L2
+stop 14 10 0 0 R
+stop 34 10 0 0 R
+stop 34 10 0 0 R
+stop 34 10 0 0 R
+stop 34 10 0 0 R
+stop 34 10 0 0 R
+stop 34 10 0 0 R
+stop 34 10 0 0 R
+stop 34 10 0 0 R
+stop 34 10 0 0 R
+stop 34 10 0 0 R
+stop 34 10 0 0 R
+stop 34 10 0 0 R
+stop 34 10 0 0 R
+stop 34 10 0 0 R
+stop 34 10 0 0 R
+stop 34 10 0 0 R
+stop 34 10 0 0 R
+stop 34 10 0 0 R
+stop 34 10 0 0 R
+stop 34 10 0 0 R
+stop 22 10 0 0 R
+endline
+busline L3
+stop 10 10 0 0 R
+stop 38 10 0 0 R
+stop 18 10 0 0 R
+endline
+busline L4
+stop 18 10 0 0 R
+stop 22 10 0 0 R
+endline
+busline L5
+stop 22 10 0 0 R
+stop 26 10 0 0 R
+endline
+vehicles CZ-ODIS-SOR_BN95-Green
+convoy 5 9 L0 1
+convoy 5 9 L1 1
+convoy 5 9 L2 1
+convoy 5 9 L3 1
+convoy 5 9 L4 1
+convoy 5 9 L5 1
+run 5 0
+reconnect
+expect_paxroute 10 10 26 10 ok S>M

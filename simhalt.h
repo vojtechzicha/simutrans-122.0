@@ -275,6 +275,17 @@ public:
 
 	bool is_transfer(const uint8 catg) const { return all_links[catg].is_transfer; }
 
+	// fork, walking links: a walk to another stop (see the walking-link API below)
+	/// cost of a walk in route weight units (a ride costs 8 for the wait and 1 a stop); WALK_BLOCKED: no walk
+	enum { WALK_COST_MAX = 8, WALK_BLOCKED = 255 };
+	struct walk_link_t {
+		halthandle_t halt;
+		uint8 cost;
+		bool by_hand;
+		walk_link_t() : cost(0), by_hand(true) {}
+		walk_link_t(halthandle_t h, uint8 c, bool hand) : halt(h), cost(c), by_hand(hand) {}
+	};
+
 private:
 	slist_tpl<tile_t> tiles;
 
@@ -319,6 +330,15 @@ private:
 
 	/// All links to networks of all freight categories, filled by rebuild_connected_components.
 	link_t* all_links;
+
+	// fork, walking links
+	vector_tpl<walk_link_t> hand_links;
+	vector_tpl<walk_link_t> walks;
+	vector_tpl<halthandle_t> walk_group;
+	/// the queue key bound of search_route: min(WEIGHT_MIN, cheapest costed walk of the 0-group)
+	uint8 walk_key_bound;
+	/// automatic links of this stop into walks (rebuild_connections)
+	void add_automatic_walks();
 
 	/**
 	 * Fills in catg_connected_component values for all halts and all categories.
@@ -484,6 +504,40 @@ public:
 	 */
 	bool can_leave_for(const ware_t &ware) const;
 
+	// ---- fork, walking links (documentation/fork-features/walking-links.md) ----
+	/// the links made by hand (saved), WALK_BLOCKED ones included
+	const vector_tpl<walk_link_t> &get_hand_links() const { return hand_links; }
+	/// the costed walks in use (by hand 1-8 and automatic), rebuilt with the connections
+	const vector_tpl<walk_link_t> &get_walks() const { return walks; }
+	/// the other stops joined to this one by 0 links (one place for routing)
+	const vector_tpl<halthandle_t> &get_walk_group() const { return walk_group; }
+	/// the link by hand to this stop (NULL: none)
+	const walk_link_t *get_hand_link( halthandle_t other ) const;
+	/// sets (cost 0-8 or WALK_BLOCKED) or removes (remove) the link by hand between a and b, both ways
+	static bool set_hand_link( halthandle_t a, halthandle_t b, uint8 cost, bool remove );
+	/// does a walk carry this goods category? 0 links carry all (see walk_group)
+	static bool walk_carries( const walk_link_t &w, uint8 catg ) {
+		return catg == goods_manager_t::INDEX_PAS  ||  (catg == goods_manager_t::INDEX_MAIL  &&  w.by_hand);
+	}
+	/// this stop or a stop of its 0-group covers the packet's destination for its category
+	bool reaches_target( const ware_t &ware ) const;
+	/// takes a packet that walked here with its route already planned from here
+	void take_walker( ware_t ware );
+	/// recomputes every stop's 0-group from the links by hand
+	static void rebuild_walk_groups();
+	/// all connections, walks and components at once (batch modes, the test harness); routing goes on as usual after
+	static void reconnect_all_now();
+	/// the weight of the last route search_route found (the test harness compares builds with it)
+	static uint16 last_route_weight;
+	/**
+	 * moves the clicked tile of 'from' and the tiles of 'from' touching it (also diagonally) of the same kind (rail,
+	 * road, water, air; tiles without a way go with any) into 'into', a new stop if unbound, named by the matching part
+	 * of an "A / B" name, and 0-linked to 'from'. Returns 'into' (unbound: refused, error says why).
+	 */
+	static halthandle_t split_off( halthandle_t from, halthandle_t into, grund_t *clicked, const char *&error );
+	/// tile distance between the nearest tiles of two stops
+	static uint32 get_tile_distance( halthandle_t a, halthandle_t b );
+
 	bool has_available_network( const player_t* player, uint8 catg_index = goods_manager_t::INDEX_NONE ) const;
 
 	const slist_tpl<fabrik_t*>& get_fab_list() const { return fab_list; }
@@ -522,11 +576,25 @@ private:
 		// in static function search_route():  previous transfer halt (to track back route)
 		// in member function search_route_resumable(): first transfer halt to get there
 		halthandle_t transfer;
+		// fork, walking links: search_route_resumable(): where the first ride boards
+		halthandle_t board;
 		uint16 best_weight;
 		uint16 depth:14;
 		bool destination:1;
 		bool overcrowded:1;
+		// fork, walking links: walks on the way here (they use no transfer), reached by a walk from
+		// 'transfer' (search_route), a ride on the way, an automatic walk on the way, reached by a costed walk
+		uint8 walks:4;
+		bool walked:1;
+		bool rode:1;
+		bool auto_walk:1;
+		bool last_costly:1;
 	};
+
+	/// fork, walking links: relax an edge of search_route (see there)
+	static bool relax_static( halthandle_t from, halthandle_t to, uint16 total, uint8 walk_kind, bool to_is_transfer, uint8 ware_idx, bool no_routing_over_overcrowding );
+	/// fork, walking links: relax an edge of search_route_resumable (see there)
+	static bool relax_resumable( halthandle_t from, halthandle_t to, uint16 total, uint8 walk_kind, bool to_is_transfer );
 
 	// store the best weight so far for a halt, and indicate whether it is a destination
 	static halt_data_t halt_data[65536];
@@ -558,15 +626,17 @@ public:
 	 *
 	 * if avoid_overcrowding is set, a valid route in only found when there is no overflowing stop in between
 	 */
-	static int search_route( const halthandle_t *const start_halts, const uint16 start_halt_count, const bool no_routing_over_overcrowding, ware_t &ware, ware_t *const return_ware=NULL );
+	static int search_route( const halthandle_t *const start_halts, const uint16 start_halt_count, const bool no_routing_over_overcrowding, ware_t &ware, ware_t *const return_ware=NULL, halthandle_t *board=NULL );
 
 	/**
 	 * A separate version of route searching code for re-calculating routes
 	 * Search is resumable, that is if called for the same halt and same goods category
 	 * it reuses search history from last search
 	 * It is faster than calling the above version on each packet, and is used for re-routing packets from the same halt.
+	 * Fork, walking links: returns the stop where the first ride boards (self, or a stop the packet walks to;
+	 * the caller moves it there); a bound ziel with no zwischenziel means the packet walks to its destination.
 	 */
-	void search_route_resumable( ware_t &ware );
+	halthandle_t search_route_resumable( ware_t &ware );
 
 	bool get_pax_enabled()  const { return enables & PAX;  }
 	bool get_mail_enabled() const { return enables & POST; }

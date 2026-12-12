@@ -106,12 +106,22 @@ void haltestelle_t::step_all()
 	if (alle_haltestellen.empty()) {
 		return;
 	}
+	// fork, walking links: a new distance of the automatic links means new connections
+	static sint16 last_walk_link_distance = -1;
+	if(  last_walk_link_distance != welt->get_settings().get_walk_link_distance()  ) {
+		if(  last_walk_link_distance >= 0  ) {
+			welt->set_schedule_counter();
+		}
+		last_walk_link_distance = welt->get_settings().get_walk_link_distance();
+	}
 	const uint8 schedule_counter = welt->get_schedule_counter();
 	if (reconnect_counter != schedule_counter) {
 		// always start with reconnection, re-routing will happen after complete reconnection
 		status_step = RECONNECTING;
 		reconnect_counter = schedule_counter;
 		iter = alle_haltestellen.begin();
+		// fork, walking links: the 0-groups before the connections that use them
+		rebuild_walk_groups();
 	}
 
 	sint16 units_remaining = 128;
@@ -448,6 +458,7 @@ haltestelle_t::haltestelle_t(loadsave_t* file)
 
 	enables = NOT_ENABLED;
 	reach_served = 0;
+	walk_key_bound = 9; // WEIGHT_MIN
 	platform_flags = 0;
 	platform_stamp = 0;
 	platform_cache = NULL;
@@ -478,6 +489,7 @@ haltestelle_t::haltestelle_t(koord k, player_t* player)
 
 	enables = NOT_ENABLED;
 	reach_served = 0;
+	walk_key_bound = 9; // WEIGHT_MIN
 	platform_flags = 0;
 	platform_stamp = 0;
 	platform_cache = NULL;
@@ -513,6 +525,23 @@ haltestelle_t::~haltestelle_t()
 
 	// free name
 	set_name(NULL);
+
+	// fork, walking links: the other stops forget this one
+	if(  !hand_links.empty()  ) {
+		FOR( vector_tpl<walk_link_t>, const& l, hand_links ) {
+			if(  l.halt.is_bound()  ) {
+				vector_tpl<walk_link_t> &other = l.halt->hand_links;
+				for(  uint32 i=0;  i<other.get_count();  i++  ) {
+					if(  other[i].halt == self  ) {
+						other.remove_at( i );
+						break;
+					}
+				}
+			}
+		}
+		hand_links.clear();
+		welt->set_schedule_counter();
+	}
 
 	// fork, platforms
 	delete platform_cache;
@@ -1106,7 +1135,8 @@ bool haltestelle_t::reroute_goods(sint16 &units_remaining)
 				}
 
 				// since also the factory halt list is added to the ground, we can use just this ...
-				if(  welt->access(ware.get_zielpos())->is_connected(self, last_catg_index)  ) {
+				// (fork, walking links: or a stop of our 0-group)
+				if(  reaches_target( ware )  ) {
 					// we are already there!
 					if(  ware.to_factory  ) {
 						liefere_an_fabrik(ware);
@@ -1140,10 +1170,23 @@ bool haltestelle_t::reroute_goods(sint16 &units_remaining)
 				uint32 last_goods_index = 0;
 				units_remaining -= warray.get_count();
 				while(  last_goods_index<warray.get_count()  ) {
-					search_route_resumable(warray[last_goods_index]);
-					if(  warray[last_goods_index].get_ziel()==halthandle_t()  ) {
+					const halthandle_t board = search_route_resumable(warray[last_goods_index]);
+					ware_t &w = warray[last_goods_index];
+					if(  w.get_ziel()==halthandle_t()  ) {
 						// remove invalid destinations
-						fabrik_t::update_transit( &warray[last_goods_index], false);
+						fabrik_t::update_transit( &w, false);
+						warray.remove_at(last_goods_index);
+					}
+					else if(  !w.get_zwischenziel().is_bound()  &&  w.get_ziel()!=self  ) {
+						// fork, walking links: they walk to their destination
+						if(  w.to_factory  ) {
+							liefere_an_fabrik( w );
+						}
+						warray.remove_at(last_goods_index);
+					}
+					else if(  board != self  &&  w.get_zwischenziel().is_bound()  ) {
+						// fork, walking links: they walk to the stop where their next ride boards
+						board->take_walker( w );
 						warray.remove_at(last_goods_index);
 					}
 					else {
@@ -1397,6 +1440,30 @@ sint32 haltestelle_t::rebuild_connections()
 		}
 		connections_searched += schedule->get_count();
 	}
+	// fork, walking links: the costed walks in use, by hand and automatic
+	walks.clear();
+	FOR( vector_tpl<walk_link_t>, const& l, hand_links ) {
+		if(  l.halt.is_bound()  &&  l.cost > 0  &&  l.cost <= WALK_COST_MAX  ) {
+			walks.append( l );
+		}
+	}
+	add_automatic_walks();
+	for(  uint8 i=0;  i<goods_manager_t::get_max_catg_index();  i++  ){
+		if(  !is_enabled( i )  ) {
+			continue;
+		}
+		bool walking = false;
+		FOR( vector_tpl<halthandle_t>, const m, walk_group ) {
+			walking |= m.is_bound()  &&  m->is_enabled( i );
+		}
+		FOR( vector_tpl<walk_link_t>, const& w, walks ) {
+			walking |= walk_carries( w, i )  &&  w.halt->is_enabled( i );
+		}
+		if(  walking  ) {
+			// a stop one can walk from is a place to change at
+			all_links[i].is_transfer = true;
+		}
+	}
 	for(  uint8 i=0;  i<goods_manager_t::get_max_catg_index();  i++  ){
 		if(  !consecutive_halts[i].empty()  ) {
 			if(  consecutive_halts[i].get_count() == max_consecutive_halts_schedule[i]  &&  !changes_here[i]  ) {
@@ -1446,11 +1513,37 @@ void haltestelle_t::fill_connected_component(uint8 catg_idx, uint16 comp)
 		// cache the is_transfer value
 		c.is_transfer = c.halt->is_transfer(catg_idx);
 	}
+	// fork, walking links: stops one walks between are in one component
+	FOR( vector_tpl<halthandle_t>, const m, walk_group ) {
+		if(  m.is_bound()  &&  m->is_enabled( catg_idx )  ) {
+			m->fill_connected_component( catg_idx, comp );
+		}
+	}
+	FOR( vector_tpl<walk_link_t>, const& w, walks ) {
+		if(  w.halt.is_bound()  &&  walk_carries( w, catg_idx )  &&  w.halt->is_enabled( catg_idx )  ) {
+			w.halt->fill_connected_component( catg_idx, comp );
+		}
+	}
 }
 
 
 void haltestelle_t::rebuild_connected_components()
 {
+	// fork, walking links: the queue key bound of search_route, min(WEIGHT_MIN, cheapest costed walk of the 0-group)
+	FOR(vector_tpl<halthandle_t>, halt, alle_haltestellen) {
+		uint8 bound = WEIGHT_MIN;
+		FOR( vector_tpl<walk_link_t>, const& w, halt->walks ) {
+			bound = min( bound, w.cost );
+		}
+		FOR( vector_tpl<halthandle_t>, const m, halt->walk_group ) {
+			if(  m.is_bound()  ) {
+				FOR( vector_tpl<walk_link_t>, const& w, m->walks ) {
+					bound = min( bound, w.cost );
+				}
+			}
+		}
+		halt->walk_key_bound = bound;
+	}
 	for(uint8 catg_idx = 0; catg_idx<goods_manager_t::get_max_catg_index(); catg_idx++) {
 		FOR(vector_tpl<halthandle_t>, halt, alle_haltestellen) {
 			if (halt->all_links[catg_idx].catg_connected_component == UNDECIDED_CONNECTED_COMPONENT) {
@@ -1499,6 +1592,385 @@ bool haltestelle_t::can_leave_for(const ware_t &ware) const
 		}
 	}
 	return lo<conns.get_count()  &&  conns[lo].halt==via;
+}
+
+
+// ---- fork, walking links ----
+
+const haltestelle_t::walk_link_t *haltestelle_t::get_hand_link( halthandle_t other ) const
+{
+	FOR( vector_tpl<walk_link_t>, const& l, hand_links ) {
+		if(  l.halt == other  ) {
+			return &l;
+		}
+	}
+	return NULL;
+}
+
+
+bool haltestelle_t::set_hand_link( halthandle_t a, halthandle_t b, uint8 cost, bool remove )
+{
+	if(  !a.is_bound()  ||  !b.is_bound()  ||  a == b  ||  (cost > WALK_COST_MAX  &&  cost != WALK_BLOCKED)  ) {
+		return false;
+	}
+	for(  int side=0;  side<2;  side++  ) {
+		haltestelle_t *h = side == 0 ? a.get_rep() : b.get_rep();
+		const halthandle_t other = side == 0 ? b : a;
+		bool found = false;
+		for(  uint32 i=0;  i<h->hand_links.get_count();  i++  ) {
+			if(  h->hand_links[i].halt == other  ) {
+				if(  remove  ) {
+					h->hand_links.remove_at( i );
+				}
+				else {
+					h->hand_links[i].cost = cost;
+				}
+				found = true;
+				break;
+			}
+		}
+		if(  !found  &&  !remove  ) {
+			h->hand_links.append( walk_link_t( other, cost, true ) );
+		}
+	}
+	rebuild_walk_groups();
+	// every stop routes again with the new links (as after a change of a schedule)
+	welt->set_schedule_counter();
+	return true;
+}
+
+
+bool haltestelle_t::reaches_target( const ware_t &ware ) const
+{
+	const planquadrat_t *const plan = welt->access( ware.get_zielpos() );
+	const uint8 catg = ware.get_desc()->get_catg_index();
+	if(  plan->is_connected( self, catg )  ) {
+		return true;
+	}
+	FOR( vector_tpl<halthandle_t>, const m, walk_group ) {
+		if(  m.is_bound()  &&  m->is_enabled( catg )  &&  plan->is_connected( m, catg )  ) {
+			return true;
+		}
+	}
+	return false;
+}
+
+
+void haltestelle_t::take_walker( ware_t ware )
+{
+	if(  !vereinige_waren( ware )  ) {
+		add_ware_to_halt( ware );
+	}
+}
+
+
+void haltestelle_t::reconnect_all_now()
+{
+	rebuild_walk_groups();
+	FOR( vector_tpl<halthandle_t>, const h, alle_haltestellen ) {
+		h->rebuild_connections();
+	}
+	rebuild_connected_components();
+	reconnect_counter = welt->get_schedule_counter();
+	status_step = REROUTING;
+}
+
+
+void haltestelle_t::rebuild_walk_groups()
+{
+	static uint8 visited[65536];
+	MEMZERON( visited, 65536 );
+	static vector_tpl<halthandle_t> comp(8);
+	FOR( vector_tpl<halthandle_t>, const h, alle_haltestellen ) {
+		h->walk_group.clear();
+	}
+	FOR( vector_tpl<halthandle_t>, const h, alle_haltestellen ) {
+		if(  visited[ h.get_id() ]  ) {
+			continue;
+		}
+		bool zero = false;
+		FOR( vector_tpl<walk_link_t>, const& l, h->hand_links ) {
+			zero |= l.cost == 0  &&  l.halt.is_bound();
+		}
+		if(  !zero  ) {
+			continue;
+		}
+		// all stops joined by 0 links to this one
+		comp.clear();
+		comp.append( h );
+		visited[ h.get_id() ] = 1;
+		for(  uint32 i=0;  i<comp.get_count();  i++  ) {
+			FOR( vector_tpl<walk_link_t>, const& l, comp[i]->hand_links ) {
+				if(  l.cost == 0  &&  l.halt.is_bound()  &&  !visited[ l.halt.get_id() ]  ) {
+					visited[ l.halt.get_id() ] = 1;
+					comp.append( l.halt );
+				}
+			}
+		}
+		FOR( vector_tpl<halthandle_t>, const m, comp ) {
+			FOR( vector_tpl<halthandle_t>, const o, comp ) {
+				if(  o != m  ) {
+					m->walk_group.append( o );
+				}
+			}
+		}
+	}
+}
+
+
+// fork, walking links: the kind of a stop tile for split_off (0: no way, goes with any)
+static uint8 split_kind( const grund_t *gr )
+{
+	if(  gr->is_water()  ) {
+		return 1;
+	}
+	waytype_t wt = invalid_wt;
+	if(  const weg_t *w = gr->get_weg_nr(0)  ) {
+		wt = w->get_waytype();
+	}
+	else if(  const gebaeude_t *gb = gr->find<gebaeude_t>()  ) {
+		// a station building or extension (parking) without a way: its own waytype
+		const building_desc_t *desc = gb->get_tile()->get_desc();
+		if(  desc->get_type() == building_desc_t::dock  ||  desc->get_type() == building_desc_t::flat_dock  ) {
+			return 1;
+		}
+		if(  desc->get_type() == building_desc_t::generic_stop  ||  desc->get_type() == building_desc_t::generic_extension  ) {
+			wt = (waytype_t)desc->get_extra();
+		}
+	}
+	switch(  wt  ) {
+		case invalid_wt:    return 0;
+		case road_wt:       return 2;
+		case water_wt:      return 1;
+		case air_wt:        return 4;
+		default:            return 3; // rail, tram, monorail, maglev, narrow gauge
+	}
+}
+
+
+// a comma outside brackets: "Pečky, žel.st." has one, "Pečky [S11, R41] <011,012>" has not
+static bool has_plain_comma( const char *s )
+{
+	int depth = 0;
+	for(  ;  *s;  s++  ) {
+		if(  *s == '['  ||  *s == '('  ||  *s == '<'  ||  *s == '{'  ) {
+			depth++;
+		}
+		else if(  (*s == ']'  ||  *s == ')'  ||  *s == '>'  ||  *s == '}')  &&  depth > 0  ) {
+			depth--;
+		}
+		else if(  *s == ','  &&  depth == 0  ) {
+			return true;
+		}
+	}
+	return false;
+}
+
+
+halthandle_t haltestelle_t::split_off( halthandle_t from, halthandle_t into, grund_t *clicked, const char *&error )
+{
+	error = NULL;
+	if(  !from.is_bound()  ||  clicked == NULL  ||  clicked->get_halt() != from  ) {
+		error = "This is no tile of the stop.";
+		return halthandle_t();
+	}
+	// the clicked tile and the tiles touching it of its kind
+	const uint8 kind = split_kind( clicked );
+	vector_tpl<grund_t *> move;
+	move.append( clicked );
+	for(  uint32 i=0;  i<move.get_count();  i++  ) {
+		const koord p = move[i]->get_pos().get_2d();
+		FOR( slist_tpl<tile_t>, const& t, from->get_tiles() ) {
+			grund_t *gr = t.grund;
+			const koord q = gr->get_pos().get_2d();
+			if(  !move.is_contained( gr )  &&  abs(p.x - q.x) <= 1  &&  abs(p.y - q.y) <= 1  ) {
+				const uint8 k = split_kind( gr );
+				if(  k == kind  ||  k == 0  ||  kind == 0  ) {
+					move.append( gr );
+				}
+			}
+		}
+	}
+	if(  move.get_count() >= from->get_tiles().get_count()  ) {
+		error = "These are all the tiles of the stop.";
+		return halthandle_t();
+	}
+
+	// the lines and lineless convoys of the stop, for the part that leaves
+	vector_tpl<linehandle_t> lines = from->registered_lines;
+	vector_tpl<convoihandle_t> convoys = from->registered_convoys;
+
+	// the name goes on the first tile: one without a marker (a marker's text would be the name)
+	for(  uint32 i=1;  i<move.get_count();  i++  ) {
+		if(  move[0]->find<label_t>()  &&  !move[i]->find<label_t>()  ) {
+			grund_t *t = move[0];
+			move[0] = move[i];
+			move[i] = t;
+		}
+	}
+	const bool fresh = !into.is_bound();
+	if(  fresh  ) {
+		into = haltestelle_t::create( move[0]->get_pos().get_2d(), from->get_owner() );
+	}
+	FOR( vector_tpl<grund_t *>, gr, move ) {
+		from->rem_grund( gr );
+		into->add_grund( gr );
+	}
+	into->recalc_station_type();
+	from->recalc_station_type();
+
+	FOR( vector_tpl<linehandle_t>, const line, lines ) {
+		FOR( minivec_tpl<schedule_entry_t>, const& e, line->get_schedule()->entries ) {
+			if(  get_halt( e.pos, line->get_owner() ) == into  ) {
+				into->add_line( line );
+				break;
+			}
+		}
+	}
+	FOR( vector_tpl<convoihandle_t>, const cnv, convoys ) {
+		FOR( minivec_tpl<schedule_entry_t>, const& e, cnv->get_schedule()->entries ) {
+			if(  get_halt( e.pos, cnv->get_owner() ) == into  ) {
+				into->add_convoy( cnv );
+				break;
+			}
+		}
+	}
+
+	if(  fresh  ) {
+		// the matching part of an "A / B" name: trains take the part with track numbers or without a comma, other
+		// stops the first "Town, Stop" part; the rest stays the old stop's name
+		char buf[512];
+		tstrncpy( buf, from->get_name(), lengthof(buf) );
+		const char *parts[16];
+		uint32 count = 0;
+		char *p = buf;
+		parts[count++] = p;
+		while(  count < lengthof(parts)  &&  (p = strstr( p, " / " )) != NULL  ) {
+			*p = 0;
+			p += 3;
+			parts[count++] = p;
+		}
+		if(  count >= 2  ) {
+			sint32 pick = -1;
+			for(  uint32 i=0;  i<count  &&  pick < 0;  i++  ) {
+				const bool tracks = strchr( parts[i], '<' ) != NULL;
+				const bool comma = has_plain_comma( parts[i] );
+				if(  kind == 3  ?  (tracks  ||  !comma)  :  comma  ) {
+					pick = i;
+				}
+			}
+			if(  pick < 0  ) {
+				pick = count - 1;
+			}
+			cbuffer_t rest;
+			for(  uint32 i=0;  i<count;  i++  ) {
+				if(  (sint32)i != pick  ) {
+					if(  rest.len() > 0  ) {
+						rest.append( " / " );
+					}
+					rest.append( parts[i] );
+				}
+			}
+			from->set_name( rest.get_str() );
+			into->set_name( parts[pick] );
+		}
+		else {
+			char *const n = into->create_name( move[0]->get_pos().get_2d(), "H" );
+			into->set_name( n );
+			free( n );
+		}
+		set_hand_link( from, into, 0, false );
+	}
+	welt->set_schedule_counter();
+	return into;
+}
+
+
+uint32 haltestelle_t::get_tile_distance( halthandle_t a, halthandle_t b )
+{
+	uint32 best = 0xFFFFFFFFu;
+	if(  !a.is_bound()  ||  !b.is_bound()  ) {
+		return best;
+	}
+	FOR( slist_tpl<tile_t>, const& i, a->get_tiles() ) {
+		const koord p = i.grund->get_pos().get_2d();
+		FOR( slist_tpl<tile_t>, const& j, b->get_tiles() ) {
+			const koord q = j.grund->get_pos().get_2d();
+			const uint32 d = (uint32)max( abs(p.x - q.x), abs(p.y - q.y) );
+			if(  d < best  ) {
+				best = d;
+			}
+		}
+	}
+	return best;
+}
+
+
+// a serves a line or lineless convoy that b does not
+static bool serves_other_schedules( const vector_tpl<linehandle_t> &la, const vector_tpl<convoihandle_t> &ca, const vector_tpl<linehandle_t> &lb, const vector_tpl<convoihandle_t> &cb )
+{
+	FOR( vector_tpl<linehandle_t>, const l, la ) {
+		if(  !lb.is_contained( l )  ) {
+			return true;
+		}
+	}
+	FOR( vector_tpl<convoihandle_t>, const c, ca ) {
+		if(  !cb.is_contained( c )  ) {
+			return true;
+		}
+	}
+	return false;
+}
+
+
+void haltestelle_t::add_automatic_walks()
+{
+	const sint32 r = welt->get_settings().get_walk_link_distance();
+	if(  r <= 0  ||  !get_pax_enabled()  ||  (registered_lines.empty()  &&  registered_convoys.empty())  ) {
+		return;
+	}
+	const player_t *const pub = welt->get_public_player();
+	static vector_tpl<halthandle_t> seen(32);
+	seen.clear();
+	FOR( slist_tpl<tile_t>, const& t, tiles ) {
+		const koord p = t.grund->get_pos().get_2d();
+		for(  sint32 dy=-r;  dy<=r;  dy++  ) {
+			for(  sint32 dx=-r;  dx<=r;  dx++  ) {
+				const koord k( p.x + dx, p.y + dy );
+				if(  !welt->is_within_limits( k )  ) {
+					continue;
+				}
+				const planquadrat_t *const plan = welt->access( k );
+				for(  uint32 b=0;  b<plan->get_boden_count();  b++  ) {
+					const grund_t *const gr = plan->get_boden_bei( b );
+					if(  !gr->is_halt()  ) {
+						continue;
+					}
+					const halthandle_t h = gr->get_halt();
+					if(  !h.is_bound()  ||  h == self  ||  seen.is_contained( h )  ) {
+						continue;
+					}
+					seen.append( h );
+					if(  !h->get_pax_enabled()  ||  (h->registered_lines.empty()  &&  h->registered_convoys.empty())  ) {
+						continue;
+					}
+					if(  h->get_owner() != owner  &&  h->get_owner() != pub  &&  owner != pub  ) {
+						continue;
+					}
+					if(  get_hand_link( h )  ) {
+						// a link by hand wins (also "No walk")
+						continue;
+					}
+					// two stops of the same lines (both sides of a street) gain nothing
+					if(  !serves_other_schedules( registered_lines, registered_convoys, h->registered_lines, h->registered_convoys )
+					  &&  !serves_other_schedules( h->registered_lines, h->registered_convoys, registered_lines, registered_convoys )  ) {
+						continue;
+					}
+					walks.append( walk_link_t( h, WALK_COST_MAX, false ) );
+				}
+			}
+		}
+	}
 }
 
 
@@ -1608,6 +2080,87 @@ uint8 haltestelle_t::current_marker = 0;
  */
 halthandle_t haltestelle_t::last_search_origin;
 uint8 haltestelle_t::last_search_ware_catg_idx = 255;
+/*
+ * Fork, walking links (documentation/fork-features/walking-links.md). Kinds of edge in a route search:
+ * a ride, a walk to a stop of the same 0-group (one place), a costed walk by hand, an automatic walk.
+ */
+#define WALK_RIDE (0)
+#define WALK_ZERO (1)
+#define WALK_HAND (2)
+#define WALK_AUTO (3)
+
+uint16 haltestelle_t::last_route_weight = 0;
+
+// state of the running search_route(), for relax_static()
+static uint16 sr_best_destination_weight;
+static uint16 sr_allocation_pointer;
+static uint16 sr_max_hops;
+static uint32 sr_overcrowded_nodes;
+
+/**
+ * Fork: reach 'to' from 'from' with weight total. A stop met for the first time at no better weight than the best
+ * destination so far stays open (stock closed it, so a cheaper way to it found later was lost). Stops reached
+ * through their 0-group are not queued (they are expanded with the stop that is), except destinations.
+ * @return true if the stop got this weight
+ */
+bool haltestelle_t::relax_static( halthandle_t from, halthandle_t to, uint16 total, uint8 walk_kind, bool to_is_transfer, uint8 ware_idx, bool no_routing_over_overcrowding )
+{
+	const halt_data_t fd = halt_data[ from.get_id() ];
+	const uint16 id = to.get_id();
+	halt_data_t &nd = halt_data[ id ];
+	const bool rode = fd.rode  ||  walk_kind == WALK_RIDE;
+	const bool auto_walk = fd.auto_walk  ||  walk_kind == WALK_AUTO;
+	const bool last_costly = walk_kind == WALK_RIDE ? false : ( fd.last_costly  ||  walk_kind >= WALK_HAND );
+	bool queue;
+
+	if(  markers[ id ] != current_marker  ) {
+		if(  !to_is_transfer  ||  sr_allocation_pointer >= sr_max_hops  ) {
+			// no transfer halt (or the search is full) -> closed
+			markers[ id ] = current_marker;
+			nd.best_weight = 0;
+			return false;
+		}
+		if(  total >= sr_best_destination_weight  ) {
+			return false;
+		}
+		markers[ id ] = current_marker;
+		nd.destination = 0;
+		queue = walk_kind != WALK_ZERO;
+		// fork: max_hops counts the stops met, not their improvements (else the improvements stock never made use it up)
+		sr_allocation_pointer++;
+	}
+	else {
+		if(  nd.best_weight == 0  ||  nd.depth == 0  ||  total >= nd.best_weight  ||  total >= sr_best_destination_weight  ) {
+			return false;
+		}
+		if(  nd.destination  &&  !rode  &&  auto_walk  ) {
+			// automatic walks only help a journey, they never make a trip of walking alone
+			return false;
+		}
+		queue = walk_kind != WALK_ZERO  ||  nd.destination;
+	}
+
+	const bool overcrowded = no_routing_over_overcrowding  &&  ( fd.overcrowded  ||  ( !nd.destination  &&  to->is_overcrowded( ware_idx ) ) );
+	nd.best_weight = total;
+	nd.depth       = fd.depth + 1u;
+	nd.transfer    = from;
+	nd.overcrowded = overcrowded;
+	nd.walks       = walk_kind == WALK_RIDE ? fd.walks : min( 15, fd.walks + 1 );
+	nd.walked      = walk_kind != WALK_RIDE;
+	nd.rode        = rode;
+	nd.auto_walk   = auto_walk;
+	nd.last_costly = last_costly;
+	if(  nd.destination  ) {
+		sr_best_destination_weight = total;
+	}
+	if(  queue  ) {
+		sr_overcrowded_nodes += overcrowded;
+		open_list.insert( route_node_t( to, nd.destination ? total : total + to->walk_key_bound ) );
+	}
+	return true;
+}
+
+
 /**
  * This routine tries to find a route for a good packet (ware)
  * it will be called for
@@ -1622,13 +2175,36 @@ uint8 haltestelle_t::last_search_ware_catg_idx = 255;
  * previous to target. Can be used to create passengers/mail back the
  * same route back
  *
- * if USE_ROUTE_SLIST_TPL is defined, the list template will be used.
- * However, this is about 50% slower.
+ * Fork, walking links: start and end stops count with their 0-groups; costed walks are edges. board (if given)
+ * gets the stop where the first ride boards; return_ware's ziel is that stop too (simcity starts there).
  */
-int haltestelle_t::search_route( const halthandle_t *const start_halts, const uint16 start_halt_count, const bool no_routing_over_overcrowding, ware_t &ware, ware_t *const return_ware )
+int haltestelle_t::search_route( const halthandle_t *const start_halts, const uint16 start_halt_count, const bool no_routing_over_overcrowding, ware_t &ware, ware_t *const return_ware, halthandle_t *board )
 {
 	const uint8 ware_catg_idx = ware.get_desc()->get_catg_index();
 	const uint8 ware_idx = ware.get_desc()->get_index();
+	if(  board  ) {
+		*board = halthandle_t();
+	}
+
+	// fork, walking links: the start halts and the stops of their 0-groups, with the start halt each belongs to
+	static vector_tpl<halthandle_t> starts(16);
+	static vector_tpl<halthandle_t> start_origin(16);
+	starts.clear();
+	start_origin.clear();
+	for(  uint16 s=0;  s<start_halt_count;  ++s  ) {
+		if(  !starts.is_contained( start_halts[s] )  ) {
+			starts.append( start_halts[s] );
+			start_origin.append( start_halts[s] );
+		}
+	}
+	for(  uint16 s=0;  s<start_halt_count;  ++s  ) {
+		FOR( vector_tpl<halthandle_t>, const m, start_halts[s]->walk_group ) {
+			if(  m.is_bound()  &&  m->is_enabled( ware_catg_idx )  &&  !starts.is_contained( m )  ) {
+				starts.append( m );
+				start_origin.append( start_halts[s] );
+			}
+		}
+	}
 
 	// since also the factory halt list is added to the ground, we can use just this ...
 	const planquadrat_t *const plan = welt->access( ware.get_zielpos() );
@@ -1644,34 +2220,48 @@ int haltestelle_t::search_route( const halthandle_t *const start_halts, const ui
 	bool end_conn_comp_undefined = false;
 
 	for( uint32 h=0;  h<plan->get_haltlist_count();  ++h ) {
-		halthandle_t halt = halt_list[h];
 		if(  plan->is_serving( h, ware_catg_idx )  ) {
-			// check if this is present in the list of start halts
-			for(  uint16 s=0;  s<start_halt_count;  ++s  ) {
-				if(  halt==start_halts[s]  ) {
-					// destination halt is also a start halt -> within walking distance
-					ware.set_ziel( start_halts[s] );
-					ware.set_zwischenziel( halthandle_t() );
-					if(  return_ware  ) {
-						return_ware->set_ziel( start_halts[s] );
-						return_ware->set_zwischenziel( halthandle_t() );
-					}
-					return ROUTE_WALK;
-				}
+			end_halts.append_unique( halt_list[h] );
+		}
+	}
+	// fork, walking links: the stops of the end halts' 0-groups are as good as the end halts
+	const uint32 serving_count = end_halts.get_count();
+	for(  uint32 e=0;  e<serving_count;  ++e  ) {
+		FOR( vector_tpl<halthandle_t>, const m, end_halts[e]->walk_group ) {
+			if(  m.is_bound()  &&  m->is_enabled( ware_catg_idx )  ) {
+				end_halts.append_unique( m );
 			}
-			end_halts.append(halt);
+		}
+	}
+	for(  uint32 e=0;  e<end_halts.get_count();  ++e  ) {
+		const halthandle_t halt = end_halts[e];
+		// check if this is present in the list of start halts
+		for(  uint32 s=0;  s<starts.get_count();  ++s  ) {
+			if(  halt==starts[s]  ) {
+				// destination halt is also a start halt -> within walking distance
+				ware.set_ziel( starts[s] );
+				ware.set_zwischenziel( halthandle_t() );
+				if(  return_ware  ) {
+					return_ware->set_ziel( start_origin[s] );
+					return_ware->set_zwischenziel( halthandle_t() );
+				}
+				if(  board  ) {
+					*board = start_origin[s];
+				}
+				return ROUTE_WALK;
+			}
+		}
 
-			// check connected component of target halt
-			uint16 endhalt_conn_comp = halt->all_links[ware_catg_idx].catg_connected_component;
-			if (endhalt_conn_comp == UNDECIDED_CONNECTED_COMPONENT) {
-				// undefined: all start halts are probably connected to this target
-				end_conn_comp_undefined = true;
-			}
-			else {
-				// store connected component
-				if (!end_conn_comp_undefined) {
-					end_conn_comp.append_unique( endhalt_conn_comp );
-				}
+		// check connected component of target halt
+		uint16 endhalt_conn_comp = halt->all_links[ware_catg_idx].catg_connected_component;
+		if (endhalt_conn_comp == UNDECIDED_CONNECTED_COMPONENT) {
+			// undefined: all start halts are probably connected to this target
+			end_conn_comp_undefined = true;
+		}
+		else {
+			// store connected component
+			if (!end_conn_comp_undefined) {
+				end_conn_comp.append_unique( endhalt_conn_comp );
 			}
 		}
 	}
@@ -1706,16 +2296,16 @@ int haltestelle_t::search_route( const halthandle_t *const start_halts, const ui
 	}
 
 	uint16 const max_transfers = welt->get_settings().get_max_transfers();
-	uint16 const max_hops      = welt->get_settings().get_max_hops();
-	uint16 allocation_pointer = 0;
-	uint16 best_destination_weight = 65535u; // best weight among all destinations
+	sr_max_hops = welt->get_settings().get_max_hops();
+	sr_allocation_pointer = 0;
+	sr_best_destination_weight = 65535u; // best weight among all destinations
+	sr_overcrowded_nodes = 0;
 
 	open_list.clear();
 
-	uint32 overcrowded_nodes = 0;
 	// initialise the origin node(s)
-	for(  ;  allocation_pointer<start_halt_count;  ++allocation_pointer  ) {
-		halthandle_t start_halt = start_halts[allocation_pointer];
+	for(  uint32 s=0;  s<starts.get_count();  ++s, ++sr_allocation_pointer  ) {
+		halthandle_t start_halt = starts[s];
 
 		uint16 start_conn_comp = start_halt->all_links[ware_catg_idx].catg_connected_component;
 
@@ -1731,14 +2321,20 @@ int haltestelle_t::search_route( const halthandle_t *const start_halts, const ui
 		start_data.depth       = 0;
 		start_data.overcrowded = false; // start halt overcrowding is handled by routines calling this one
 		start_data.transfer    = halthandle_t();
+		start_data.walks       = 0;
+		start_data.walked      = false;
+		start_data.rode        = false;
+		start_data.auto_walk   = false;
+		start_data.last_costly = false;
 
 		markers[ start_halt.get_id() ] = current_marker;
 	}
 
 	// here the normal routing with overcrowded stops is done
+	static vector_tpl<halthandle_t> members(8);
 	while (!open_list.empty())
 	{
-		if(  overcrowded_nodes == open_list.get_count()  ) {
+		if(  sr_overcrowded_nodes == open_list.get_count()  ) {
 			// all unexplored routes go over overcrowded stations
 			return ROUTE_OVERCROWDED;
 		}
@@ -1750,39 +2346,73 @@ int haltestelle_t::search_route( const halthandle_t *const start_halts, const ui
 
 		const uint16 current_halt_id = current_node.halt.get_id();
 		halt_data_t & current_halt_data = halt_data[ current_halt_id ];
-		overcrowded_nodes -= current_halt_data.overcrowded;
+		sr_overcrowded_nodes -= current_halt_data.overcrowded;
 
 		if(  current_halt_data.destination  ) {
-			// destination found
-			ware.set_ziel( current_node.halt );
-			assert(current_halt_data.transfer.get_id() != 0);
-			if(  return_ware  ) {
-				// next transfer for the reverse route
-				// if the end halt and its connections contain more than one transfer halt then
-				// the transfer halt may not be the last transfer of the forward route
-				// (the re-routing will happen in haltestelle_t::fetch_goods)
-				return_ware->set_zwischenziel(current_halt_data.transfer);
-				// count the connected transfer halts (including end halt)
-				uint8 t = current_node.halt->is_transfer(ware_catg_idx);
-				FOR(vector_tpl<connection_t>, const& i, current_node.halt->all_links[ware_catg_idx].connections) {
-					if (t > 1) {
-						break;
-					}
-					t += i.halt.is_bound() && i.is_transfer;
+			// destination found: back-track the way (the start halts have depth 0)
+			static vector_tpl<halthandle_t> path(16);
+			path.clear();
+			halthandle_t h = current_node.halt;
+			for(  uint32 guard=0;  guard<4096;  guard++  ) {
+				path.insert_at( 0, h );
+				if(  halt_data[ h.get_id() ].depth == 0  ||  !halt_data[ h.get_id() ].transfer.is_bound()  ) {
+					break;
 				}
-				return_ware->set_zwischenziel(  t<=1  ?  current_halt_data.transfer  : halthandle_t());
+				h = halt_data[ h.get_id() ].transfer;
 			}
-			// find the next transfer
-			halthandle_t transfer_halt = current_node.halt;
-			while(  halt_data[ transfer_halt.get_id() ].depth > 1   ) {
-				transfer_halt = halt_data[ transfer_halt.get_id() ].transfer;
+			const uint32 k = path.get_count() - 1;
+			// the walks before the first ride end at the stop where the first ride boards
+			uint32 j = 0;
+			while(  j < k  &&  halt_data[ path[j+1].get_id() ].walked  ) {
+				j++;
 			}
-			ware.set_zwischenziel(transfer_halt);
+			if(  j == k  ) {
+				// walks only (0 links or links by hand): the passengers walk
+				ware.set_ziel( current_node.halt );
+				ware.set_zwischenziel( halthandle_t() );
+				if(  return_ware  ) {
+					return_ware->set_ziel( path[0] );
+					return_ware->set_zwischenziel( halthandle_t() );
+				}
+				if(  board  ) {
+					*board = path[0];
+				}
+				return ROUTE_WALK;
+			}
+			ware.set_ziel( current_node.halt );
+			ware.set_zwischenziel( path[j+1] );
+			if(  board  ) {
+				*board = path[j];
+			}
 			if(  return_ware  ) {
-				// return ware's destination halt is the start halt of the forward trip
-				assert( halt_data[ transfer_halt.get_id() ].transfer.get_id() );
-				return_ware->set_ziel( halt_data[ transfer_halt.get_id() ].transfer );
+				// return ware's destination halt is where the forward trip boards
+				return_ware->set_ziel( path[j] );
+				if(  current_halt_data.walked  ) {
+					// the forward trip walks after its last ride: the return trip walks there first, so its next stop is
+					// where the last ride started (not one of our connections: the caller searches from here)
+					uint32 i = k;
+					while(  i > j+1  &&  halt_data[ path[i].get_id() ].walked  ) {
+						i--;
+					}
+					return_ware->set_zwischenziel( path[i-1] );
+				}
+				else {
+					// next transfer for the reverse route
+					// if the end halt and its connections contain more than one transfer halt then
+					// the transfer halt may not be the last transfer of the forward route
+					// (the re-routing will happen in haltestelle_t::fetch_goods)
+					// count the connected transfer halts (including end halt)
+					uint8 t = current_node.halt->is_transfer(ware_catg_idx);
+					FOR(vector_tpl<connection_t>, const& i, current_node.halt->all_links[ware_catg_idx].connections) {
+						if (t > 1) {
+							break;
+						}
+						t += i.halt.is_bound() && i.is_transfer;
+					}
+					return_ware->set_zwischenziel(  t<=1  ?  current_halt_data.transfer  : halthandle_t());
+				}
 			}
+			last_route_weight = current_halt_data.best_weight - 1;
 			return current_halt_data.overcrowded ? ROUTE_OVERCROWDED : ROUTE_OK;
 		}
 
@@ -1792,92 +2422,69 @@ int haltestelle_t::search_route( const halthandle_t *const start_halts, const ui
 			continue;
 		}
 
-		if(  current_halt_data.depth > max_transfers  ) {
+		if(  current_halt_data.depth - current_halt_data.walks > max_transfers  ) {
 			// maximum transfer limit is reached -> do not add reachable halts to open list
 			continue;
 		}
 
-		FOR(vector_tpl<connection_t>, const& current_conn, current_node.halt->all_links[ware_catg_idx].connections) {
+		// fork, walking links: the stops of the 0-group reached at this weight are one place with this stop
+		members.clear();
+		members.append( current_node.halt );
+		FOR( vector_tpl<halthandle_t>, const m, current_node.halt->walk_group ) {
+			if(  m.is_bound()  &&  markers[ m.get_id() ] == current_marker  ) {
+				const halt_data_t &md = halt_data[ m.get_id() ];
+				if(  md.best_weight == current_halt_data.best_weight  &&  !md.destination  ) {
+					members.append( m );
+				}
+			}
+		}
 
-			// halt may have been deleted or joined => test if still valid
-			if(  !current_conn.halt.is_bound()  ) {
-				// removal seems better though ...
+		FOR( vector_tpl<halthandle_t>, const member, members ) {
+			const halt_data_t md = halt_data[ member.get_id() ];
+			// start halts carry 65535 while open; their rides start at 1 (a 0 walk would wrap otherwise)
+			const uint16 base = md.depth == 0 ? 1u : md.best_weight;
+
+			FOR(vector_tpl<connection_t>, const& current_conn, member->all_links[ware_catg_idx].connections) {
+				// halt may have been deleted or joined => test if still valid
+				if(  !current_conn.halt.is_bound()  ) {
+					continue;
+				}
+				const uint16 total = base + current_conn.weight;
+				if(  relax_static( member, current_conn.halt, total, WALK_RIDE, current_conn.is_transfer, ware_idx, no_routing_over_overcrowding )  ) {
+					FOR( vector_tpl<halthandle_t>, const m, current_conn.halt->walk_group ) {
+						if(  m.is_bound()  &&  m->is_enabled( ware_catg_idx )  ) {
+							relax_static( current_conn.halt, m, total, WALK_ZERO, true, ware_idx, no_routing_over_overcrowding );
+						}
+					}
+				}
+			}
+			if(  md.last_costly  ) {
+				// two costed walks never follow each other
 				continue;
 			}
-
-			// since these are pre-calculated, they should be always pointing to a valid ground
-			// (if not, we were just under construction, and will be fine after 16 steps)
-			const uint16 reachable_halt_id = current_conn.halt.get_id();
-
-			if(  markers[ reachable_halt_id ]!=current_marker  ) {
-				// Case : not processed before
-
-				// indicate that this halt has been processed
-				markers[ reachable_halt_id ] = current_marker;
-
-				if(  current_conn.halt.is_bound()  &&  current_conn.is_transfer  &&  allocation_pointer<max_hops  ) {
-					// Case : transfer halt
-					const uint16 total_weight = current_halt_data.best_weight + current_conn.weight;
-
-					if(  total_weight < best_destination_weight  ) {
-						const bool overcrowded_transfer = no_routing_over_overcrowding  &&  ( current_halt_data.overcrowded  ||  current_conn.halt->is_overcrowded( ware_idx ) );
-
-						halt_data[ reachable_halt_id ].best_weight = total_weight;
-						halt_data[ reachable_halt_id ].destination = 0;
-						halt_data[ reachable_halt_id ].depth       = current_halt_data.depth + 1u;
-						halt_data[ reachable_halt_id ].transfer    = current_node.halt;
-						halt_data[ reachable_halt_id ].overcrowded = overcrowded_transfer;
-						overcrowded_nodes                         += overcrowded_transfer;
-
-						allocation_pointer++;
-						// as the next halt is not a destination add WEIGHT_MIN
-						open_list.insert( route_node_t(current_conn.halt, total_weight + WEIGHT_MIN) );
-					}
-					else {
-						// Case: non-optimal transfer halt -> put in closed list
-						halt_data[ reachable_halt_id ].best_weight = 0;
+			FOR( vector_tpl<walk_link_t>, const& w, member->walks ) {
+				if(  !w.halt.is_bound()  ||  !walk_carries( w, ware_catg_idx )  ||  !w.halt->is_enabled( ware_catg_idx )  ) {
+					continue;
+				}
+				if(  !w.by_hand  &&  !md.rode  &&  markers[ w.halt.get_id() ] == current_marker  &&  halt_data[ w.halt.get_id() ].destination  ) {
+					// automatic walks only help a journey
+					continue;
+				}
+				const uint16 total = base + w.cost;
+				if(  relax_static( member, w.halt, total, w.by_hand ? WALK_HAND : WALK_AUTO, true, ware_idx, no_routing_over_overcrowding )  ) {
+					FOR( vector_tpl<halthandle_t>, const m, w.halt->walk_group ) {
+						if(  m.is_bound()  &&  m->is_enabled( ware_catg_idx )  ) {
+							relax_static( w.halt, m, total, WALK_ZERO, true, ware_idx, no_routing_over_overcrowding );
+						}
 					}
 				}
-				else {
-					// Case: halt is removed / no transfer halt -> put in closed list
-					halt_data[ reachable_halt_id ].best_weight = 0;
-				}
+			}
+		}
 
-			} // if not processed before
-			else if(  halt_data[ reachable_halt_id ].best_weight!=0  &&  halt_data[ reachable_halt_id ].depth>0) {
-				// Case : processed before but not in closed list : that is, in open list
-				//        --> can only be destination halt or transfer halt
-				//        or start halt (filter the latter out with the condition depth>0)
-
-				uint16 total_weight = current_halt_data.best_weight + current_conn.weight;
-
-				if(  total_weight<halt_data[ reachable_halt_id ].best_weight  &&  total_weight<best_destination_weight  &&  allocation_pointer<max_hops  ) {
-					// new weight is lower than lowest weight --> create new node and update halt data
-					const bool overcrowded_transfer = no_routing_over_overcrowding  &&  ( current_halt_data.overcrowded  ||  ( !halt_data[reachable_halt_id].destination  &&  current_conn.halt->is_overcrowded( ware_idx ) ) );
-
-					halt_data[ reachable_halt_id ].best_weight = total_weight;
-					// no need to update destination, as halt nature (as destination or transfer) will not change
-					halt_data[ reachable_halt_id ].depth       = current_halt_data.depth + 1u;
-					halt_data[ reachable_halt_id ].transfer    = current_node.halt;
-					halt_data[ reachable_halt_id ].overcrowded = overcrowded_transfer;
-					overcrowded_nodes                         += overcrowded_transfer;
-
-					if(  halt_data[reachable_halt_id].destination  ) {
-						best_destination_weight = total_weight;
-					}
-					else {
-						// as the next halt is not a destination add WEIGHT_MIN
-						total_weight += WEIGHT_MIN;
-					}
-
-					allocation_pointer++;
-					open_list.insert( route_node_t(current_conn.halt, total_weight) );
-				}
-			} // else if not in closed list
-		} // for each connection entry
-
-		// indicate that the current halt is in closed list
-		current_halt_data.best_weight = 0;
+		// indicate that the current halt (and its group) is in closed list
+		FOR( vector_tpl<halthandle_t>, const member, members ) {
+			halt_data[ member.get_id() ].best_weight = 0;
+		}
 	}
 
 	// if the loop ends, nothing was found
@@ -1891,7 +2498,60 @@ int haltestelle_t::search_route( const halthandle_t *const start_halts, const ui
 }
 
 
-void haltestelle_t::search_route_resumable(  ware_t &ware   )
+// state of the running search_route_resumable(), for relax_resumable()
+static uint16 rs_allocation_pointer;
+static uint16 rs_max_hops;
+
+/**
+ * Fork: reach 'to' from 'from' in the resumable search (a plain Dijkstra). transfer is the first stop where a ride
+ * ends, board the stop where it boards (the start, or a stop the packet walks to first).
+ * @return true if the stop got this weight
+ */
+bool haltestelle_t::relax_resumable( halthandle_t from, halthandle_t to, uint16 total, uint8 walk_kind, bool to_is_transfer )
+{
+	const halt_data_t fd = halt_data[ from.get_id() ];
+	const uint16 id = to.get_id();
+	halt_data_t &nd = halt_data[ id ];
+	const bool ride = walk_kind == WALK_RIDE;
+	const bool started = fd.transfer.is_bound();
+
+	if(  !to.is_bound()  ) {
+		// Case: halt removed -> make sure we never visit it again
+		markers[ id ] = current_marker;
+		nd.best_weight = 0;
+		return false;
+	}
+	bool fresh = markers[ id ] != current_marker;
+	if(  !fresh  &&  total >= nd.best_weight  ) {
+		return false;
+	}
+	if(  fresh  ) {
+		markers[ id ] = current_marker;
+		nd.destination = false; // reset necessary if this was set by search_route
+	}
+	nd.best_weight = total;
+	nd.transfer    = ride ? ( started ? fd.transfer : to ) : fd.transfer;
+	nd.board       = started ? fd.board : ( ride ? from : to );
+	nd.walks       = ride ? fd.walks : min( 15, fd.walks + 1 );
+	nd.walked      = !ride;
+	nd.last_costly = ride ? false : ( fd.last_costly  ||  walk_kind >= WALK_HAND );
+	if(  fresh  ) {
+		nd.depth = fd.depth + 1u;
+		if(  to_is_transfer  &&  rs_allocation_pointer<rs_max_hops  ) {
+			rs_allocation_pointer++;
+			open_list.insert( route_node_t( to, total ) );
+		}
+	}
+	else if(  ( nd.destination  ||  to_is_transfer )  &&  rs_allocation_pointer<rs_max_hops  ) {
+		nd.depth = fd.depth + 1u;
+		rs_allocation_pointer++;
+		open_list.insert( route_node_t( to, total ) );
+	}
+	return true;
+}
+
+
+halthandle_t haltestelle_t::search_route_resumable(  ware_t &ware   )
 {
 	const uint8 ware_catg_idx = ware.get_desc()->get_catg_index();
 
@@ -1915,6 +2575,7 @@ void haltestelle_t::search_route_resumable(  ware_t &ware   )
 	dest_indices.clear();
 
 	uint16 best_destination_weight = 65535u;
+	halthandle_t best_board = self;
 
 	// reset next transfer and destination halt to null -> if they remain null after search, no route can be found
 	ware.set_ziel( halthandle_t() );
@@ -1923,23 +2584,40 @@ void haltestelle_t::search_route_resumable(  ware_t &ware   )
 	const planquadrat_t *const plan = welt->access( ware.get_zielpos() );
 	const halthandle_t *const halt_list = plan->get_haltlist();
 
-	// check halt list for presence of current halt
+	// check halt list for presence of current halt (fork: or a stop of its 0-group)
 	for( uint8 h = 0;  h<plan->get_haltlist_count(); ++h  ) {
-		if (halt_list[h] == self  &&  (!plan->is_far_entry( h )  ||  plan->is_serving( h, ware_catg_idx ))) {
+		if(  (halt_list[h] == self  ||  walk_group.is_contained( halt_list[h] ))  &&  (!plan->is_far_entry( h )  ||  plan->is_serving( h, ware_catg_idx ))  &&  halt_list[h]->is_enabled( ware_catg_idx )  ) {
 			// a destination halt is the same as the current halt -> no route searching is necessary
 			ware.set_ziel( self );
-			return;
+			return self;
+		}
+	}
+
+	// the destination halts and (fork) the stops of their 0-groups
+	static vector_tpl<halthandle_t> dests(16);
+	dests.clear();
+	for( uint8 h=0;  h<plan->get_haltlist_count();  ++h ) {
+		if(  plan->is_serving( h, ware_catg_idx )  ) {
+			dests.append_unique( halt_list[h] );
+		}
+	}
+	const uint32 serving_count = dests.get_count();
+	for(  uint32 e=0;  e<serving_count;  ++e  ) {
+		FOR( vector_tpl<halthandle_t>, const m, dests[e]->walk_group ) {
+			if(  m.is_bound()  &&  m->is_enabled( ware_catg_idx )  ) {
+				dests.append_unique( m );
+			}
 		}
 	}
 
 	// check explored connection
 	if (resume_search) {
-		for( uint8 h=0;  h<plan->get_haltlist_count();  ++h  ) {
-			const halthandle_t halt = halt_list[h];
-			if (markers[ halt.get_id() ]==current_marker  &&  halt_data[ halt.get_id() ].best_weight < best_destination_weight  &&  plan->is_serving( h, ware_catg_idx )) {
+		FOR( vector_tpl<halthandle_t>, const halt, dests ) {
+			if (markers[ halt.get_id() ]==current_marker  &&  halt_data[ halt.get_id() ].best_weight < best_destination_weight) {
 				best_destination_weight = halt_data[ halt.get_id() ].best_weight;
 				ware.set_ziel( halt );
 				ware.set_zwischenziel( halt_data[ halt.get_id() ].transfer );
+				best_board = halt_data[ halt.get_id() ].board;
 			}
 		}
 		// for all halts with halt_data.weight < explored_weight one of the best routes is found
@@ -1949,50 +2627,45 @@ void haltestelle_t::search_route_resumable(  ware_t &ware   )
 			// we explored best route to this destination in last run
 			// (any other not yet explored connection will have larger weight)
 			// no need to search route for this ware
-			return;
+			return best_board.is_bound() ? best_board : self;
 		}
 	}
 	// we start in this connected component
 	uint16 const conn_comp = all_links[ ware_catg_idx ].catg_connected_component;
 
 	// find suitable destination halt(s), if any
-	for( uint8 h=0;  h<plan->get_haltlist_count();  ++h  ) {
-		const halthandle_t halt = halt_list[h];
-		if(  plan->is_serving( h, ware_catg_idx )  ) {
-
-			// test for connected component
-			uint16 const dest_comp = halt->all_links[ ware_catg_idx ].catg_connected_component;
-			if (dest_comp != UNDECIDED_CONNECTED_COMPONENT  &&  conn_comp != UNDECIDED_CONNECTED_COMPONENT  &&  conn_comp != dest_comp) {
-				continue;
-			}
-
-			// initialisations for destination halts => save some checking inside search loop
-			if(  markers[ halt.get_id() ]!=current_marker  ) {
-				// first time -> initialise marker and all halt data
-				markers[ halt.get_id() ] = current_marker;
-				halt_data[ halt.get_id() ].best_weight = 65535u;
-				halt_data[ halt.get_id() ].destination = true;
-			}
-			else {
-				// initialised before -> only update destination bit set
-				halt_data[ halt.get_id() ].destination = true;
-			}
-			dest_indices.append(halt.get_id());
+	FOR( vector_tpl<halthandle_t>, const halt, dests ) {
+		// test for connected component
+		uint16 const dest_comp = halt->all_links[ ware_catg_idx ].catg_connected_component;
+		if (dest_comp != UNDECIDED_CONNECTED_COMPONENT  &&  conn_comp != UNDECIDED_CONNECTED_COMPONENT  &&  conn_comp != dest_comp) {
+			continue;
 		}
+
+		// initialisations for destination halts => save some checking inside search loop
+		if(  markers[ halt.get_id() ]!=current_marker  ) {
+			// first time -> initialise marker and all halt data
+			markers[ halt.get_id() ] = current_marker;
+			halt_data[ halt.get_id() ].best_weight = 65535u;
+			halt_data[ halt.get_id() ].destination = true;
+		}
+		else {
+			// initialised before -> only update destination bit set
+			halt_data[ halt.get_id() ].destination = true;
+		}
+		dest_indices.append(halt.get_id());
 	}
 
 	if(  dest_indices.empty()  ) {
 		// no destination halt found or current halt is the same as (all) the destination halt(s)
-		return;
+		return self;
 	}
 
 	uint16 const max_transfers = welt->get_settings().get_max_transfers();
-	uint16 const max_hops      = welt->get_settings().get_max_hops();
+	rs_max_hops = welt->get_settings().get_max_hops();
 
-	static uint16 allocation_pointer;
 	if (!resume_search) {
 		// initialise the origin node
-		allocation_pointer = 1u;
+		rs_allocation_pointer = 1u;
 		open_list.insert( route_node_t(self, 0) );
 
 		halt_data_t & start_data = halt_data[ self.get_id() ];
@@ -2000,8 +2673,19 @@ void haltestelle_t::search_route_resumable(  ware_t &ware   )
 		start_data.destination = 0;
 		start_data.depth       = 0;
 		start_data.transfer    = halthandle_t();
+		start_data.board       = self;
+		start_data.walks       = 0;
+		start_data.walked      = false;
+		start_data.last_costly = false;
 
 		markers[ self.get_id() ] = current_marker;
+
+		// fork, walking links: the stops of our 0-group are here too
+		FOR( vector_tpl<halthandle_t>, const m, walk_group ) {
+			if(  m.is_bound()  &&  m->is_enabled( ware_catg_idx )  ) {
+				relax_resumable( self, m, 0, WALK_ZERO, true );
+			}
+		}
 	}
 
 	while(  !open_list.empty()  ) {
@@ -2035,6 +2719,7 @@ void haltestelle_t::search_route_resumable(  ware_t &ware   )
 			// destination found
 			ware.set_ziel( current_node.halt );
 			ware.set_zwischenziel( current_halt_data.transfer );
+			best_board = current_halt_data.board;
 			// update best_destination_weight to leave loop due to first check above
 			best_destination_weight = current_weight;
 			// if this destination halt is not a transfer halt -> do not proceed to process its reachable halt(s)
@@ -2048,57 +2733,36 @@ void haltestelle_t::search_route_resumable(  ware_t &ware   )
 			continue;
 		}
 
-		if(  current_halt_data.depth > max_transfers  ) {
+		if(  current_halt_data.depth - current_halt_data.walks > max_transfers  ) {
 			// maximum transfer limit is reached -> do not add reachable halts to open list
 			continue;
 		}
 
 		FOR(vector_tpl<connection_t>, const& current_conn, current_node.halt->all_links[ware_catg_idx].connections) {
-			const uint16 reachable_halt_id = current_conn.halt.get_id();
-
 			const uint16 total_weight = current_weight + current_conn.weight;
-
-			if(  !current_conn.halt.is_bound()  ) {
-				// Case: halt removed -> make sure we never visit it again
-				markers[ reachable_halt_id ] = current_marker;
-				halt_data[ reachable_halt_id ].best_weight = 0;
-			}
-			else if(  markers[ reachable_halt_id ]!=current_marker  ) {
-				// Case : not processed before and not destination
-
-				// indicate that this halt has been processed
-				markers[ reachable_halt_id ] = current_marker;
-
-				// update data
-				halt_data[ reachable_halt_id ].best_weight = total_weight;
-				halt_data[ reachable_halt_id ].destination = false; // reset necessary if this was set by search_route
-				halt_data[ reachable_halt_id ].depth       = current_halt_data.depth + 1u;
-				halt_data[ reachable_halt_id ].transfer    = current_halt_data.transfer.get_id() ? current_halt_data.transfer : current_conn.halt;
-
-				if(  current_conn.is_transfer  &&  allocation_pointer<max_hops  ) {
-					// Case : transfer halt
-					allocation_pointer++;
-					open_list.insert( route_node_t(current_conn.halt, total_weight) );
-				}
-			} // if not processed before
-			else {
-				// Case : processed before (or destination halt)
-				//        -> need to check whether we can reach it with smaller weight
-				if(  total_weight<halt_data[ reachable_halt_id ].best_weight  ) {
-					// new weight is lower than lowest weight --> update halt data
-
-					halt_data[ reachable_halt_id ].best_weight = total_weight;
-					halt_data[ reachable_halt_id ].transfer    = current_halt_data.transfer.get_id() ? current_halt_data.transfer : current_conn.halt;
-
-					// for transfer/destination nodes create new node
-					if ( (halt_data[ reachable_halt_id ].destination  ||  current_conn.is_transfer )  &&  allocation_pointer<max_hops ) {
-						halt_data[ reachable_halt_id ].depth = current_halt_data.depth + 1u;
-						allocation_pointer++;
-						open_list.insert( route_node_t(current_conn.halt, total_weight) );
+			if(  relax_resumable( current_node.halt, current_conn.halt, total_weight, WALK_RIDE, current_conn.is_transfer )  ) {
+				FOR( vector_tpl<halthandle_t>, const m, current_conn.halt->walk_group ) {
+					if(  m.is_bound()  &&  m->is_enabled( ware_catg_idx )  ) {
+						relax_resumable( current_conn.halt, m, total_weight, WALK_ZERO, true );
 					}
 				}
-			} // else processed before
-		} // for each connection entry
+			}
+		}
+		if(  !current_halt_data.last_costly  ) {
+			FOR( vector_tpl<walk_link_t>, const& w, current_node.halt->walks ) {
+				if(  !w.halt.is_bound()  ||  !walk_carries( w, ware_catg_idx )  ||  !w.halt->is_enabled( ware_catg_idx )  ) {
+					continue;
+				}
+				const uint16 total_weight = current_weight + w.cost;
+				if(  relax_resumable( current_node.halt, w.halt, total_weight, w.by_hand ? WALK_HAND : WALK_AUTO, true )  ) {
+					FOR( vector_tpl<halthandle_t>, const m, w.halt->walk_group ) {
+						if(  m.is_bound()  &&  m->is_enabled( ware_catg_idx )  ) {
+							relax_resumable( w.halt, m, total_weight, WALK_ZERO, true );
+						}
+					}
+				}
+			}
+		}
 	}
 
 	// clear destinations since we may want to do another search with the same current_marker
@@ -2109,8 +2773,8 @@ void haltestelle_t::search_route_resumable(  ware_t &ware   )
 			--markers[i];
 		}
 	}
+	return ware.get_ziel().is_bound()  &&  best_board.is_bound() ? best_board : self;
 }
-
 
 /**
  * Found route and station uncrowded
@@ -2467,10 +3131,28 @@ void haltestelle_t::fetch_goods( slist_tpl<ware_t> &load, const goods_desc_t *go
 
 					// goods without route -> returning passengers/mail
 					if(  !tmp.get_zwischenziel().is_bound()  ) {
-						search_route_resumable(tmp);
+						const halthandle_t board = search_route_resumable(tmp);
 						if (!tmp.get_ziel().is_bound()) {
 							// no route anymore
 							tmp.menge = 0;
+							continue;
+						}
+						if(  !tmp.get_zwischenziel().is_bound()  ) {
+							// fork, walking links: there already, or they walk there
+							if(  tmp.to_factory  ) {
+								liefere_an_fabrik( tmp );
+							}
+							tmp.menge = 0;
+							resort_freight_info = true;
+							continue;
+						}
+						if(  board != self  ) {
+							// fork, walking links: they walk to the stop where their ride boards; the empty entry
+							// stays for joining (as after loading), but not with a next stop only that stop serves
+							board->take_walker( tmp );
+							tmp.set_zwischenziel( halthandle_t() );
+							tmp.menge = 0;
+							resort_freight_info = true;
 							continue;
 						}
 					}
@@ -2661,7 +3343,8 @@ void haltestelle_t::add_ware_to_halt(ware_t ware)
  */
 uint32 haltestelle_t::starte_mit_route(ware_t ware)
 {
-	if(ware.get_ziel()==self) {
+	// fork, walking links: a walk to the destination within our 0-group (search_route said ROUTE_WALK) is there too
+	if(ware.get_ziel()==self  ||  (!ware.get_zwischenziel().is_bound()  &&  ware.get_ziel().is_bound()  &&  walk_group.is_contained( ware.get_ziel() ))) {
 		if(  ware.to_factory  ) {
 			// muss an factory geliefert werden
 			liefere_an_fabrik(ware);
@@ -2677,6 +3360,16 @@ uint32 haltestelle_t::starte_mit_route(ware_t ware)
 			// no route found?
 			dbg->error("haltestelle_t::starte_mit_route()","no route found!");
 			return ware.menge;
+		}
+	}
+
+	// fork, walking links: a route that boards at a stop of our 0-group (search_route started there)
+	if(  ware.get_zwischenziel().is_bound()  &&  !can_leave_for( ware )  ) {
+		FOR( vector_tpl<halthandle_t>, const m, walk_group ) {
+			if(  m.is_bound()  &&  m->is_enabled( ware.get_desc() )  &&  m->can_leave_for( ware )  ) {
+				m->take_walker( ware );
+				return ware.menge;
+			}
 		}
 	}
 
@@ -2702,8 +3395,8 @@ dbg->warning("haltestelle_t::liefere_an()","%d %s delivered to %s have no longer
 		return ware.menge;
 	}
 
-	// did we arrived?
-	if(  welt->access(ware.get_zielpos())->is_connected(self, ware.get_desc()->get_catg_index())  ) {
+	// did we arrived? (fork, walking links: a stop of our 0-group counts)
+	if(  reaches_target( ware )  ) {
 		if(  ware.to_factory  ) {
 			// muss an factory geliefert werden
 			liefere_an_fabrik(ware);
@@ -2732,10 +3425,22 @@ dbg->warning("haltestelle_t::liefere_an()","%d %s delivered to %s have no longer
 	// not near enough => we need to do a re-routing
 	halthandle_t old_target = ware.get_ziel();
 
-	search_route_resumable(ware);
+	const halthandle_t board = search_route_resumable(ware);
 	if (!ware.get_ziel().is_bound()) {
 		// target halt no longer there => delete and remove from fab in transit
 		fabrik_t::update_transit( &ware, false );
+		return ware.menge;
+	}
+	if(  !ware.get_zwischenziel().is_bound()  ) {
+		// fork, walking links: they walk to their destination
+		if(  ware.to_factory  ) {
+			liefere_an_fabrik(ware);
+		}
+		return ware.menge;
+	}
+	if(  board != self  ) {
+		// fork, walking links: they walk to the stop where their next ride boards
+		board->take_walker( ware );
 		return ware.menge;
 	}
 	// try to join with existing freight only if target has changed
@@ -2953,9 +3658,18 @@ void haltestelle_t::merge_halt( halthandle_t halt_merged )
 
 	assert(!halt_merged->existiert_in_welt());
 
+	// fork, walking links: the merged stop's links by hand become ours (ours win)
+	vector_tpl<walk_link_t> merged_links = halt_merged->hand_links;
+	FOR( vector_tpl<walk_link_t>, const& l, merged_links ) {
+		if(  l.halt.is_bound()  &&  l.halt != self  &&  !get_hand_link( l.halt )  ) {
+			set_hand_link( self, l.halt, l.cost, false );
+		}
+	}
+
 	// transfer goods
 	halt_merged->transfer_goods(self);
 	destroy(halt_merged);
+	rebuild_walk_groups();
 
 	recalc_basis_pos();
 
@@ -3328,6 +4042,40 @@ void haltestelle_t::rdwr(loadsave_t *file)
 			if(  file->is_loading()  ) {
 				tstrncpy( l.text, text ? text.c_str() : "", lengthof(l.text) );
 				platform_labels.append( l );
+			}
+		}
+	}
+
+	if(  file->is_version_atleast(122, 25)  ) {
+		// fork, walking links: the links by hand (the other stop's id and the cost)
+		uint16 count = 0;
+		if(  file->is_saving()  ) {
+			FOR( vector_tpl<walk_link_t>, const& l, hand_links ) {
+				count += l.halt.is_bound();
+			}
+		}
+		else {
+			hand_links.clear();
+		}
+		file->rdwr_short( count );
+		uint32 i = 0;
+		for(  uint16 n=0;  n<count;  n++  ) {
+			uint16 id = 0;
+			uint8 cost = 0;
+			if(  file->is_saving()  ) {
+				while(  !hand_links[i].halt.is_bound()  ) {
+					i++;
+				}
+				id = hand_links[i].halt.get_id();
+				cost = hand_links[i].cost;
+				i++;
+			}
+			file->rdwr_short( id );
+			file->rdwr_byte( cost );
+			if(  file->is_loading()  ) {
+				halthandle_t h;
+				h.set_id( id );
+				hand_links.append( walk_link_t( h, cost, true ) );
 			}
 		}
 	}

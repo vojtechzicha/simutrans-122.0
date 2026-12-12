@@ -176,6 +176,7 @@ settings_t::settings_t() :
 	// to keep names consistent
 	numbered_stations = false;
 	station_name_on_first_tile = false;
+	walk_link_distance = 0;
 
 	num_city_roads = 0;
 	num_intercity_roads = 0;
@@ -937,6 +938,10 @@ void settings_t::rdwr(loadsave_t *file)
 			// fork: regions, the share of each ring of the out-of-town passengers
 			file->rdwr_byte(region_share);
 		}
+		if(  file->is_version_atleast(122, 25)  ) {
+			// fork: walking links, the distance of the automatic ones
+			file->rdwr_short(walk_link_distance);
+		}
 		// otherwise the default values of the last one will be used
 	}
 }
@@ -1243,6 +1248,7 @@ void settings_t::parse_simuconf( tabfile_t& simuconf, sint16& disp_width, sint16
 	max_choose_route_steps = contents.get_int( "max_choose_route_steps", max_choose_route_steps );
 	max_hops = contents.get_int( "max_hops", max_hops );
 	max_transfers = contents.get_int( "max_transfers", max_transfers );
+	walk_link_distance = clamp( contents.get_int( "walk_link_distance", walk_link_distance ), 0, 32 );
 	bonus_basefactor = contents.get_int( "bonus_basefactor", bonus_basefactor );
 
 	special_building_distance = contents.get_int( "special_building_distance", special_building_distance );

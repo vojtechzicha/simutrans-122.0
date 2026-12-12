@@ -1,0 +1,27 @@
+# Walking links (2026-12-12): passengers really ride, walk and ride on. tests/layouts/walk_links.inc with a 0 link
+# between P and Q: 40 passengers from A for C board the West bus at A, get off at P, walk to Q at once and take the
+# East bus to C; 20 the other way. The link is saved (savegame 122.25) and lost when saved as 0.122.24. The same with
+# P and Q merged into one stop gives the same route. Expect: nobody left after two hours, each line carried all 60, the routes after save/load,
+# none from the 0.122.24 save. Fails before (no walking links).
+include ../layouts/walk_links.inc
+walklink 30 10 34 10 0
+run 5 0
+paxto 8 10 58 10 40
+paxto 58 10 8 10 20
+run 120 0
+waiting
+expect_paxleft == 0
+expect_transported West == 60
+expect_transported East == 60
+save walk_links_flow
+saveas walk_links_old 0.122.24
+load walk_links_flow
+run 5 0
+expect_paxroute 8 10 58 10 ok A>P
+expect_paxreroute 30 10 58 10 ok Q>C
+load walk_links_old
+run 5 0
+expect_paxroute 8 10 58 10 none
+mergehalt 30 10 34 10
+run 5 0
+expect_paxroute 8 10 58 10 ok A>P

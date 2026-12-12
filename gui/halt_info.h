@@ -29,6 +29,7 @@
 
 class gui_departure_board_t;
 class gui_halt_detail_t;
+class gui_walk_links_t;
 
 /**
  * Helper class to show type symbols (train, bus, etc)
@@ -93,6 +94,10 @@ private:
 	gui_platforms_tab_t platforms_tab;
 	gui_scrollpane_t scrolly_platforms;
 
+	// fork, walking links: the Walking tab
+	gui_walk_links_t *walk_links;
+	gui_scrollpane_t scrolly_walk;
+
 	// other UI definitions
 	gui_aligned_container_t container_freight, container_chart;
 	gui_textarea_t text_freight;
@@ -131,6 +136,9 @@ public:
 
 	/// fork: opens the stop's window on the Departure board tab (the test harness's framesnap halt:ID)
 	static void show_departure_board(halthandle_t halt);
+
+	/// fork: opens the stop's window on the Walking tab (the test harness's framesnap walk:X:Y)
+	static void show_walking(halthandle_t halt);
 
 	virtual ~halt_info_t();
 

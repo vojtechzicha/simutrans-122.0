@@ -2514,8 +2514,13 @@ void stadt_t::step_passagiere()
 						// offer (a stop served in one direction only, an all-off or only-load entry); then search it
 						// from here, so it keeps to the stop types like every other route
 						int return_result = haltestelle_t::ROUTE_OK;
+						// fork, walking links: the return trip may walk to another stop first
+						halthandle_t return_board = return_halt;
 						if(  !return_halt->can_leave_for( return_pax )  ) {
-							return_result = haltestelle_t::search_route( &return_halt, 1u, welt->get_settings().is_no_routing_over_overcrowding(), return_pax );
+							return_result = haltestelle_t::search_route( &return_halt, 1u, welt->get_settings().is_no_routing_over_overcrowding(), return_pax, NULL, &return_board );
+							if(  !return_board.is_bound()  ) {
+								return_board = return_halt;
+							}
 						}
 
 						if(  return_result==haltestelle_t::ROUTE_OK  ) {
@@ -2524,7 +2529,7 @@ void stadt_t::step_passagiere()
 								factory_entry->factory->book_stat(pax_return, ispass ? FAB_PAX_DEPARTED : FAB_MAIL_DEPARTED);
 							}
 
-							return_halt->starte_mit_route(return_pax);
+							return_board->starte_mit_route(return_pax);
 
 							// log departed at stop
 							return_halt->add_pax_happy(pax_return);

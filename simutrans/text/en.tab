@@ -2092,3 +2092,41 @@ Passes no stop after this one
 Passes no stop after this one
 Then passes %s
 Then passes %s
+walk_link_distance
+Automatic walking links between passenger stops up to (tiles, 0 = off)
+Link to stop
+Link to stop
+Click another stop on the map to link this one to it on foot
+Click another stop on the map to link this one to it on foot
+Walk of a new link
+Walk of a new link
+Walk 0: one place with this stop; 8: as one more change
+Walk 0: one place with this stop; 8: as one more change
+%u tiles
+%u tiles
+by hand
+by hand
+No walk
+No walk
+Remove this link
+Remove this link
+Block this automatic link
+Block this automatic link
+No walking links.
+No walking links.
+Click a stop to link %s to it on foot
+Click a stop to link %s to it on foot
+Click a stop.
+Click a stop.
+This is the same stop.
+This is the same stop.
+Remove link
+Remove link
+Split off
+Split off
+Click tiles of this stop on the map to make them a stop of their own, joined to this one by a walk of 0
+Click tiles of this stop on the map to make them a stop of their own, joined to this one by a walk of 0
+Click tiles of %s to make them a stop of their own
+Click tiles of %s to make them a stop of their own
+These are all the tiles of the stop.
+These are all the tiles of the stop.

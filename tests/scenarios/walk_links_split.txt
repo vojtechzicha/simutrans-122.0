@@ -1,0 +1,23 @@
+# Walking links (2026-12-12): Split off turns a merged stop back into stops of their own joined by a walk of 0, as the
+# owner's composite stops ("Pečky [S11] / Pečky, žel.st.") need. tests/layouts/walk_links.inc with P and Q merged into
+# "P [R1] <01> / Pečky, Q"; Split off on Q's tile. Expect: the stop "P [R1] <01>" and a new stop "Pečky, Q" joined by
+# a link of 0; the routes as before the split (A -> C boards at A for P, a passenger at P walks to Q for C); 30
+# passengers A -> C all arrive; the split stop keeps its link after save/load. Fails before (no Split off).
+include ../layouts/walk_links.inc
+mergehalt 30 10 34 10
+haltname 30 10 P [R1] <01> / Pečky, Q
+run 5 0
+expect_paxroute 8 10 58 10 ok A>P [R1] <01> / Pečky, Q
+split 34 10
+run 5 0
+expect_haltname 30 10 P [R1] <01>
+expect_haltname 34 10 Pečky, Q
+expect_paxroute 8 10 58 10 ok A>P [R1] <01>
+expect_paxreroute 30 10 58 10 ok Pečky, Q>C
+paxto 8 10 58 10 30
+run 120 0
+expect_paxleft == 0
+save walk_links_split
+load walk_links_split
+run 5 0
+expect_paxreroute 30 10 58 10 ok Pečky, Q>C

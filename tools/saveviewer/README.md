@@ -180,6 +180,10 @@ year: higher spreads passengers over the map, lower keeps them near home) and `l
 `passenger_factor_exact` (the factor the towns use, in steps of 1/16, e.g. 1.5) and
 `station_name_on_first_tile` (stop names stay where they are when a stop grows instead of moving to its centre).
 
+Walking links (fork, savegame 122.25): every stop has `walk_links`, `[{halt_id, cost, auto}]`: the links by hand (cost
+0-8, 255 "No walk") and the automatic ones (`auto` true, cost 8); settings `walk_link_distance`. The viewer does not
+show them yet.
+
 Platforms (fork, savegame 122.18): every stop has `platform_flags` (1: cards in the "chosen stops" view, 2: track
 cards show the next stop only, 4: stand cards show destinations) and `platforms`, one per station track or stand:
 `kind` (`track`, `stand`, `other`), `number` (null: none), `direction` (a stand's travel direction N/E/S/W, null for

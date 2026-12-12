@@ -261,6 +261,9 @@ private:
 	/// of a new stop is on its first tile), instead of moving to the centre of the stop (savegame 122.17)
 	bool station_name_on_first_tile;
 
+	/// fork, walking links: passenger stops at most this many tiles apart get an automatic walk (0: none)
+	sint16 walk_link_distance;
+
 	/* maximum number of steps for breath search */
 	sint32 max_route_steps;
 
@@ -503,6 +506,7 @@ public:
 	sint32 get_max_route_steps() const { return max_route_steps; }
 	sint32 get_max_choose_route_steps() const { return max_choose_route_steps; }
 	sint32 get_max_hops() const { return max_hops; }
+	void set_max_hops( sint32 h ) { max_hops = h; }
 	sint32 get_max_transfers() const { return max_transfers; }
 
 	sint64 get_starting_money(sint16 year) const;
@@ -521,6 +525,8 @@ public:
 	bool get_numbered_stations() const { return numbered_stations; }
 
 	bool get_station_name_on_first_tile() const { return station_name_on_first_tile; }
+	sint16 get_walk_link_distance() const { return walk_link_distance; }
+	void set_walk_link_distance( sint16 d ) { walk_link_distance = d; }
 	void set_station_name_on_first_tile( bool b ) { station_name_on_first_tile = b; }
 
 	sint32 get_stadtauto_duration() const { return stadtauto_duration; }

@@ -2356,6 +2356,117 @@ static halthandle_t parse_halt_id(const char *p)
 }
 
 
+// fork, walking links
+halthandle_t tool_walk_link_t::get_source_halt() const
+{
+	return default_param  &&  (*default_param == 'p'  ||  *default_param == 'x') ? parse_halt_id( default_param + 1 ) : halthandle_t();
+}
+
+
+bool tool_walk_link_t::is_picking_for( halthandle_t halt, char mode )
+{
+	const tool_walk_link_t *tool = static_cast<const tool_walk_link_t *>( tool_t::general_tool[TOOL_WALK_LINK] );
+	return halt.is_bound()  &&  welt->get_tool( welt->get_active_player_nr() ) == tool  &&  tool->get_source_halt() == halt
+		&&  tool->get_default_param()  &&  *tool->get_default_param() == mode;
+}
+
+
+const char *tool_walk_link_t::get_tooltip( const player_t * ) const
+{
+	const halthandle_t halt = get_source_halt();
+	const char *text = default_param  &&  *default_param == 'x' ? "Click tiles of %s to make them a stop of their own" : "Click a stop to link %s to it on foot";
+	sprintf( toolstr, translator::translate( text ), halt.is_bound() ? halt->get_name() : "-" );
+	return toolstr;
+}
+
+
+// may this player change the links of this stop? (as renaming: anyone in a single player game, in network games the owner)
+static bool may_link( const player_t *player, halthandle_t halt )
+{
+	return halt.is_bound()  &&  (!env_t::networkmode  ||  player_t::check_owner( halt->get_owner(), player ));
+}
+
+
+bool tool_walk_link_t::init( player_t *player )
+{
+	if(  default_param == NULL  ) {
+		return false;
+	}
+	if(  *default_param == 'p'  ||  *default_param == 'x'  ) {
+		cursor = tool_t::general_tool[TOOL_QUERY]->cursor;
+		split_into = halthandle_t();
+		return may_link( player, get_source_halt() );
+	}
+	// "s<a>,<b>,<cost>" or "r<a>,<b>": done at once
+	const char *p = default_param + 1;
+	const halthandle_t a = parse_halt_id( p );
+	p = strchr( p, ',' );
+	const halthandle_t b = p ? parse_halt_id( p + 1 ) : halthandle_t();
+	p = p ? strchr( p + 1, ',' ) : NULL;
+	const uint8 cost = p ? (uint8)atoi( p + 1 ) : 0;
+	if(  may_link( player, a )  &&  b.is_bound()  ) {
+		haltestelle_t::set_hand_link( a, b, cost, *default_param == 'r' );
+	}
+	return false;
+}
+
+
+const char *tool_walk_link_t::work( player_t *player, koord3d pos )
+{
+	const halthandle_t halt = get_source_halt();
+	if(  !may_link( player, halt )  ) {
+		return "";
+	}
+	if(  *default_param == 'x'  ) {
+		// split off: the clicked level, else a tile of the stop on another level of that square
+		grund_t *gr = welt->lookup( pos );
+		if(  gr == NULL  ||  gr->get_halt() != halt  ) {
+			gr = NULL;
+			if(  const planquadrat_t *pl = welt->access( pos.get_2d() )  ) {
+				for(  uint8 i = 0;  i < pl->get_boden_count()  &&  gr == NULL;  i++  ) {
+					if(  pl->get_boden_bei(i)->get_halt() == halt  ) {
+						gr = pl->get_boden_bei(i);
+					}
+				}
+			}
+		}
+		const char *error = NULL;
+		// later clicks add to the stop the first one made (while it is still linked by 0 to this one)
+		const haltestelle_t::walk_link_t *l = split_into.is_bound() ? halt->get_hand_link( split_into ) : NULL;
+		const halthandle_t into = haltestelle_t::split_off( halt, l  &&  l->cost == 0 ? split_into : halthandle_t(), gr, error );
+		if(  error  ) {
+			return error;
+		}
+		split_into = into;
+		return NULL;
+	}
+	// the clicked level, else a stop on another level of that square
+	halthandle_t other;
+	if(  const grund_t *gr = welt->lookup( pos )  ) {
+		other = gr->get_halt();
+	}
+	if(  const planquadrat_t *pl = welt->access( pos.get_2d() )  ) {
+		for(  uint8 i = 0;  i < pl->get_boden_count()  &&  !other.is_bound();  i++  ) {
+			other = pl->get_boden_bei(i)->get_halt();
+		}
+	}
+	if(  !other.is_bound()  ) {
+		return "Click a stop.";
+	}
+	if(  other == halt  ) {
+		return "This is the same stop.";
+	}
+	const char *c = strchr( default_param, ',' );
+	const uint8 cost = c ? (uint8)atoi( c + 1 ) : 0;
+	haltestelle_t::set_hand_link( halt, other, cost, false );
+	// done: back to the query tool
+	if(  can_use_gui()  &&  player == welt->get_active_player()  ) {
+		welt->set_tool( tool_t::general_tool[TOOL_QUERY], player );
+	}
+	return NULL;
+}
+
+
 halthandle_t tool_number_platform_t::get_target_halt() const
 {
 	return parse_halt_id( default_param );

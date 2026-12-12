@@ -75,6 +75,11 @@ line per scenario, PASS or FAIL, the `FAIL`/`ERROR` lines of the failed ones, an
 | `confirm_dialogs` | The schedule window's "Duplicate" (all entries again at the end) and "copy backward" ask first, 2026-12-11: Cancel and Esc change nothing, the button and Enter do it once, closing the window closes the question. Fails before (no question). |
 | `regions_edit` | Editing regions (2026-12-02): the editor's real tool painting a 3-wide brush along a fast drag without holes, Shift giving tiles back to their region at the snapshot, undo, Ctrl+click and the town window's badge moving a whole town, the outline filling only land of no region, a first sub-region taking its parent's land and towns, refusals (cycle, under a region with land, merges across levels, a ninth level, a 256th region with land), merging a bottom and a middle region, save/load after a merge, the Regions window. Fails before (no editing). |
 | `villages_basic` | Villages (2026-12-02): placeholder village centres become halls (half the town hall, far-reach customers, limits untouched), a marker that is no plain name stays, every building with its nearest hall, save/load, rotation, a hall torn down, revert. Uses `addons/`. Fails before. |
+| `walk_links_route` | Walking links (2026-12-12): no route between two lines whose end stops are 4 tiles apart; with a link of 0 the route of a merged stop, a passenger at P walking to Q for C, a ride arriving for a house near the other stop; a link of 4; automatic links within 4 tiles (not 3), never a walk-only trip; No walk. Fails before. |
+| `walk_links_flow` | 60 passengers ride, walk across a 0 link and ride on, both lines carry all of them; the link after save/load, gone in a 0.122.23 save; merged gives the same route. Fails before. |
+| `walk_links_gui` | The stop window's tool: Link to stop from P clicking Q (link of 3), Split off of a merged stop's distant tile, the Walking tab drawn (screenshots), its button switching the tool on and off with one click each. Fails before. |
+| `route_exact` | The exact route search: the stock search closed a stop first met at no better weight than the best destination so far and picked a route of 30 over one of 28; fails with that close put back. |
+| `walk_links_split` | Split off of a merged "P [R1] <01> / Pečky, Q": two stops named by the parts, 0-linked, the same routes, 30 passengers arrive, save/load. Fails before. |
 | `villages_tools` | Village names with okres codes, reassigning buildings into a village and a hall with its village into another town, a new village renamed, other look, removed, converting again keeps hand reassignments, a new stop's name, save/load. Uses `addons/`. Fails before. |
 
 Layouts shared by several scenarios are in `layouts/` and read with `include`. Test objects that are in no pakset
@@ -118,6 +123,14 @@ Running and looking:
   `useline ID NAME` names a line for them, `freshline NAME` makes a line count as just made (as the line tool does: first trains wait for whole slots), and `lineedit NAME interval IDX MINUTES OFFSET` sets an entry's
   timetable (0: none); `lineedit NAME insert IDX X Y [Z]` takes Z for a stop above or below the ground (an elevated station). A convoy is named
   by part of its name (one word: arguments split at spaces) or as `id:ID`; `#` starts a comment anywhere
+- Walking links (`documentation/fork-features/walking-links.md`): `walklink X1 Y1 X2 Y2 COST|block|remove`, `walkdist N`,
+  `split X Y [X Y]...` (Split off), `paxroute`/`expect_paxroute SX SY DX DY [ok BOARD>NEXT|walk|none]` (a new passenger
+  from the stop on SX,SY to the tile DX,DY), `paxreroute`/`expect_paxreroute` (one waiting there), `paxto SX SY DX DY N`,
+  `expect_paxleft OP N`, `expect_transported LINE OP N`, `expect_haltname X Y NAME`, `waiting`; on a real save
+  `reconnect` (all connections now), `routebench N R SEED [FILE [CX CY CR]]` (time per route search, a line per trip to
+  compare builds), `routefile IN OUT` (the trips of such a file again), `maxhops N`, `signs PATTERN [MINUTES]`,
+  `checkwaiting [MAX]` (packets whose next stop their stop does not serve), `checkresumable N`, `checkstatic N`; the
+  stop window: `walktool pick X1 Y1 X2 Y2 COST|split X Y X2 Y2`, `framesnap walk:X:Y FILE`, `expect_walkpick X Y 0|1`
 - `ltentries` lists every signal (no P or block post) that leads onto a single-track section through a
   station boundary, so it acts as a P (useful on a real save)
 - `standwatch on` counts the minutes rail convoys stand (not loading) per front tile; `standreport` lists them

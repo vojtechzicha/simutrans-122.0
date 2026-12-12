@@ -8,6 +8,7 @@
 #include "halt_info.h"
 #include "platform_cards.h"
 #include "components/gui_button_to_chart.h"
+#include "components/gui_numberinput.h"
 
 #include "../simworld.h"
 #include "../simware.h"
@@ -190,6 +191,201 @@ public:
 	scr_size get_max_size() const OVERRIDE { return get_min_size(); }
 };
 
+/**
+ * Fork, walking links: the Walking tab of the stop window (documentation/fork-features/walking-links.md). The links by
+ * hand with their cost (0-8, or No walk), the automatic ones, and "Link to stop" to pick another stop on the map.
+ */
+class gui_walk_links_t : public gui_aligned_container_t, private action_listener_t
+{
+	static karte_ptr_t welt;
+	halthandle_t halt;
+	button_t pick;
+	button_t split;
+	gui_numberinput_t new_cost;
+	uint32 signature;
+	vector_tpl<halthandle_t> row_halt;
+	vector_tpl<gui_numberinput_t *> row_cost;
+	vector_tpl<button_t *> row_button;
+	vector_tpl<bool> row_by_hand;
+
+	uint32 make_signature() const
+	{
+		uint32 s = 0x811C9DC5u;
+		FOR( vector_tpl<haltestelle_t::walk_link_t>, const& l, halt->get_hand_links() ) {
+			s = (s ^ (l.halt.get_id() * 31u + l.cost)) * 16777619u;
+		}
+		s = (s ^ 0xABCDu) * 16777619u;
+		FOR( vector_tpl<haltestelle_t::walk_link_t>, const& l, halt->get_walks() ) {
+			if(  !l.by_hand  ) {
+				s = (s ^ (l.halt.get_id() * 31u + l.cost)) * 16777619u;
+			}
+		}
+		return s;
+	}
+
+	static void run_tool( const char *param )
+	{
+		tool_t *tool = create_tool( TOOL_WALK_LINK | GENERAL_TOOL );
+		tool->set_default_param( param );
+		welt->set_tool( tool, welt->get_active_player() );
+		// init does the work and returns false, so it is safe to delete at once
+		delete tool;
+	}
+
+	void add_row( halthandle_t other, uint8 cost, bool by_hand )
+	{
+		button_t *b = new_component<button_t>();
+		b->init( button_t::posbutton_automatic, NULL );
+		b->set_targetpos3d( other->get_basis_pos3d() );
+		new_component<gui_label_t>( other->get_name() );
+		gui_label_buf_t *d = new_component<gui_label_buf_t>();
+		d->buf().printf( translator::translate( "%u tiles" ), (unsigned)haltestelle_t::get_tile_distance( halt, other ) );
+		d->update();
+		new_component<gui_label_t>( by_hand ? "by hand" : "automatic" );
+		gui_numberinput_t *n = NULL;
+		if(  by_hand  &&  cost != haltestelle_t::WALK_BLOCKED  ) {
+			n = new_component<gui_numberinput_t>();
+			n->init( cost, 0, haltestelle_t::WALK_COST_MAX, 1, false, 2 );
+			n->add_listener( this );
+		}
+		else {
+			new_component<gui_label_t>( cost == haltestelle_t::WALK_BLOCKED ? "No walk" : "8" );
+		}
+		button_t *r = new_component<button_t>();
+		r->init( button_t::roundbox, by_hand ? "Remove link" : "No walk" );
+		r->set_tooltip( translator::translate( by_hand ? "Remove this link" : "Block this automatic link" ) );
+		r->add_listener( this );
+		row_halt.append( other );
+		row_cost.append( n );
+		row_button.append( r );
+		row_by_hand.append( by_hand );
+	}
+
+	void rebuild()
+	{
+		remove_all();
+		row_halt.clear();
+		row_cost.clear();
+		row_button.clear();
+		row_by_hand.clear();
+		set_table_layout( 1, 0 );
+
+		add_table( 4, 1 );
+		{
+			add_component( &split );
+			add_component( &pick );
+			new_component<gui_label_t>( "Walk of a new link" );
+			add_component( &new_cost );
+		}
+		end_table();
+		new_component<gui_label_t>( "Walk 0: one place with this stop; 8: as one more change" );
+
+		add_table( 6, 0 );
+		FOR( vector_tpl<haltestelle_t::walk_link_t>, const& l, halt->get_hand_links() ) {
+			if(  l.halt.is_bound()  ) {
+				add_row( l.halt, l.cost, true );
+			}
+		}
+		FOR( vector_tpl<haltestelle_t::walk_link_t>, const& l, halt->get_walks() ) {
+			if(  !l.by_hand  &&  l.halt.is_bound()  ) {
+				add_row( l.halt, l.cost, false );
+			}
+		}
+		end_table();
+		if(  row_halt.empty()  ) {
+			new_component<gui_label_t>( "No walking links." );
+		}
+		signature = make_signature();
+		set_size( get_min_size() );
+	}
+
+public:
+	gui_walk_links_t() : gui_aligned_container_t(), signature(0)
+	{
+		new_cost.init( 0, 0, haltestelle_t::WALK_COST_MAX, 1, false, 2 );
+		split.init( button_t::roundbox_state, "Split off" );
+		split.set_tooltip( translator::translate( "Click tiles of this stop on the map to make them a stop of their own, joined to this one by a walk of 0" ) );
+		split.add_listener( this );
+		pick.init( button_t::roundbox_state, "Link to stop" );
+		pick.set_tooltip( translator::translate( "Click another stop on the map to link this one to it on foot" ) );
+		pick.add_listener( this );
+	}
+
+	void set_halt( halthandle_t h )
+	{
+		halt = h;
+		rebuild();
+	}
+
+	bool action_triggered( gui_action_creator_t *comp, value_t ) OVERRIDE
+	{
+		if(  !halt.is_bound()  ) {
+			return true;
+		}
+		static char param[64];
+		if(  comp == &split  ) {
+			if(  tool_walk_link_t::is_picking_for( halt, 'x' )  ) {
+				welt->set_tool( tool_t::general_tool[TOOL_QUERY], welt->get_active_player() );
+			}
+			else {
+				// the tool keeps the pointer to this text
+				static char split_param[16];
+				sprintf( split_param, "x%u", halt.get_id() );
+				tool_t *tool = tool_t::general_tool[TOOL_WALK_LINK];
+				tool->set_default_param( split_param );
+				welt->set_tool( tool, welt->get_active_player() );
+			}
+			return true;
+		}
+		if(  comp == &pick  ) {
+			if(  tool_walk_link_t::is_picking_for( halt )  ) {
+				welt->set_tool( tool_t::general_tool[TOOL_QUERY], welt->get_active_player() );
+			}
+			else {
+				// the tool keeps the pointer to this text
+				static char pick_param[32];
+				sprintf( pick_param, "p%u,%d", halt.get_id(), (int)new_cost.get_value() );
+				tool_t *tool = tool_t::general_tool[TOOL_WALK_LINK];
+				tool->set_default_param( pick_param );
+				welt->set_tool( tool, welt->get_active_player() );
+			}
+			return true;
+		}
+		for(  uint32 i=0;  i<row_halt.get_count();  i++  ) {
+			if(  row_halt[i].is_bound()  &&  comp == row_cost[i]  ) {
+				sprintf( param, "s%u,%u,%d", halt.get_id(), row_halt[i].get_id(), (int)row_cost[i]->get_value() );
+				run_tool( param );
+				return true;
+			}
+			if(  row_halt[i].is_bound()  &&  comp == row_button[i]  ) {
+				if(  row_by_hand[i]  ) {
+					sprintf( param, "r%u,%u", halt.get_id(), row_halt[i].get_id() );
+				}
+				else {
+					sprintf( param, "s%u,%u,%d", halt.get_id(), row_halt[i].get_id(), (int)haltestelle_t::WALK_BLOCKED );
+				}
+				run_tool( param );
+				return true;
+			}
+		}
+		return true;
+	}
+
+	void draw( scr_coord offset ) OVERRIDE
+	{
+		if(  halt.is_bound()  &&  make_signature() != signature  ) {
+			rebuild();
+		}
+		pick.pressed = tool_walk_link_t::is_picking_for( halt );
+		split.pressed = tool_walk_link_t::is_picking_for( halt, 'x' );
+		gui_aligned_container_t::draw( offset );
+	}
+
+	scr_size get_max_size() const OVERRIDE { return get_min_size(); }
+};
+
+karte_ptr_t gui_walk_links_t::welt;
+
 karte_ptr_t gui_departure_board_t::welt;
 karte_ptr_t gui_halt_detail_t::gui_line_button_t::welt;
 
@@ -299,6 +495,8 @@ halt_info_t::halt_info_t(halthandle_t halt) :
 		scrolly_departure(&board_view, true, true),
 		scrolly_details(halt_detail, true, true),
 		scrolly_platforms(&platforms_tab, true, true),
+		walk_links( new gui_walk_links_t() ),
+		scrolly_walk( walk_links, true, true ),
 		scrolly_freight_departure(departure_board, true, true),
 		view(koord3d::invalid, scr_size(max(64, get_base_tile_raster_width()), max(56, get_base_tile_raster_width() * 7 / 8)))
 {
@@ -439,6 +637,10 @@ void halt_info_t::init(halthandle_t halt)
 	switch_mode.add_tab( &scrolly_platforms, translator::translate( "Platforms" ) );
 	platform_cards_t::window_opened( halt );
 
+	// fork, walking links
+	walk_links->set_halt( halt );
+	switch_mode.add_tab( &scrolly_walk, translator::translate( "Walking" ) );
+
 	// connection info
 	switch_mode.add_tab(&scrolly_details, translator::translate("Connections"));
 	halt_detail->update_connections(halt);
@@ -491,6 +693,7 @@ halt_info_t::~halt_info_t()
 	}
 	delete departure_board;
 	delete halt_detail;
+	delete walk_links;
 }
 
 
@@ -1218,6 +1421,25 @@ void halt_info_t::rdwr(loadsave_t *file)
 	if (!halt.is_bound()) {
 		destroy_win( this );
 	}
+}
+
+
+void halt_info_t::show_walking(halthandle_t halt)
+{
+	if(  !halt.is_bound()  ) {
+		return;
+	}
+	halt->open_info_window();
+	halt_info_t *info = dynamic_cast<halt_info_t *>( win_get_magic( magic_halt_info + halt.get_id() ) );
+	if(  info == NULL  ) {
+		return;
+	}
+	top_win( info );
+	// the tabs: waiting, departure board, platforms, walking, connections, chart
+	info->switch_mode.set_active_tab_index( 3 );
+	value_t v;
+	v.i = 3;
+	info->action_triggered( &info->switch_mode, v );
 }
 
 

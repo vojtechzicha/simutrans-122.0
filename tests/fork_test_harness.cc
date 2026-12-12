@@ -26,6 +26,7 @@
 
 #include "../simworld.h"
 #include "../simmenu.h"
+#include "../simtool.h"
 #include "../simmesg.h"
 #include "../simconvoi.h"
 #include "../simline.h"
@@ -181,6 +182,166 @@ static void cmd_pax(int x, int y, int dx, int dy, int n)
 	w.set_zielpos( d->get_basis_pos() );
 	h->starte_mit_route( w );
 	logf("  pax %d at %s for %s\n", n, h->get_name(), d->get_name());
+}
+// --- fork, walking links -----------------------------------------------------------------------
+static halthandle_t walk_halt_at(int x, int y)
+{
+	grund_t *gr = ground( x, y );
+	return gr ? haltestelle_t::get_halt( gr->get_pos(), PL ) : halthandle_t();
+}
+static std::string halt_label(halthandle_t h) { return h.is_bound() ? std::string( h->get_name() ) : std::string( "-" ); }
+// walklink X1 Y1 X2 Y2 COST|block|remove: the link by hand between the stops on the two tiles
+static void cmd_walklink(int x1, int y1, int x2, int y2, const char *what)
+{
+	halthandle_t a = walk_halt_at( x1, y1 ), b = walk_halt_at( x2, y2 );
+	if(  !a.is_bound()  ||  !b.is_bound()  ||  !what  ) { logf("ERROR walklink: no halt\n"); failures++; return; }
+	const bool remove = !strcmp( what, "remove" );
+	const uint8 cost = !strcmp( what, "block" ) ? (uint8)haltestelle_t::WALK_BLOCKED : (uint8)atoi( what );
+	if(  !haltestelle_t::set_hand_link( a, b, cost, remove )  ) { logf("ERROR walklink refused\n"); failures++; return; }
+	logf("walklink %s - %s %s\n", a->get_name(), b->get_name(), what);
+}
+// route / expect_route SX SY DX DY [TEXT]: a new passenger's route (search_route) from the stop on SX,SY to the tile
+// DX,DY: "ok BOARD>NEXT", "walk" or "none"; reroute / expect_reroute: the same for a passenger waiting at that stop
+// (search_route_resumable)
+static void cmd_route(bool expect, bool resumable, int sx, int sy, int dx, int dy, const std::string &want)
+{
+	halthandle_t h = walk_halt_at( sx, sy );
+	if(  !h.is_bound()  ) { logf("ERROR route: no halt\n"); failures++; return; }
+	ware_t w( goods_manager_t::passengers );
+	w.menge = 1;
+	w.set_zielpos( koord( dx, dy ) );
+	std::string got;
+	if(  resumable  ) {
+		const halthandle_t board = h->search_route_resumable( w );
+		if(  !w.get_ziel().is_bound()  ) got = "none";
+		else if(  !w.get_zwischenziel().is_bound()  ) got = "walk";
+		else got = "ok " + halt_label( board ) + ">" + halt_label( w.get_zwischenziel() );
+	}
+	else {
+		ware_t ret( goods_manager_t::passengers );
+		halthandle_t board;
+		const int r = haltestelle_t::search_route( &h, 1u, false, w, &ret, &board );
+		if(  r == haltestelle_t::NO_ROUTE  ) got = "none";
+		else if(  r == haltestelle_t::ROUTE_WALK  ) got = "walk";
+		else got = std::string( r == haltestelle_t::ROUTE_OVERCROWDED ? "crowded " : "ok " ) + halt_label( board ) + ">" + halt_label( w.get_zwischenziel() );
+	}
+	if(  expect  &&  got != want  ) { logf("FAIL %s %d,%d -> %d,%d: %s, not %s\n", resumable ? "reroute" : "route", sx, sy, dx, dy, got.c_str(), want.c_str()); failures++; }
+	else logf("%s %s %d,%d -> %d,%d: %s\n", expect ? "OK" : "", resumable ? "reroute" : "route", sx, sy, dx, dy, got.c_str());
+}
+// paxto SX SY DX DY N: N passengers from the stop on SX,SY to the tile DX,DY, routed and started as a town does
+static void cmd_paxto(int sx, int sy, int dx, int dy, int n)
+{
+	halthandle_t h = walk_halt_at( sx, sy );
+	if(  !h.is_bound()  ) { logf("ERROR paxto: no halt\n"); failures++; return; }
+	ware_t w( goods_manager_t::passengers );
+	w.menge = n;
+	w.set_zielpos( koord( dx, dy ) );
+	ware_t ret( goods_manager_t::passengers );
+	halthandle_t board;
+	const int r = haltestelle_t::search_route( &h, 1u, false, w, &ret, &board );
+	if(  r != haltestelle_t::ROUTE_OK  ) { logf("ERROR paxto: route %d\n", r); failures++; return; }
+	ret.get_ziel()->starte_mit_route( w );
+	logf("  paxto %d at %s (boarding %s) for %d,%d\n", n, h->get_name(), ret.get_ziel()->get_name(), dx, dy);
+}
+// the passengers waiting at stops and aboard convoys
+static sint64 pax_in_network()
+{
+	sint64 n = 0;
+	FOR(vector_tpl<halthandle_t>, h, haltestelle_t::get_alle_haltestellen()) {
+		n += h->get_ware_summe( goods_manager_t::passengers );
+	}
+	FOR(vector_tpl<convoihandle_t>, cnv, W->convoys()) {
+		for(  uint8 i=0;  i<cnv->get_vehicle_count();  i++  ) {
+			FOR(slist_tpl<ware_t>, const &w, cnv->get_vehikel(i)->get_cargo()) {
+				if(  w.get_desc() == goods_manager_t::passengers  ) n += w.menge;
+			}
+		}
+	}
+	return n;
+}
+// routebench N R SEED [FILE [CX CY CR]]: N route searches (search_route) from a random stop with lines (within CR tiles of
+// CX,CY) to the position of a random such stop within R tiles (Manhattan); found, walks, none and the time per search;
+// FILE gets a line per trip: origin position, destination tile, result, weight, next stop's position (to compare builds:
+// positions stay when stops are split)
+static void cmd_routebench(int n, int r, int seed, const char *file, int cx, int cy, int cr)
+{
+	vector_tpl<halthandle_t> served;
+	vector_tpl<halthandle_t> origins;
+	FOR(vector_tpl<halthandle_t>, h, haltestelle_t::get_alle_haltestellen()) {
+		if(  h->get_pax_enabled()  &&  !h->get_connections( goods_manager_t::INDEX_PAS ).empty()  ) {
+			served.append( h );
+			const koord p = h->get_basis_pos();
+			if(  cr <= 0  ||  abs(p.x - cx) + abs(p.y - cy) <= cr  ) origins.append( h );
+		}
+	}
+	if(  origins.empty()  ) { logf("ERROR routebench: no stops\n"); failures++; return; }
+	uint32 rnd = (uint32)seed * 2654435761u + 1;
+	vector_tpl<halthandle_t> from, to;
+	vector_tpl<halthandle_t> cand;
+	while(  (int)from.get_count() < n  ) {
+		rnd = rnd * 1664525u + 1013904223u;
+		halthandle_t a = origins[ (rnd >> 8) % origins.get_count() ];
+		const koord pa = a->get_basis_pos();
+		cand.clear();
+		FOR( vector_tpl<halthandle_t>, const b, served ) {
+			const koord pb = b->get_basis_pos();
+			if(  b != a  &&  abs(pa.x - pb.x) + abs(pa.y - pb.y) <= r  ) cand.append( b );
+		}
+		if(  cand.empty()  ) continue;
+		rnd = rnd * 1664525u + 1013904223u;
+		from.append( a );
+		to.append( cand[ (rnd >> 8) % cand.get_count() ] );
+	}
+	int found = 0, walk = 0, none = 0;
+	FILE *f = file  &&  *file  &&  strcmp( file, "-" ) ? fopen( file, "w" ) : NULL;
+	uint32 ms = 0;
+	for(  int i=0;  i<n;  i++  ) {
+		ware_t w( goods_manager_t::passengers );
+		w.menge = 1;
+		w.set_zielpos( to[i]->get_basis_pos() );
+		ware_t ret( goods_manager_t::passengers );
+		halthandle_t a = from[i];
+		const uint32 t0 = dr_time();
+		const int res = haltestelle_t::search_route( &a, 1u, false, w, &ret );
+		ms += dr_time() - t0;
+		if(  res == haltestelle_t::ROUTE_WALK  ) walk++; else if(  res == haltestelle_t::NO_ROUTE  ) none++; else found++;
+		if(  f  ) {
+			const koord pa = a->get_basis_pos(), pz = w.get_zielpos();
+			const koord nx = w.get_zwischenziel().is_bound() ? w.get_zwischenziel()->get_basis_pos() : koord::invalid;
+			fprintf( f, "%d,%d\t%d,%d\t%d\t%d\t%d,%d\n", pa.x, pa.y, pz.x, pz.y, res, res == haltestelle_t::ROUTE_OK || res == haltestelle_t::ROUTE_OVERCROWDED ? (int)haltestelle_t::last_route_weight : -1, nx.x, nx.y );
+		}
+	}
+	if(  f  ) fclose( f );
+	logf("routebench n=%d r=%d seed=%d: found %d walk %d none %d, %u ms, %.1f us per search\n", n, r, seed, found, walk, none, (unsigned)ms, 1000.0 * ms / n);
+}
+// routefile IN OUT: the trips of a routebench FILE again (from the stop on the origin's tile), results to OUT
+static void cmd_routefile(const char *in, const char *out)
+{
+	FILE *fi = in ? fopen( in, "r" ) : NULL;
+	FILE *fo = out ? fopen( out, "w" ) : NULL;
+	if(  !fi  ||  !fo  ) { logf("ERROR routefile: cannot open\n"); failures++; if( fi ) fclose( fi ); if( fo ) fclose( fo ); return; }
+	int ox, oy, dx, dy, n = 0;
+	char line[256];
+	while(  fgets( line, sizeof(line), fi )  ) {
+		if(  sscanf( line, "%d,%d\t%d,%d", &ox, &oy, &dx, &dy ) != 4  ) continue;
+		halthandle_t a = walk_halt_at( ox, oy );
+		int res = -2, wgt = -1;
+		koord nx = koord::invalid;
+		if(  a.is_bound()  ) {
+			ware_t w( goods_manager_t::passengers );
+			w.menge = 1;
+			w.set_zielpos( koord( dx, dy ) );
+			ware_t ret( goods_manager_t::passengers );
+			res = haltestelle_t::search_route( &a, 1u, false, w, &ret );
+			if(  res == haltestelle_t::ROUTE_OK  ||  res == haltestelle_t::ROUTE_OVERCROWDED  ) wgt = haltestelle_t::last_route_weight;
+			if(  w.get_zwischenziel().is_bound()  ) nx = w.get_zwischenziel()->get_basis_pos();
+		}
+		fprintf( fo, "%d,%d\t%d,%d\t%d\t%d\t%d,%d\n", ox, oy, dx, dy, res, wgt, nx.x, nx.y );
+		n++;
+	}
+	fclose( fi );
+	fclose( fo );
+	logf("routefile %s -> %s: %d trips\n", in, out, n);
 }
 static void cmd_loads(const char *tag)
 {
@@ -3089,6 +3250,13 @@ static void cmd_framesnap(const char *what, const char *file)
 	if(  what  &&  !strcmp( what, "regions" )  ) {
 		create_win( 10, 30, new regions_frame_t(), w_info, magic_regions_frame );
 	}
+	else if(  what  &&  !strncmp( what, "walk:", 5 )  ) {
+		// a stop's window on its Walking tab: walk:X:Y
+		int x = 0, y = 0;
+		sscanf( what + 5, "%d:%d", &x, &y );
+		grund_t *gr = ground( x, y );
+		halt_info_t::show_walking( gr ? gr->get_halt() : halthandle_t() );
+	}
 	else if(  what  &&  !strncmp( what, "halt:", 5 )  ) {
 		// a stop's window on its departure board tab
 		halthandle_t h;
@@ -3931,6 +4099,20 @@ static void run_command(std::vector<char *> &a)
 		for(  size_t i=2;  i<a.size();  i++  ) what += std::string(i>2 ? " " : "") + a[i];
 		cmd_expect_sign( S(1), what );
 	}
+	else if(  c=="signs"  ) {   // signs PATTERN [MINUTES]: every minute for MINUTES (default 0: once) the destination signs of the matching convoys with their next stop
+		const int mins = a.size()>2 ? I(2) : 0;
+		for(  int m=0;  m<=mins;  m++  ) {
+			if(  m > 0  ) cmd_run( 1, 0 );
+			FOR(vector_tpl<convoihandle_t>, const cnv, W->convoys()) {
+				if(  cnv->get_vehicle_count()==0  ||  !cnv_matches( cnv, S(1) )  ||  !cnv->get_schedule()  ) continue;
+				convoy_sign_t sign;
+				const bool has = sign.update( cnv );
+				const schedule_t *sch = cnv->get_schedule();
+				const halthandle_t next = haltestelle_t::get_halt( sch->get_current_entry().pos, cnv->get_owner() );
+				logf("  [%lld] SIGN %s entry %d next %s: %s\n", (long long)W->get_calendar_minutes(), cnv->get_name(), (int)sch->get_current_stop(), next.is_bound() ? next->get_name() : "-", has ? sign.destination : "-");
+			}
+		}
+	}
 	else if(  c=="expect_lines"  ) {
 		std::string what;
 		for(  size_t i=4;  i<a.size();  i++  ) what += std::string(i>4 ? " " : "") + a[i];
@@ -4394,6 +4576,154 @@ static void run_command(std::vector<char *> &a)
 	else if(  c=="setchangepoint"  ) cmd_setchangepoint( I(1), S(2) );
 	else if(  c=="ridescan"  ) cmd_ridescan( I(1) );
 	else if(  c=="expect_entry"  ) cmd_expect_entry( S(1), I(2), I(3), I(4), I(5), I(6) );
+	else if(  c=="walklink"  ) cmd_walklink( I(1), I(2), I(3), I(4), S(5) );
+	else if(  c=="expect_walkpick"  ) {   // expect_walkpick X Y 0|1: the stop window's "Link to stop" tool works for the stop on that tile
+		grund_t *g = ground( I(1), I(2) );
+		const bool on = tool_walk_link_t::is_picking_for( g ? g->get_halt() : halthandle_t() );
+		if(  on != (I(3) != 0)  ) { logf("FAIL walk pick tool %s\n", on ? "on" : "off"); failures++; }
+		else logf("OK walk pick tool %s\n", on ? "on" : "off");
+	}
+	else if(  c=="walktool"  ) {   // walktool pick X1 Y1 X2 Y2 COST | split X Y X2 Y2: the stop window's tool (TOOL_WALK_LINK) on the stop of X1 Y1, clicking X2 Y2
+		grund_t *g1 = ground( I(2), I(3) ), *g2 = ground( I(4), I(5) );
+		halthandle_t h = g1 ? g1->get_halt() : halthandle_t();
+		char param[32];
+		if(  !strcmp( S(1), "pick" )  ) sprintf( param, "p%u,%d", h.get_id(), I(6) ); else sprintf( param, "x%u", h.get_id() );
+		const char *err = g2 ? use_tool( TOOL_WALK_LINK, param, g2->get_pos() ) : "no tile";
+		if(  err  &&  *err  ) { logf("ERROR walktool: %s\n", translator::translate( err )); failures++; }
+		else logf("walktool %s %s\n", S(1), param);
+	}
+	else if(  c=="paxroute"  ||  c=="expect_paxroute"  ||  c=="paxreroute"  ||  c=="expect_paxreroute"  ) {
+		std::string t; for(size_t i=5;i<a.size();i++) t += std::string(i>5?" ":"")+a[i];
+		cmd_route( c.compare( 0, 7, "expect_" ) == 0, c.find( "reroute" ) != std::string::npos, I(1), I(2), I(3), I(4), t );
+	}
+	else if(  c=="paxto"  ) cmd_paxto( I(1), I(2), I(3), I(4), I(5) );
+	else if(  c=="expect_paxleft"  ) {   // expect_paxleft OP N: passengers waiting at stops and aboard
+		const sint64 n = pax_in_network();
+		if(  !compare( n, S(1), I(2) )  ) { logf("FAIL %lld passengers left, not %s %d\n", (long long)n, S(1), I(2)); failures++; }
+		else logf("OK %lld passengers left\n", (long long)n);
+	}
+	else if(  c=="expect_transported"  ) {   // expect_transported LINE OP N: what the line carried this month
+		if(  lines.find( S(1) )==lines.end()  ) { logf("ERROR no line %s\n", S(1)); failures++; }
+		else {
+			const sint64 n = lines[S(1)]->get_finance_history( 0, LINE_TRANSPORTED_GOODS );
+			if(  !compare( n, S(2), I(3) )  ) { logf("FAIL line %s carried %lld, not %s %d\n", S(1), (long long)n, S(2), I(3)); failures++; }
+			else logf("OK line %s carried %lld\n", S(1), (long long)n);
+		}
+	}
+	else if(  c=="waiting"  ) {   // waiting: the passengers at each stop
+		FOR(vector_tpl<halthandle_t>, h, haltestelle_t::get_alle_haltestellen()) logf("  waiting %s %u\n", h->get_name(), (unsigned)h->get_ware_summe( goods_manager_t::passengers ));
+	}
+	else if(  c=="split"  ) {   // split X Y [X Y]...: the stop on the first tile gives that tile (and its touching tiles of its kind) to a new stop, then the other tiles to the same one (the Split off tool)
+		grund_t *g0 = ground( I(1), I(2) );
+		halthandle_t from = g0 ? g0->get_halt() : halthandle_t();
+		halthandle_t into;
+		for(  size_t i=1;  i+1<a.size();  i+=2  ) {
+			grund_t *gr = ground( atoi( a[i] ), atoi( a[i+1] ) );
+			const char *err = NULL;
+			into = haltestelle_t::split_off( from, into, gr, err );
+			if(  err  ) { logf("ERROR split %s,%s: %s\n", a[i], a[i+1], translator::translate( err )); failures++; break; }
+		}
+		if(  into.is_bound()  ) logf("split: '%s' (%d tiles) and '%s' (%d tiles)\n", from->get_name(), (int)from->get_tiles().get_count(), into->get_name(), (int)into->get_tiles().get_count());
+	}
+	else if(  c=="expect_haltname"  ) {   // expect_haltname X Y TEXT...: the name of the stop on that tile
+		std::string n; for(size_t i=3;i<a.size();i++) n += std::string(i>3?" ":"")+a[i];
+		const halthandle_t h = walk_halt_at( I(1), I(2) );
+		const std::string got = h.is_bound() ? h->get_name() : "-";
+		if(  got != n  ) { logf("FAIL stop at %d,%d is '%s', not '%s'\n", I(1), I(2), got.c_str(), n.c_str()); failures++; }
+		else logf("OK stop at %d,%d '%s'\n", I(1), I(2), got.c_str());
+	}
+	else if(  c=="routebench"  ) cmd_routebench( I(1), I(2), I(3), a.size()>4 ? S(4) : NULL, a.size()>7 ? I(5) : 0, a.size()>7 ? I(6) : 0, a.size()>7 ? I(7) : 0 );
+	else if(  c=="routefile"  ) cmd_routefile( S(1), S(2) );
+	else if(  c=="checkresumable"  ) {   // checkresumable N: for N stops with walks, routes to the stops within 60 tiles: the next stop must leave from the boarding stop
+		int checked = 0, bad = 0, n = 0;
+		FOR(vector_tpl<halthandle_t>, h, haltestelle_t::get_alle_haltestellen()) {
+			if(  h->get_walks().empty()  ||  n >= I(1)  ) continue;
+			n++;
+			const koord ph = h->get_basis_pos();
+			FOR(vector_tpl<halthandle_t>, d, haltestelle_t::get_alle_haltestellen()) {
+				const koord pd = d->get_basis_pos();
+				if(  d == h  ||  abs(pd.x-ph.x)+abs(pd.y-ph.y) > 60  ) continue;
+				ware_t w( goods_manager_t::passengers );
+				w.menge = 1;
+				w.set_zielpos( pd );
+				const halthandle_t board = h->search_route_resumable( w );
+				if(  !w.get_ziel().is_bound()  ||  !w.get_zwischenziel().is_bound()  ) continue;
+				checked++;
+				if(  !board->can_leave_for( w )  ) {
+					if(  bad < 8  ) logf("  BAD from %s (id %d) to %s: board %s next %s\n", h->get_name(), h.get_id(), d->get_name(), board->get_name(), w.get_zwischenziel()->get_name());
+					bad++;
+				}
+			}
+		}
+		logf("checkresumable: %d stops, %d routes, %d bad\n", n, checked, bad);
+		if(  bad  ) failures++;
+	}
+	else if(  c=="checkstatic"  ) {   // checkstatic N: as checkresumable with search_route (new passengers), from the stops on each stop's tiles
+		int checked = 0, bad = 0, n = 0;
+		FOR(vector_tpl<halthandle_t>, h, haltestelle_t::get_alle_haltestellen()) {
+			if(  h->get_walks().empty()  ||  n >= I(1)  ) continue;
+			n++;
+			const koord ph = h->get_basis_pos();
+			const planquadrat_t *pl = W->access( ph );
+			vector_tpl<halthandle_t> starts;
+			for(  uint32 i=0;  i<pl->get_haltlist_count();  i++  ) starts.append( pl->get_haltlist()[i] );
+			FOR(vector_tpl<halthandle_t>, d, haltestelle_t::get_alle_haltestellen()) {
+				const koord pd = d->get_basis_pos();
+				if(  d == h  ||  abs(pd.x-ph.x)+abs(pd.y-ph.y) > 60  ) continue;
+				ware_t w( goods_manager_t::passengers );
+				w.menge = 1;
+				w.set_zielpos( pd );
+				ware_t ret( goods_manager_t::passengers );
+				halthandle_t board;
+				const int r = haltestelle_t::search_route( &starts[0], starts.get_count(), false, w, &ret, &board );
+				if(  r != haltestelle_t::ROUTE_OK  ) continue;
+				checked++;
+				if(  board != ret.get_ziel()  ||  !board->can_leave_for( w )  ) {
+					if(  bad < 8  ) logf("  BAD from %s (%d starts) to %s: board %s ret %s next %s\n", h->get_name(), starts.get_count(), d->get_name(), board->get_name(), ret.get_ziel()->get_name(), w.get_zwischenziel()->get_name());
+					bad++;
+				}
+			}
+		}
+		logf("checkstatic: %d stops, %d routes, %d bad\n", n, checked, bad);
+		if(  bad  ) failures++;
+	}
+	else if(  c=="checkwaiting"  ) {   // checkwaiting: packets waiting at a stop whose next stop is none of its connections (they would wait for ever)
+		int stranded = 0, packets = 0;
+		FOR(vector_tpl<halthandle_t>, h, haltestelle_t::get_alle_haltestellen()) {
+			for(  uint8 catg=0;  catg<goods_manager_t::get_max_catg_index();  catg++  ) {
+				const vector_tpl<ware_t> *wa = h->get_waiting( catg );
+				if(  !wa  ) continue;
+				FOR( vector_tpl<ware_t>, const &w, *wa ) {
+					if(  w.menge == 0  ) continue;
+					packets++;
+					if(  w.get_zwischenziel().is_bound()  &&  !h->can_leave_for( w )  ) {
+						if(  stranded < 10  ) {
+							logf("  stranded %d %s at %s (id %d) next %s (id %d) ziel %s missed %d boarded %d\n", w.menge, w.get_name(), h->get_name(), h.get_id(), w.get_zwischenziel()->get_name(), w.get_zwischenziel().get_id(), w.get_ziel().is_bound() ? w.get_ziel()->get_name() : "-", w.missed_connection, w.boarded_here);
+							FOR( vector_tpl<haltestelle_t::walk_link_t>, const &l, h->get_walks() ) {
+								if(  l.halt.is_bound()  ) logf("    walk %d to %s (id %d): leaves for it %d\n", l.cost, l.halt->get_name(), l.halt.get_id(), l.halt->can_leave_for( w ));
+							}
+							FOR( vector_tpl<halthandle_t>, const m, h->get_walk_group() ) {
+								if(  m.is_bound()  ) logf("    group %s (id %d): leaves for it %d\n", m->get_name(), m.get_id(), m->can_leave_for( w ));
+							}
+						}
+						stranded++;
+					}
+				}
+			}
+		}
+		logf("checkwaiting: %d packets, %d stranded\n", packets, stranded);
+		if(  a.size()>1  &&  stranded > I(1)  ) { logf("FAIL more than %d stranded\n", I(1)); failures++; }
+	}
+	else if(  c=="reconnect"  ) {   // reconnect: every stop's connections, walks and components now
+		const uint32 t0 = dr_time();
+		haltestelle_t::reconnect_all_now();
+		logf("reconnect %u ms\n", (unsigned)(dr_time() - t0));
+	}
+	else if(  c=="maxhops"  ) { W->get_settings().set_max_hops( I(1) ); logf("max_hops %d\n", I(1)); }
+	else if(  c=="walkdist"  ) {   // walkdist N: the setting of the automatic links (tiles)
+		W->get_settings().set_walk_link_distance( (sint16)I(1) );
+		logf("walk_link_distance %d\n", I(1));
+	}
 	else if(  c=="loads"  ) cmd_loads( S(1) );
 	else if(  c=="lineedit"  ) cmd_lineedit( S(1), S(2), I(3), I(4), I(5), a.size()>6 ? S(6) : NULL );
 	else if(  c=="linebegin"  ) cmd_linebegin( S(1) );

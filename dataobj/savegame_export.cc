@@ -661,6 +661,7 @@ static void export_settings( json_writer_t &w, karte_t *welt )
 	w.kv_bool( "no_routing_over_overcrowding", s.is_no_routing_over_overcrowding() );
 	w.kv_int( "station_coverage", s.get_station_coverage() );
 	w.kv_int( "station_far_reach", s.get_station_far_reach() );
+	w.kv_int( "walk_link_distance", s.get_walk_link_distance() );
 	w.kv_int( "region_share", s.get_region_share() );
 	w.kv_bool( "allow_buying_obsolete_vehicles", s.get_allow_buying_obsolete_vehicles() );
 	w.kv_int( "just_in_time", s.get_just_in_time() );
@@ -1272,6 +1273,28 @@ static void export_stop( json_writer_t &w, halthandle_t halt, const halt_lines_m
 	}
 	w.end_array();
 	w.kv_bool( "connections_truncated", written_connections >= EXPORT_MAX_CONNECTIONS_PER_HALT );
+
+	// fork, walking links: by hand (cost 0-8, 255 No walk) and automatic
+	w.array_key( "walk_links" );
+	FOR( vector_tpl<haltestelle_t::walk_link_t>, const &l, halt->get_hand_links() ) {
+		if(  l.halt.is_bound()  ) {
+			w.start_object();
+			w.kv_int( "halt_id", l.halt.get_id() );
+			w.kv_int( "cost", l.cost );
+			w.kv_bool( "auto", false );
+			w.end_object();
+		}
+	}
+	FOR( vector_tpl<haltestelle_t::walk_link_t>, const &l, halt->get_walks() ) {
+		if(  !l.by_hand  &&  l.halt.is_bound()  ) {
+			w.start_object();
+			w.kv_int( "halt_id", l.halt.get_id() );
+			w.kv_int( "cost", l.cost );
+			w.kv_bool( "auto", true );
+			w.end_object();
+		}
+	}
+	w.end_array();
 
 	w.object_key( "stats" );
 	static const char *const halt_stat_key[MAX_HALT_COST] = {
