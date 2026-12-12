@@ -57,7 +57,10 @@ list lines at stops. All four phases of the plan are in (cards, numbers, boards,
   run through and keep the next stop only; the All off case from his report the same day, Praha, Michelangelova: the
   138M ends at Skalka, runs on empty and turns there, now "138 Ústavy Akademie věd 101 111 125 329 ↖ Skalka"; up to 139
   departures on the map gain it), first in the
-  group and not when it is the stop the card names already (`get_runs`, `starts_only`). A tab on top of each card
+  group and not when it is the stop the card names already (`get_runs`, `starts_only`). A cell with two destinations or
+  more wider than 300 px (at LINESPACE 11) turns every such cell of the card into a small table (`wrap_cells`, drawing only:
+  `get_card_text` keeps the order): the arrow and the stop it names on top, then a row per run (owner's report
+  2026-12-12, Beroun, autobusové nádraží: six lines starting at a stand made one row the width of the screen). A tab on top of each card
   names its stop (normal zoom and closer, the board's short name for the card's kind: `Praha-Vršovice` on a track, `Praha,
   Nádraží Vršovice` on a stand; owner's request 2026-11-29: cards of neighbouring stops mix). Stops and cards are
   checked against the view in 32 bits first (`near_view`): `viewport_t::get_screen_coord` gives 16 bits, so on the

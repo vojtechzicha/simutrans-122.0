@@ -263,6 +263,98 @@ void platform_cards_t::get_card_text(cbuffer_t &buf, const platform_t *p, bool w
 }
 
 
+/**
+ * When a cell with two runs with destinations or more is wider than wrap_w, every cell with destinations of the card
+ * becomes a small table
+ * (the same form throughout the card): the arrow and the stop it names on top, then each run (its chips, six to a
+ * row, and its destination) on a row of its own. Laid out in one row the lines that
+ * start at a stand of a big bus station made a card the width of the screen (owner's report 2026-12-12, Beroun,
+ * autobusové nádraží: six lines with their destinations, then "↘ pod dálnicí"). Only for drawing: get_card_text keeps
+ * the order of build_items.
+ */
+static void wrap_cells(vector_tpl<card_item_t> &items, scr_coord_val wrap_w)
+{
+	// is any cell too wide?
+	bool wide = false;
+	for(  uint32 i = 0;  i < items.get_count()  &&  !wide;  i++  ) {
+		uint32 dests = 0;
+		scr_coord_val row_w = 0, cell_w = 0;
+		for(  ;  i < items.get_count()  &&  items[i].type != IT_CELL;  i++  ) {
+			if(  items[i].type == IT_ROW  ) {
+				cell_w = max( cell_w, row_w - 2 );
+				row_w = 0;
+			}
+			else {
+				row_w += item_width( items[i] ) + 2;
+			}
+			dests += items[i].type == IT_DEST;
+		}
+		// one run on a long row stays: a table would only make it taller
+		wide = dests >= 2  &&  max( cell_w, row_w - 2 ) > wrap_w;
+	}
+	if(  !wide  ) {
+		return;
+	}
+	vector_tpl<card_item_t> out;
+	uint32 i = 0;
+	while(  i < items.get_count()  ) {
+		uint32 e = i;
+		bool dest = false;
+		while(  e < items.get_count()  &&  items[e].type != IT_CELL  ) {
+			dest |= items[e].type == IT_DEST;
+			e++;
+		}
+		if(  !dest  ) {
+			for(  ;  i < e;  i++  ) {
+				out.append( items[i] );
+			}
+		}
+		else {
+			// the head first
+			bool head = false;
+			for(  uint32 k = i;  k < e;  k++  ) {
+				if(  items[k].type == IT_ARROW  ||  items[k].type == IT_NAME  ) {
+					out.append( items[k] );
+					head = true;
+				}
+			}
+			// then a row per run: chips up to its destination
+			bool row_open = head;
+			uint32 in_row = 0;
+			for(  uint32 k = i;  k < e;  k++  ) {
+				const card_item_t &it = items[k];
+				if(  it.type != IT_CHIP  &&  it.type != IT_DEST  ) {
+					continue;
+				}
+				if(  it.type == IT_CHIP  &&  (row_open  ||  in_row == CHIPS_PER_ROW)  ) {
+					if(  !out.empty()  &&  out.back().type != IT_CELL  ) {
+						add( out, IT_ROW );
+					}
+					row_open = false;
+					in_row = 0;
+				}
+				out.append( it );
+				if(  it.type == IT_CHIP  ) {
+					in_row++;
+				}
+				else {
+					row_open = true;    // the run ends: the next chip starts a row
+				}
+			}
+			i = e;
+		}
+		if(  i < items.get_count()  ) {
+			out.append( items[i] );    // the IT_CELL
+			i++;
+		}
+	}
+	items.clear();
+	FOR( vector_tpl<card_item_t>, const &it, out ) {
+		items.append( it );
+	}
+}
+
+
 struct cell_box_t
 {
 	uint32 first, last;      ///< items [first, last)
@@ -660,6 +752,7 @@ static void display_halt(halthandle_t halt, bool full_zoom)
 		}
 		else {
 			build_items( p, !track  &&  (flags & haltestelle_t::PLATFORMS_STANDS_DEST), !full_zoom, items );
+			wrap_cells( items, max( max_w, 300 * LINESPACE / 11 ) );
 			card = layout_flow( items, p->number, max_w, boxes );
 		}
 		// the stop's name on a tab on top of the card (at the normal zoom and closer): cards of stops next to each
