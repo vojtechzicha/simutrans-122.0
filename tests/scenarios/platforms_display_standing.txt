@@ -1,0 +1,27 @@
+# Platform display: the train standing at the platform comes first (2026-12-13, Praha-Libeň: R 887 stood at track 1,
+# held for a passing train, while the display there showed the S61 due before it, still on its way and 11 minutes
+# late). The display took each platform's first row in the train board's timetable order. Layout
+# tests/layouts/through.inc, south track: line Later (slot :20 at Praha) comes first and waits at the platform for its
+# slot; line Early (slot :10) leaves the depot after it, so it is late and stuck behind. Between :10 and :20 Praha's
+# display shows Later, the train in the platform; once Later has gone, Early.
+include ../layouts/through.inc
+haltname 110 20 Decin hl.n.
+line Later
+stop 63 20
+timetable 60 20
+stop 110 20 0 0 T
+endline
+line Early
+stop 63 20
+timetable 60 10
+stop 13 20 0 0 T
+endline
+convoy 6 20 Later
+run_until Later LOADING 15
+convoy 6 20 Early
+run 1 0
+expect_board 60 20 trains has Brno
+expect_display 60 20 E Decin hl.n.
+run_until Later DRIVING 30
+run 2 0
+expect_display 60 20 E Brno

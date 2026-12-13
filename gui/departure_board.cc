@@ -1627,8 +1627,21 @@ bool gui_departure_board_view_t::get_next_platform_departure(halthandle_t halt, 
 			board.kind = (kind_t)k;
 			board.halt = halt;
 			board.update( true );
-			// in the order the board lists them: the first row of each platform
-			FOR( vector_tpl<row_t>, const &r, board.rows ) {
+			// per platform the first row in the order the board lists them (the timetable on the train board), but a
+			// train confirmed there first (standing there or its route reserved into it): no other train can use the
+			// platform before it leaves (Praha-Libeň, 2026-12-13: R 887 stood at track 1 held for a passing train
+			// while its display showed the S61 due before it, still on its way and 11 minutes late)
+			vector_tpl<const row_t *> order;
+			for(  int pass = 0;  pass < 2;  pass++  ) {
+				FOR( vector_tpl<row_t>, const &r, board.rows ) {
+					const bool confirmed = r.cnv.is_bound()  &&  r.pstate != PLATFORM_PLANNED;
+					if(  confirmed == (pass == 0)  ) {
+						order.append( &r );
+					}
+				}
+			}
+			FOR( vector_tpl<const row_t *>, const rp, order ) {
+				const row_t &r = *rp;
 				if(  r.platform < 0  ||  cached_platform.is_contained( r.platform )  ) {
 					continue;
 				}

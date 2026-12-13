@@ -173,6 +173,8 @@ Checking (each failed one logs `FAIL ...` and makes the result FAIL):
   call the group).
 - `expect_sign PATTERN TEXT...`: some matching convoy shows TEXT in the destination of its sign (over the vehicle
   and in the convoy window), `-` for none ("Not in service").
+- `expect_display X Y D TEXT`: the platform display of that platform (and its platform window) shows TEXT in
+  `line destination` (`-`: nothing).
 - `expect_board X Y trains|others has|lacks|show TEXT`: a row of that board of the stop on the tile shows TEXT (`_` for a
   space) in `number | train | destination | via` (`lacks`: none does; `has -`: no rows; `show -`: list the rows with
   their line and convoy). `cityboard NAME 0|1` puts every line whose name starts with NAME (also after a load) and

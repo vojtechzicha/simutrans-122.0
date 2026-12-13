@@ -114,6 +114,11 @@ list lines at stops. All four phases of the plan are in (cards, numbers, boards,
   the display a row per platform of its tile (number, time, line (`Ex1/R62`: the numbers in turn every other 3 s, see
   departure-board.md), destination or vias in turn every 3 s, the delay
   when late; `get_next_platform_departure`, cached a minute for 64 stops, rebuilt when the stop's platforms change, at most 4 rebuilds per 250 ms), the sign its number and three lines.
+  Which departure a platform shows (the display and the platform window): a train confirmed for it (standing there or
+  its route reserved into it) first, else the first row in the board's order (the timetable on the train board).
+  Before 2026-12-13 it was always the board's order, so at Praha-Libeň R 887, standing at track 1 held for a passing
+  RJ, had its display show the S61 due 8 minutes before it, still on its way and 11 minutes late. Scenario
+  `platforms_display_standing` (harness `expect_display X Y D TEXT`; fails with the old order).
   Placeholder art: `steam-fork.sh platforms` builds `fork-platform-objects.pak` into the pakset folder. Seen at
   Hranice (owner's save) and on the test layout with the placeholder pak as an add-on (`-addons`, harness
   `platformsign NAME X Y DIRS [ctrl]`).

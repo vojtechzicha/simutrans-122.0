@@ -2746,6 +2746,22 @@ static void cmd_expect_lines(int x, int y, const char *d, const std::string &wan
 	}
 }
 
+// expect_display X Y D TEXT: the platform display (and platform window) of that platform shows TEXT in "line destination"
+// (get_next_platform_departure; "-" for nothing)
+static void cmd_expect_display(int x, int y, const char *d, const std::string &want)
+{
+	halthandle_t halt;
+	const platform_t *p = platform_at( x, y, d, halt );
+	gui_departure_board_view_t::platform_departure_t dep;
+	std::string have = "-";
+	if(  p  &&  gui_departure_board_view_t::get_next_platform_departure( halt, p, dep )  ) {
+		have = std::string(dep.line_number) + " " + dep.destination;
+	}
+	const bool ok = want == "-" ? have == "-" : have.find( want ) != std::string::npos;
+	logf("%s expect_display %d,%d %s %s (shows '%s %s')\n", ok ? "ok  " : "FAIL", x, y, d, want.c_str(), dep.time, have.c_str());
+	if(  !ok  ) failures++;
+}
+
 // expect_card X Y D [dest] TEXT: what the card of that platform says at the normal zoom (platform_cards_t::get_card_text),
 // "dest" with destinations
 static void cmd_expect_card(int x, int y, const char *d, bool with_destinations, const std::string &want)
@@ -4185,6 +4201,11 @@ static void run_command(std::vector<char *> &a)
 		std::string what;
 		for(  size_t i=dest ? 5 : 4;  i<a.size();  i++  ) what += std::string(i>(dest ? 5u : 4u) ? " " : "") + a[i];
 		cmd_expect_card( I(1), I(2), S(3), dest, what );
+	}
+	else if(  c=="expect_display"  ) {
+		std::string what;
+		for(  size_t i=4;  i<a.size();  i++  ) what += std::string(i>4 ? " " : "") + a[i];
+		cmd_expect_display( I(1), I(2), S(3), what );
 	}
 	else if(  c=="expect_heading"  ) {
 		std::string what;
