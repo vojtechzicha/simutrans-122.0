@@ -1,0 +1,32 @@
+# City board (fork, 122.26), the schedule window's Board tab (display 704x560): "City board" on a rail line moves it
+# from the stop's train board to the other board, and the platform card names the next stop the city way; closing the
+# window applies it through the schedule's text form and the line's schedule change.
+include ../layouts/through.inc
+haltname 60 20 Praha hl.n. <1,2,3> / Praha, Hlavní nádraží [C]
+haltname 110 20 Praha-Holešovice <1,2> / Praha, Nádraží Holešovice [C]
+line Metro
+stop 13 20 0 0 T
+stop 60 20
+stop 110 20 0 0 T
+stop 60 20
+endline
+linename Metro [C] Praha,Vltavská - Praha,Nádraží Holešovice
+convoy 6 20 Metro
+expect_board 60 20 others has -
+# the platform card's chip and next stop: the railway name
+expect_lines 60 20 E C>Praha-Holešovice|C>Brno
+openline Metro
+run 1 0
+# the Board tab, "City board"
+winclick 265 72
+run 1 0
+winclick 25 131
+run 1 0
+winsnap city_board_gui.png
+winkey 27
+run 1 0
+expect_windows 0
+expect_board 60 20 trains lacks C_|
+expect_board 60 20 others has C_|__|_Nádraží_Holešovice
+# the city name on the card too
+expect_lines 60 20 E C>Nádraží Holešovice|C>Brno

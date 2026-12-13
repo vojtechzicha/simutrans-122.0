@@ -83,7 +83,7 @@ private:
 	gui_tab_bar_t board_tabs;
 	gui_empty_t board_tab_body[gui_departure_board_view_t::MAX_KINDS];
 	uint8 board_tab_kind[gui_departure_board_view_t::MAX_KINDS];
-	uint8 board_kinds;    ///< bits of the kinds the tabs were made for
+	uint8 board_kinds;    ///< bits of the kinds the tabs were made for, bit 7: a metro on the other board
 	uint8 board_shown;    ///< the kind shown
 	button_t open_board;  ///< fork: the stop's boards in the web browser, large and live (network/live_server.h)
 

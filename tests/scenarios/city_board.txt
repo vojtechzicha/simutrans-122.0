@@ -1,0 +1,49 @@
+# City board (fork, 122.26). The owner (13 Dec 2026): the Prague metro runs as rail, so the stops listed it on the
+# train board among the R and Ex trains, with the convoy id as its train number and the railway half of the stop names
+# ("via Praha-Bubny" for Vltavská, "Praha-Kačerov" for Kačerov). A rail schedule set to the city board is listed on
+# the other board, as buses and trams, with the "Town, Stop" names and no train number; the setting is saved.
+# Layout tests/layouts/through.inc: the metro C on the south track Bubny - hl.n. - Holešovice, a train R9 on the north
+# track from hl.n. to Holešovice.
+include ../layouts/through.inc
+haltname 10 20 Praha-Bubny <1,2> / Praha, Vltavská [C]
+haltname 60 20 Praha hl.n. <1,2,3> / Praha, Hlavní nádraží [C]
+haltname 110 20 Praha-Holešovice <1,2> / Praha, Nádraží Holešovice [C]
+line Metro
+stop 13 20 0 0 T
+timetable 20 0
+stop 60 20
+stop 110 20 0 0 T
+timetable 20 10
+stop 60 20
+endline
+line Rail
+stop 63 21
+timetable 60 5
+stop 110 21 0 0 T
+stop 63 21 0 0 T
+endline
+linename Metro [C] Praha,Vltavská - Praha,Nádraží Holešovice
+linename Rail R9 [R9] Praha - Holešovice
+convoy 6 20 Metro
+convoy 122 21 Rail
+run 1 0
+# today: both on the train board, the metro with the railway names
+expect_board 60 20 trains has C_|
+expect_board 60 20 trains has Praha-Holešovice
+expect_board 60 20 others has -
+# on its way to its first stop: the sign names it the railway way
+expect_sign Metro Praha-Bubny
+# the metro on the city board: the train board keeps R9, the other board lists C with the city names and no train
+cityboard [C] 1
+expect_board 60 20 trains lacks C_|
+expect_board 60 20 trains has R9_|
+expect_board 60 20 others has C_|__|_Nádraží_Holešovice
+expect_board 60 20 others lacks Praha-
+expect_sign Metro Vltavská
+# kept in the save
+save city_board.sve
+load city_board.sve
+expect_board 60 20 trains lacks C_|
+expect_board 60 20 others has C_|__|_Nádraží_Holešovice
+cityboard [C] 0
+expect_board 60 20 trains has C_|

@@ -392,6 +392,8 @@ static void export_schedule( json_writer_t &w, const schedule_t *schedule, playe
 	w.kv_bool( "no_overcrowding", !schedule->allows_overcrowding() );
 	// fork: an extra service, never planned (122.24)
 	w.kv_bool( "extra", schedule->is_extra() );
+	// fork: a rail schedule on the city board, as buses and trams (122.26)
+	w.kv_bool( "city_board", schedule->is_city_board() );
 	w.array_key( "entries" );
 	uint8 entry_nr = 0;
 	FOR( minivec_tpl<schedule_entry_t>, const &entry, schedule->entries ) {

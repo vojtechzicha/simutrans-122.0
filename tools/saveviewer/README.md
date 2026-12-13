@@ -142,6 +142,8 @@ departures from this stop show (null: worked out by the board, `""`: no line num
 Through trains (122.24): schedules have `extra` (an extra service the route planner never uses; waiting passengers
 board it when it suits them), entries `change_point` (the planner sees no ride across this stop) and `passes` with
 `passes_halt_id` (the stop the train passes without stopping after this entry, planned as a change there; null: none).
+City board (122.26): schedules have `city_board` (a rail schedule, a metro, listed on the stops' other board as buses
+and trams are, with their stop names; its line's `board_kind` is then `others`).
 
 What the convoy window shows under the destination is in `waiting_for` (null, or an object with
 `reason`: `passing_train` with `convoy_id` and `convoy_name`, `no_free_track` / `last_free_track` with

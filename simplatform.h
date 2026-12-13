@@ -41,7 +41,7 @@ struct platform_member_t
 {
 	linehandle_t line;
 	uint8 entry;              ///< the schedule entry at this stop
-	waytype_t wt;             ///< the line's waytype (the chip colour)
+	waytype_t wt;             ///< the line's waytype for the chip colour (ignore_wt: a metro, see get_badge_waytype)
 	bool numbered;            ///< number is a public line number; else a category or the line id
 	char number[24];          ///< what the line chip says
 	char destination[96];     ///< the departure board's destination

@@ -778,11 +778,20 @@ void halt_info_t::update_components()
 void halt_info_t::update_board_tabs()
 {
 	const uint8 kinds = gui_departure_board_view_t::get_kinds_at( halt );
-	if(  kinds == board_kinds  ) {
+	// a metro (rail on the city board) stops here: the other tab says so (bit 7, so that the name follows the setting)
+	bool metro = false;
+	FOR( vector_tpl<linehandle_t>, line, halt->registered_lines ) {
+		metro |= line.is_bound()  &&  line->get_schedule()->is_rail()  &&  gui_departure_board_view_t::get_kind( line ) == gui_departure_board_view_t::KIND_OTHERS;
+	}
+	FOR( vector_tpl<convoihandle_t>, cnv, halt->registered_convoys ) {
+		metro |= cnv.is_bound()  &&  cnv->get_schedule()  &&  cnv->get_schedule()->is_rail()  &&  gui_departure_board_view_t::get_kind( cnv ) == gui_departure_board_view_t::KIND_OTHERS;
+	}
+	if(  (kinds | (metro ? 0x80 : 0)) == board_kinds  ) {
 		return;
 	}
-	board_kinds = kinds;
+	board_kinds = kinds | (metro ? 0x80 : 0);
 	static const char *tab_names[gui_departure_board_view_t::MAX_KINDS] = { "Trains", "Buses & trams", "Freight" };
+	const char *others_name = metro ? "City transport" : tab_names[gui_departure_board_view_t::KIND_OTHERS];
 	board_tabs.clear();
 	int count = 0, shown = -1;
 	for(  uint8 k = 0;  k < gui_departure_board_view_t::MAX_KINDS;  k++  ) {
@@ -791,7 +800,7 @@ void halt_info_t::update_board_tabs()
 			if(  k == board_shown  ) {
 				shown = count;
 			}
-			board_tabs.add_tab( board_tab_body + count, translator::translate( tab_names[k] ) );
+			board_tabs.add_tab( board_tab_body + count, translator::translate( k == gui_departure_board_view_t::KIND_OTHERS ? others_name : tab_names[k] ) );
 			count++;
 		}
 	}

@@ -658,7 +658,7 @@ void schedule_gui_t::init(schedule_t* schedule_, player_t* player, convoihandle_
 	}
 
 	// departure board (fork): the line number and destination shown from this stop on
-	cont_board.set_table_layout(5,2);
+	cont_board.set_table_layout(5,0);
 	cont_board.set_margin( page_margin_tl, page_margin_br );
 	{
 		static const char *board_labels[schedule_entry_t::MAX_BOARD_TEXTS] = { "Line number", "Board destination" };
@@ -689,6 +689,13 @@ void schedule_gui_t::init(schedule_t* schedule_, player_t* player, convoihandle_
 			}
 			lb_board_from[k].set_min_width( proportional_string_width( translator::translate("automatic from here") ) + proportional_string_width( "MMMM" ) );
 			cont_board.add_component( &lb_board_from[k] );
+		}
+		// a metro: rail, but on the board with the buses and trams
+		if(  schedule->is_rail()  ) {
+			bt_city_board.init( button_t::square_state, "City board" );
+			bt_city_board.set_tooltip( "Stops list this schedule with the buses and trams, not with the trains (a metro): short stop names, no train number, minutes to go" );
+			bt_city_board.add_listener( this );
+			cont_board.add_component( &bt_city_board, 5 );
 		}
 	}
 	board_shown_entry = -1;
@@ -998,6 +1005,9 @@ void schedule_gui_t::update_selection()
 void schedule_gui_t::show_board_texts(bool force)
 {
 	const bool any = schedule  &&  !schedule->empty();
+	if(  schedule  ) {
+		bt_city_board.pressed = schedule->is_city_board();
+	}
 	for(  uint8 k = 0;  k < schedule_entry_t::MAX_BOARD_TEXTS;  k++  ) {
 		if(  any  ) {
 			bt_board_auto[k].enable();
@@ -1256,6 +1266,11 @@ DBG_MESSAGE("schedule_gui_t::action_triggered()","comp=%p combo=%p",comp,&line_s
 			entry.change_point = !entry.change_point;
 			update_through();
 		}
+	}
+	else if(  comp == &bt_city_board  ) {
+		schedule->set_city_board( !schedule->is_city_board() );
+		bt_city_board.pressed = schedule->is_city_board();
+		show_board_texts( true );
 	}
 	else if(  comp == &bt_extra  ) {
 		schedule->set_extra( !schedule->is_extra() );

@@ -46,6 +46,7 @@ void schedule_t::copy_from(const schedule_t *src)
 	no_standing = src->no_standing;
 	no_overcrowding = src->no_overcrowding;
 	extra = src->extra;
+	city_board = src->city_board;
 
 	editing_finished = src->is_editing_finished();
 }
@@ -326,17 +327,19 @@ void schedule_t::rdwr(loadsave_t *file)
 		}
 	}
 	if(  file->is_version_atleast(122, 8)  ) {
-		// fork: standing and overcrowded passengers; extra service (122.24)
-		uint8 flags = (no_standing ? 1 : 0) | (no_overcrowding ? 2 : 0) | (extra  &&  file->is_version_atleast(122, 24) ? 4 : 0);
+		// fork: standing and overcrowded passengers; extra service (122.24); city board (122.26)
+		uint8 flags = (no_standing ? 1 : 0) | (no_overcrowding ? 2 : 0) | (extra  &&  file->is_version_atleast(122, 24) ? 4 : 0) | (city_board  &&  file->is_version_atleast(122, 26) ? 8 : 0);
 		file->rdwr_byte(flags);
 		no_standing = (flags & 1) != 0;
 		no_overcrowding = (flags & 2) != 0;
 		extra = (flags & 4) != 0  &&  file->is_version_atleast(122, 24);
+		city_board = (flags & 8) != 0  &&  file->is_version_atleast(122, 26);
 	}
 	else if(  file->is_loading()  ) {
 		no_standing = false;
 		no_overcrowding = false;
 		extra = false;
+		city_board = false;
 	}
 	if(file->is_loading()) {
 		editing_finished = true;
@@ -512,7 +515,7 @@ bool schedule_t::duplicate_entries()
 void schedule_t::sprintf_schedule( cbuffer_t &buf ) const
 {
 	// fork: the type is followed by the standing/overcrowding flags
-	buf.printf("%u|%d,%d|", current_stop, (int)get_type(), (no_standing ? 1 : 0) | (no_overcrowding ? 2 : 0) | (extra ? 4 : 0));
+	buf.printf("%u|%d,%d|", current_stop, (int)get_type(), (no_standing ? 1 : 0) | (no_overcrowding ? 2 : 0) | (extra ? 4 : 0) | (city_board ? 8 : 0));
 	FOR(minivec_tpl<schedule_entry_t>, const& i, entries) {
 		buf.printf("%s,%i,%i,%i,%i,%i,%i,%i", i.pos.get_str(), (int)i.minimum_loading, (int)i.waiting_time_shift, (int)i.waiting_time, (int)i.departure_interval, (int)i.departure_offset, (int)i.stop_type, (int)i.extra_offset_count);
 		for(  uint8 k=0;  k<i.extra_offset_count;  k++  ) {
@@ -570,13 +573,15 @@ bool schedule_t::sscanf_schedule( const char *ptr )
 	no_standing = false;
 	no_overcrowding = false;
 	extra = false;
+	city_board = false;
 	while(  *p  &&  *p!='|'  ) {
 		if(  *p==','  ) {
-			// fork: standing/overcrowding flags, extra service
+			// fork: standing/overcrowding flags, extra service, city board
 			const int flags = atoi( p+1 );
 			no_standing = (flags & 1) != 0;
 			no_overcrowding = (flags & 2) != 0;
 			extra = (flags & 4) != 0;
+			city_board = (flags & 8) != 0;
 		}
 		p++;
 	}
@@ -667,6 +672,13 @@ bool schedule_t::sscanf_schedule( const char *ptr )
 	}
 	sanitize_stop_types();
 	return true;
+}
+
+
+bool schedule_t::is_rail() const
+{
+	const waytype_t wt = get_waytype();
+	return wt == track_wt  ||  wt == monorail_wt  ||  wt == maglev_wt  ||  wt == narrowgauge_wt;
 }
 
 

@@ -1,8 +1,8 @@
-# Departure board (fork feature, savegames 122.13 and 122.14)
+# Departure board (fork feature, savegames 122.13, 122.14 and 122.26)
 
 The stop window's departure tab (`gui/departure_board.*`, `gui_departure_board_view_t`) has a board per
-kind: passenger trains (rail, monorail, maglev, narrow gauge; metro too), other passenger vehicles (bus,
-tram, ship, air) and freight (the stock board, `gui_departure_board_t` in `halt_info.cc`, now freight
+kind: passenger trains (rail, monorail, maglev, narrow gauge), other passenger vehicles (bus, tram, ship, air, and
+rail set to the city board: a metro) and freight (the stock board, `gui_departure_board_t` in `halt_info.cc`, now freight
 only). A line or convoy counts as passenger when its goods categories include passengers (mail only is
 freight). Tabs show only when the stop serves more than one kind (`gui_tab_bar_t`, a tab panel without
 a body); `scrolly_departure` still wraps the passenger board, so `halt_info_t::rdwr` is unchanged.
@@ -92,6 +92,30 @@ a body); `scrolly_departure` still wraps the passenger board, so `halt_info_t::r
   vias as `fill_stream_texts` makes them, which now calls it; `is_departure_entry`: the test `add_line_streams` and
   `add_convoy_stream` use) and every stop's boards as they stand (`get_row_count`, `get_row`, `get_alt_row`,
   `get_row_texts` on a board built per stop and kind). The save viewer draws boards in this look from them.
+- City board (savegame 122.26, 2026-12-13): the owner's Prague metro ([A], [B], [C]) is rail, so every stop listed it
+  on the train board among the R and Ex trains, five rows of C at Praha hl.n., the convoy id as train number ("6075")
+  and the railway half of the stop names ("via Florenc, Praha-Bubny, Praha-Holešovice" for Vltavská and Nádraží
+  Holešovice, "Praha-Kačerov" for Kačerov), tracks 1-4 at metro-only Můstek. A rail schedule can be set to the
+  city board (`schedule_t::city_board`, schedule flags bit 8, text form too; the schedule window's Board tab, "City
+  board", shown for rail only): `gui_departure_board_view_t::is_train_schedule` is false for it, so `get_kind` puts it
+  on the other board, and every place that chose the train look by waytype asks that instead: stop names and vias
+  (`get_departure_texts`, `get_stream_texts`, `get_auto_texts`), the destination sign (`convoy_sign_t`: amber look, no
+  train number; it reads the line's setting, as `get_kind`, and its cache keys on it), the platform cards' chips and
+  next-stop names (`platforms_t::add_lines`) and a group's heading when only such lines use it (the platform window's
+  title and the card's tab keep the track's name: a metro track of Praha hl.n. is still "Praha hl.n."). Its badge has one neutral metro colour for every line (`get_badge_waytype` gives
+  `ignore_wt`, `badge_color` 0x5A6478). The other board's platform column says Track instead of Stand when every row
+  with a number is rail (`platforms_are_tracks`), and the stop window's other tab is "City transport" instead of
+  "Buses & trams" where such a line stops (`halt_info_t::update_board_tabs`, bit 7 of `board_kinds`). Only boards
+  and signs change: the metro still drives, signals and boards as rail. A flag-only edit keeps learned running
+  times, anchors and delays (`same_except_board` sees the same entries). Saved for an older version the flag is
+  dropped. Export `schedule.city_board`; the line's `board_kind` follows; the save viewer's board says Track for a
+  column of rail lines only. Scenarios `city_board` (boards, sign, save)
+  and `city_board_gui` (the checkbox, applied when the window closes); harness `cityboard NAME 0|1`, `linename`,
+  `expect_board X Y KIND has|lacks|show TEXT`. On a copy of the owner's autosave of 12 Dec with the four metro lines
+  set: Praha hl.n. trains board without C, its City transport tab "C Háje via Kačerov, Opatov", "C Letňany via
+  Florenc, Kobylisy"; Můstek only the city board (A, B, Track column); Kačerov's train board S8/S88 only; kept
+  through save and load. Ticked in the window on [B] alone (36 trains): Můstek lists B on the city board, A stays on
+  the train board; 30 game minutes on, nothing stuck but R 887 coupled at Praha hl.n., stuck the same without it.
 - Drawn by hand: a blue train board (time, train, line badge, destination with vias below, delay) and a
   dark amber board for the others (coloured line badge, destination and vias, "5 min" up to an hour,
   delay; listed by when they leave, the train board by the timetable). Rebuilt once a calendar minute (or when lines or convoys come or go); clicking a row opens

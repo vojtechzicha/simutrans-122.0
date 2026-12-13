@@ -2808,6 +2808,42 @@ static void cmd_expect_sign(const char *pat, const std::string &text)
 	failures++;
 }
 
+// expect_board X Y trains|others has|lacks TEXT: a row of that board of the stop on the tile shows TEXT ("_" for a space)
+// in "number | train | destination | via" (lacks: none does); TEXT "-" with has: the board has no rows; show: list them
+static void cmd_expect_board(int x, int y, const char *kind_name, const char *mode, const char *text_in)
+{
+	const halthandle_t h = halt_at( x, y );
+	if(  !h.is_bound()  ||  !kind_name  ||  !mode  ||  !text_in  ) {
+		logf("ERROR expect_board %d %d\n", x, y);
+		failures++;
+		return;
+	}
+	std::string text = text_in;
+	for(  size_t i=0;  i<text.size();  i++  ) if(  text[i]=='_'  ) text[i] = ' ';
+	gui_departure_board_view_t board;
+	board.set_kind( !strcmp( kind_name, "trains" ) ? gui_departure_board_view_t::KIND_TRAINS : gui_departure_board_view_t::KIND_OTHERS );
+	board.set_halt( h );
+	std::string seen;
+	bool found = false;
+	for(  uint32 i=0;  i<board.get_row_count();  i++  ) {
+		const gui_departure_board_view_t::row_t &r = board.get_row( i );
+		uint8 entry;
+		const char *number, *dest, *via;
+		board.get_row_texts( r, entry, number, dest, via );
+		const std::string row = std::string(number) + " | " + r.train + " | " + dest + " | " + via;
+		seen += "\n    " + row + "   [line " + (r.line.is_bound() ? r.line->get_name() : "-") + ", convoy " + (r.cnv.is_bound() ? r.cnv->get_name() : "-") + "]";
+		found |= row.find( text ) != std::string::npos;
+	}
+	if(  !strcmp( mode, "show" )  ) {   // expect_board X Y KIND show -: only list the rows
+		logf("board %s %s (%u rows)%s\n", h->get_name(), kind_name, board.get_row_count(), seen.c_str());
+		return;
+	}
+	const bool want = !strcmp( mode, "has" );
+	const bool ok = text=="-" ? board.get_row_count()==0 : found==want;
+	logf("%s expect_board %d %d %s %s %s (%u rows)%s\n", ok ? "ok  " : "FAIL", x, y, kind_name, mode, text.c_str(), board.get_row_count(), ok ? "" : seen.c_str());
+	if(  !ok  ) failures++;
+}
+
 // expect_platform_state PAT STATE NUMBER: some convoy matching PAT leaves its current stop from the platform with that
 // number (* any), as the boards show it: planned (the schedule's track), confirmed (standing there or reserved into it) or
 // changed (confirmed, not the planned one)
@@ -4093,6 +4129,27 @@ static void run_command(std::vector<char *> &a)
 		bool empty = false, all = false;
 		for(  size_t i=4;  i<a.size();  i++  ) { empty |= !strcmp( a[i], "empty" ); all |= !strcmp( a[i], "all" ); }
 		cmd_number_stands( I(1), I(2), S(3), empty, all );
+	}
+	else if(  c=="expect_board"  ) cmd_expect_board( I(1), I(2), S(3), S(4), S(5) );
+	else if(  c=="cityboard"  ) {   // cityboard NAME 0|1: every line whose name starts with NAME ("_" for a space; also after a load) and its convoys on the city board
+		std::string n = S(1) ? S(1) : "";
+		for(  size_t i=0;  i<n.size();  i++  ) if(  n[i]=='_'  ) n[i] = ' ';
+		vector_tpl<linehandle_t> all;
+		PL->simlinemgmt.get_lines( simline_t::line, &all );
+		int found = 0;
+		FOR( vector_tpl<linehandle_t>, l, all ) {
+			if(  strncmp( l->get_name(), n.c_str(), n.size() )  ) continue;
+			l->get_schedule()->set_city_board( I(2)!=0 );
+			for(  uint32 k=0;  k<l->count_convoys();  k++  ) l->get_convoy(k)->get_schedule()->set_city_board( I(2)!=0 );
+			logf("cityboard %s %d\n", l->get_name(), I(2));
+			found++;
+		}
+		if(  !found  ) { logf("ERROR cityboard: no line %s\n", n.c_str()); failures++; }
+	}
+	else if(  c=="linename"  ) {   // linename LINE NAME...: the line made as LINE gets that name (with spaces)
+		std::string n; for(  size_t i=2;  i<a.size();  i++  ) n += std::string(i>2 ? " " : "") + a[i];
+		if(  lines.find(S(1))==lines.end()  ) { logf("ERROR no line %s\n", S(1)); failures++; }
+		else { lines[S(1)]->set_name( n.c_str() ); logf("linename %s %s\n", S(1), n.c_str()); }
 	}
 	else if(  c=="expect_sign"  ) {
 		std::string what;

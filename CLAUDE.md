@@ -156,7 +156,7 @@ feature, and update it (not this file) when the behaviour changes**; keep this i
 Savegame versions so far: 122.1 calendar, 122.2/122.4 timetable, 122.3 stop types, 122.5 Hold, 122.6 coupling,
 122.7 platform signals, 122.8 crowding, 122.9 departure window, 122.10 block posts and boarded bit, 122.11 delay,
 122.12 layover, 122.13/122.14 departure boards, 122.15 far reach, 122.16 passenger factor, 122.17 stop names,
-122.18 platforms, 122.19/122.20 regions, 122.21 villages, 122.22 region land as tiles, 122.23 name codes written in, 122.24 through trains and extra services, 122.25 walking links. Saves of the fork do not load in the stock 122.0 exe (`steam-fork.sh downgrade`, `-saveversion`).
+122.18 platforms, 122.19/122.20 regions, 122.21 villages, 122.22 region land as tiles, 122.23 name codes written in, 122.24 through trains and extra services, 122.25 walking links, 122.26 city board. Saves of the fork do not load in the stock 122.0 exe (`steam-fork.sh downgrade`, `-saveversion`).
 
 Timetables and passengers:
 - `calendar-timetable.md`: `minutes_per_month` clock (`karte_t::get_calendar_minutes`), stop types (Regular, Terminal,
@@ -169,7 +169,8 @@ Timetables and passengers:
   board when it suits them, `choose_extra`), `ride_rules_t`, the schedule window's Through tab.
   Plan: `fork-through-trains-plan.md`.
 - `departure-board.md`: the stop window's train / other / freight boards, names (`board_names_t`), learned running
-  times, board texts per schedule entry (`Ex1/R62`: two line numbers shown in turn), destination signs (`convoy_sign_t`).
+  times, board texts per schedule entry (`Ex1/R62`: two line numbers shown in turn), destination signs (`convoy_sign_t`),
+  the city board (a rail schedule listed with the buses and trams: the metro; `schedule_t::city_board`).
 - `platforms.md`: platform model (`simplatform.*`), numbers, cards on the map, the Platforms tab, boards' track column,
   marker conversion, platform display and track sign objects.
 - `station-far-reach.md`: houses with no stop in the Reach use their nearest stop (`dataobj/station_reach.cc`).

@@ -535,15 +535,22 @@ gui_departure_board_view_t::kind_t gui_departure_board_view_t::get_kind(const sc
 	if(  !catg_index.is_contained( goods_manager_t::passengers->get_catg_index() )  ) {
 		return KIND_FREIGHT;
 	}
-	switch(  schedule ? schedule->get_waytype() : road_wt  ) {
-		case track_wt:
-		case monorail_wt:
-		case maglev_wt:
-		case narrowgauge_wt:
-			return KIND_TRAINS;
-		default:
-			return KIND_OTHERS;
+	return is_train_schedule( schedule ) ? KIND_TRAINS : KIND_OTHERS;
+}
+
+
+bool gui_departure_board_view_t::is_train_schedule(const schedule_t *schedule)
+{
+	return schedule  &&  schedule->is_rail()  &&  !schedule->is_city_board();
+}
+
+
+waytype_t gui_departure_board_view_t::get_badge_waytype(const schedule_t *schedule)
+{
+	if(  !schedule  ) {
+		return invalid_wt;
 	}
+	return schedule->is_rail()  &&  schedule->is_city_board() ? ignore_wt : schedule->get_waytype();
 }
 
 
@@ -644,6 +651,7 @@ gui_departure_board_view_t::gui_departure_board_view_t() :
 	now(0)
 {
 	has_platforms = false;
+	platforms_are_tracks = false;
 	for(  int i = 0;  i < 6;  i++  ) {
 		col_w[i] = 0;
 	}
@@ -866,8 +874,7 @@ bool gui_departure_board_view_t::get_departure_texts(const schedule_t *schedule,
 	if(  schedule == NULL  ||  entry >= schedule->get_count()  ||  !here.is_bound()  ) {
 		return false;
 	}
-	const waytype_t wt = schedule->get_waytype();
-	const bool train = wt == track_wt  ||  wt == monorail_wt  ||  wt == maglev_wt  ||  wt == narrowgauge_wt;
+	const bool train = is_train_schedule( schedule );
 	vector_tpl<halthandle_t> on_the_way;
 	if(  !find_destination( schedule, entry, owner, here, train, dest_halt, on_the_way )  ) {
 		return false;
@@ -1530,9 +1537,15 @@ void gui_departure_board_view_t::rebuild()
 
 	// fork, platforms: where each departure leaves from
 	has_platforms = false;
+	platforms_are_tracks = true;
 	FOR( vector_tpl<row_t>, &r, rows ) {
 		set_row_platforms( r );
-		has_platforms |= r.platform_number[0] != 0;
+		if(  r.platform_number[0]  ) {
+			has_platforms = true;
+			const stream_t &st = streams[r.stream];
+			const schedule_t *sch = st.line.is_bound() ? st.line->get_schedule() : (st.cnv.is_bound() ? st.cnv->get_schedule() : NULL);
+			platforms_are_tracks &= sch  &&  sch->is_rail();
+		}
 	}
 	FOR( vector_tpl<row_t>, &r, alt_rows ) {
 		set_row_platforms( r );
@@ -1638,7 +1651,7 @@ bool gui_departure_board_view_t::get_next_platform_departure(halthandle_t halt, 
 					buf.append( translator::translate( "On time" ) );
 				}
 				tstrncpy( d.status, buf, lengthof(d.status) );
-				d.wt = st.line.is_bound() ? st.line->get_schedule()->get_waytype() : (st.cnv.is_bound() ? st.cnv->get_schedule()->get_waytype() : invalid_wt);
+				d.wt = get_badge_waytype( st.line.is_bound() ? st.line->get_schedule() : (st.cnv.is_bound() ? st.cnv->get_schedule() : NULL) );
 				cached.append( d );
 				cached_platform.append( r.platform );
 			}
@@ -1774,6 +1787,7 @@ static uint32 badge_color(waytype_t wt)
 		case road_wt:  return 0x1E64C8;
 		case water_wt: return 0x008C8C;
 		case air_wt:   return 0x6E3CB4;
+		case ignore_wt: return 0x5A6478; // rail on the city board: a metro (one colour for every line)
 		default:       return 0x505050;
 	}
 }
@@ -1880,7 +1894,7 @@ void gui_departure_board_view_t::layout()
 		head[0] = "Departure"; head[1] = "Train"; head[2] = "Line"; head[3] = "Board destination"; head[4] = has_platforms ? "Track" : NULL; head[5] = "Delay";
 	}
 	else {
-		head[0] = "Line"; head[1] = "Board destination"; head[2] = has_platforms ? "Stand" : NULL; head[3] = "Departure"; head[4] = "Delay"; head[5] = NULL;
+		head[0] = "Line"; head[1] = "Board destination"; head[2] = has_platforms ? (platforms_are_tracks ? "Track" : "Stand") : NULL; head[3] = "Departure"; head[4] = "Delay"; head[5] = NULL;
 	}
 	for(  int i = 0;  i < 6;  i++  ) {
 		if(  head[i]  ) {
@@ -2014,7 +2028,7 @@ void gui_departure_board_view_t::draw(scr_coord offset)
 		display_proportional_clip_rgb( cx[0], hy, translator::translate("Line"), ALIGN_LEFT, head_col, true );
 		display_proportional_clip_rgb( cx[1], hy, translator::translate("Board destination"), ALIGN_LEFT, head_col, true );
 		if(  has_platforms  ) {
-			display_proportional_clip_rgb( cx[2] + cw[2] / 2, hy, translator::translate("Stand"), ALIGN_CENTER_H, head_col, true );
+			display_proportional_clip_rgb( cx[2] + cw[2] / 2, hy, translator::translate( platforms_are_tracks ? "Track" : "Stand" ), ALIGN_CENTER_H, head_col, true );
 		}
 		display_proportional_clip_rgb( cx[3] + cw[3], hy, translator::translate("Departure"), ALIGN_RIGHT, head_col, true );
 	}
@@ -2062,7 +2076,7 @@ void gui_departure_board_view_t::draw(scr_coord offset)
 			const scr_coord_val bw = tw + 2*pad;
 			char part[board_names_t::LINE_PART_LEN];
 			const char *number = board_names_t::get_line_part_now( s.line_number, part, sizeof(part), rows[i].alt >= 0 );
-			const waytype_t wt = s.line.is_bound() ? s.line->get_schedule()->get_waytype() : s.cnv->get_schedule()->get_waytype();
+			const waytype_t wt = get_badge_waytype( s.line.is_bound() ? s.line->get_schedule() : s.cnv->get_schedule() );
 			const PIXVAL badge_bg = train ? text_col : rgb( badge_color( wt ) );
 			const PIXVAL badge_text = train ? bg : rgb( 0xFFFFFF );
 			display_fillbox_wh_clip_rgb( cx[lc], ty - 1, bw, LINESPACE + 2, badge_bg, true );
@@ -2153,20 +2167,24 @@ bool convoy_sign_t::update(convoihandle_t cnv)
 		sint64 stamp;
 		uint8 cur;
 		bool loading;
+		bool city;     // the schedule's city board setting (a change shows at once)
 		convoy_sign_t sign;
 	};
 	static cached_t cache[8];
 	static uint8 next_slot = 0;
 	const sint64 stamp = board_stamp();
+	const bool city = (cnv->get_line().is_bound() ? cnv->get_line()->get_schedule() : schedule)->is_city_board();
 	for(  int i = 0;  i < 8;  i++  ) {
-		if(  cache[i].cnv == cnv  &&  cache[i].stamp == stamp  &&  cache[i].cur == cur  &&  cache[i].loading == loading  ) {
+		if(  cache[i].cnv == cnv  &&  cache[i].stamp == stamp  &&  cache[i].cur == cur  &&  cache[i].loading == loading  &&  cache[i].city == city  ) {
 			*this = cache[i].sign;
 			return true;
 		}
 	}
 
-	waytype = schedule->get_waytype();
-	train_style = waytype == track_wt  ||  waytype == monorail_wt  ||  waytype == maglev_wt  ||  waytype == narrowgauge_wt;
+	// the look of the board the line is on (the line's setting, as get_kind)
+	const schedule_t *board_schedule = cnv->get_line().is_bound() ? cnv->get_line()->get_schedule() : schedule;
+	waytype = gui_departure_board_view_t::get_badge_waytype( board_schedule );
+	train_style = gui_departure_board_view_t::is_train_schedule( board_schedule );
 
 	cbuffer_t buf;
 	line_number[0] = 0;
@@ -2251,6 +2269,7 @@ bool convoy_sign_t::update(convoihandle_t cnv)
 	cache[next_slot].stamp = stamp;
 	cache[next_slot].cur = cur;
 	cache[next_slot].loading = loading;
+	cache[next_slot].city = city;
 	cache[next_slot].sign = *this;
 	next_slot = (next_slot + 1) % 8;
 	return true;
@@ -2399,8 +2418,7 @@ void gui_departure_board_view_t::get_auto_texts(const schedule_t *schedule, uint
 	if(  schedule == NULL  ||  entry >= schedule->get_count()  ) {
 		return;
 	}
-	const waytype_t wt = schedule->get_waytype();
-	const bool train = wt == track_wt  ||  wt == monorail_wt  ||  wt == maglev_wt  ||  wt == narrowgauge_wt;
+	const bool train = is_train_schedule( schedule );
 	const halthandle_t start = entry_halt( schedule, entry, owner );
 	halthandle_t dest;
 	vector_tpl<halthandle_t> on_the_way;

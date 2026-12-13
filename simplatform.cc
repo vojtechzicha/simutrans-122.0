@@ -1207,8 +1207,9 @@ void platforms_t::add_lines(haltestelle_t *halt, vector_tpl<platform_t *> &list)
 		const schedule_t *schedule = line->get_schedule();
 		const player_t *owner = line->get_owner();
 		const uint8 n = schedule->get_count();
-		const waytype_t wt = schedule->get_waytype();
-		const bool train = wt == track_wt  ||  wt == monorail_wt  ||  wt == maglev_wt  ||  wt == narrowgauge_wt;
+		// the chip's colour and the names as the line's board shows them (a metro on the city board)
+		const waytype_t wt = gui_departure_board_view_t::get_badge_waytype( schedule );
+		const bool train = gui_departure_board_view_t::is_train_schedule( schedule );
 		for(  uint8 i = 0;  i < n;  i++  ) {
 			const schedule_entry_t &e = schedule->entries[i];
 			if(  e.stop_type == schedule_entry_t::hold  ||  haltestelle_t::get_halt( e.pos, owner ) != self  ) {
@@ -1315,7 +1316,7 @@ void platforms_t::add_lines(haltestelle_t *halt, vector_tpl<platform_t *> &list)
 		platform_member_t m;
 		m.line = a.line;
 		m.entry = a.entry;
-		m.wt = schedule->get_waytype();
+		m.wt = gui_departure_board_view_t::get_badge_waytype( schedule );
 		m.numbered = number.len() > 0;
 		if(  number.len() > 0  ) {
 			tstrncpy( m.number, number, lengthof(m.number) );
@@ -1386,7 +1387,14 @@ void platforms_t::add_lines(haltestelle_t *halt, vector_tpl<platform_t *> &list)
 				}
 			}
 			if(  h.is_bound()  &&  h != g->next  ) {
-				const bool train = p->kind == platform_t::TRACK;
+				// named as its lines' boards name stops: a track only metro lines (city board) use names the city way
+				bool train = false;
+				if(  p->kind == platform_t::TRACK  ) {
+					train = g->members.empty();
+					FOR( vector_tpl<platform_member_t>, const &m, g->members ) {
+						train |= !m.line.is_bound()  ||  gui_departure_board_view_t::is_train_schedule( m.line->get_schedule() );
+					}
+				}
 				cbuffer_t name;
 				board_names_t::get_stop_name( name, h->get_name(), train, train ? train_town : town );
 				g->heading = h;

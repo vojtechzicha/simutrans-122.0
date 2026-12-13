@@ -217,10 +217,14 @@ function badgeHtml(row) {
 function renderBoard(host, rows, kind, opt) {
   opt = opt || {};
   var train = kind === "trains", nowM = has(opt.now) ? opt.now : SV.nowMinute();
+  /* a metro (rail on the city board): its platforms are tracks too */
+  var RAIL = { rail: 1, monorail: 1, maglev: 1, narrowgauge: 1 };
+  var numbered = rows.filter(function (r) { return r.platform; });
+  var tracks = train || (numbered.length > 0 && numbered.every(function (r) { return r.line && RAIL[r.line.type]; }));
   var h = '<div class="gboard ' + (train ? "gb-train" : "gb-other") + '"><div class="gb-head"><span>' + esc(opt.title || (train ? "Departures" : "Departures")) +
     '</span><span class="gb-clock">' + esc(opt.clock || "") + "</span></div>";
   if (!rows.length) return html(host, h + '<div class="gb-empty">' + esc(opt.empty || "No departures.") + "</div></div>");
-  h += '<table><thead><tr><th>' + (train ? "Time" : "") + "</th>" + (train ? "<th>Train</th>" : "") + "<th>Line</th><th>To</th>" + (opt.tracks ? "<th>" + (train ? "Track" : "Stand") + "</th>" : "") + "<th>" + (train ? "Delay" : "") + "</th></tr></thead><tbody>";
+  h += '<table><thead><tr><th>' + (train ? "Time" : "") + "</th>" + (train ? "<th>Train</th>" : "") + "<th>Line</th><th>To</th>" + (opt.tracks ? "<th>" + (tracks ? "Track" : "Stand") + "</th>" : "") + "<th>" + (train ? "Delay" : "") + "</th></tr></thead><tbody>";
   rows.forEach(function (r) {
     var t = fmtClock(r.time);
     if (!train && opt.relative) { var dm = Math.round(r.expected - nowM); t = dm <= 0 ? "now" : dm < 60 ? dm + " min" : fmtClock(r.time); }

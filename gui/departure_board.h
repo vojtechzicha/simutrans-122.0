@@ -94,6 +94,14 @@ public:
 	static kind_t get_kind(convoihandle_t cnv);
 	static kind_t get_kind(linehandle_t line);
 
+	/// fork: the vehicles of this schedule appear on the train board and in its look (rail, unless the schedule
+	/// is set to the city board, a metro)
+	static bool is_train_schedule(const schedule_t *schedule);
+
+	/// fork: the waytype a line badge or chip of this schedule is coloured by (get_badge_color): its own, but
+	/// ignore_wt for a rail schedule on the city board (the metro colour)
+	static waytype_t get_badge_waytype(const schedule_t *schedule);
+
 	/// bit (1 << kind) for every kind of departures served at the halt
 	static uint8 get_kinds_at(halthandle_t halt);
 
@@ -125,7 +133,8 @@ public:
 	/// track of the same stop first)?
 	static bool is_departure_entry(const schedule_t *schedule, uint8 entry, const player_t *owner, halthandle_t here);
 
-	/// fork: the colour of a line badge of a vehicle type on the other board (0xRRGGBB)
+	/// fork: the colour of a line badge of a vehicle type on the other board (0xRRGGBB); rail there (ignore_wt,
+	/// see get_badge_waytype) has the metro colour
 	static uint32 get_badge_color(waytype_t wt);
 
 	/// fork: the width of the text of a line badge: its widest part when it shows several numbers in turn
@@ -143,7 +152,7 @@ public:
 		char via[256];
 		char status[32];     ///< "+4 min", "On time", "in 7 min"
 		bool late;
-		waytype_t wt;
+		waytype_t wt;        ///< for the badge colour (get_badge_waytype)
 		platform_departure_t() : late(false), wt(invalid_wt) { time[0] = train[0] = line_number[0] = destination[0] = via[0] = status[0] = 0; }
 	};
 
@@ -197,6 +206,7 @@ private:
 	// column widths and row height, set by layout()
 	scr_coord_val col_w[6];
 	bool has_platforms;   ///< fork: some row has a platform number (the Track/Stand column)
+	bool platforms_are_tracks; ///< fork: every row with a number is rail (a metro on the other board: Track, not Stand)
 	void set_row_platforms(row_t &r);
 	scr_coord_val row_h, header_h;
 	scr_size min_size;
@@ -256,8 +266,8 @@ struct convoy_sign_t
 	char train[48];          ///< train number (trains only)
 	char destination[128];   ///< empty: not in service (a run to a siding)
 	halthandle_t dest_halt;
-	bool train_style;        ///< rail: the blue train board look, else the amber stop look
-	waytype_t waytype;
+	bool train_style;        ///< train board vehicles: the blue train board look, else the amber stop look
+	waytype_t waytype;       ///< the badge colour's (gui_departure_board_view_t::get_badge_waytype)
 	char platform[8];        ///< fork, platforms: the track or stand it leaves from at its stop (empty: none or no number)
 	char planned_platform[8];
 	uint8 pstate;            ///< gui_departure_board_view_t::PLATFORM_*

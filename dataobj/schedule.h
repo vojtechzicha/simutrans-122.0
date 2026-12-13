@@ -34,6 +34,8 @@ class schedule_t
 	bool no_overcrowding;
 	/// fork (122.24): extra service, the route planner never uses it; waiting passengers board it when it suits them
 	bool extra;
+	/// fork (122.26): a rail schedule shown on the city board, as buses and trams are (a metro)
+	bool city_board;
 
 	static schedule_entry_t dummy_entry;
 
@@ -51,7 +53,7 @@ class schedule_t
 	}
 
 protected:
-	schedule_t() : editing_finished(false), current_stop(0), no_standing(false), no_overcrowding(false), extra(false) {}
+	schedule_t() : editing_finished(false), current_stop(0), no_standing(false), no_overcrowding(false), extra(false), city_board(false) {}
 
 public:
 	enum schedule_type {
@@ -123,6 +125,11 @@ public:
 	/// fork: an extra service (see extra)
 	bool is_extra() const { return extra; }
 	void set_extra( bool b ) { extra = b; }
+	/// fork: a rail schedule on the city board (see city_board); has no effect on other vehicles
+	bool is_city_board() const { return city_board; }
+	void set_city_board( bool b ) { city_board = b; }
+	/// fork: rail (train, monorail, maglev, narrow gauge): the vehicles the train board is for
+	bool is_rail() const;
 	/// fork: does any entry cut the planning (change point or passed stop)?
 	bool has_planning_cuts() const;
 
