@@ -339,6 +339,12 @@ private:
 	uint8 walk_key_bound;
 	/// automatic links of this stop into walks (rebuild_connections)
 	void add_automatic_walks();
+	/// the stops an automatic link of this one may go to, before the check that they serve other schedules
+	void get_automatic_walk_candidates( vector_tpl<halthandle_t> &out ) const;
+
+	// fork, extra services: goods categories (bit per index) that only extra services carry here and that no
+	// walking link takes to a stop with an ordinary line (rebuild_extra_only); there extra services are planned
+	uint32 extra_only[8];
 
 	/**
 	 * Fills in catg_connected_component values for all halts and all categories.
@@ -525,6 +531,11 @@ public:
 	void take_walker( ware_t ware );
 	/// recomputes every stop's 0-group from the links by hand
 	static void rebuild_walk_groups();
+	/// fork, extra services: recomputes every stop's extra_only (after rebuild_walk_groups, before the connections)
+	static void rebuild_extra_only();
+	/// fork, extra services: only extra services carry this category here and no walk leads to an ordinary line,
+	/// so the extra services are planned here as ordinary ones (and to here from their other stops)
+	bool is_extra_only( uint8 catg ) const { return (extra_only[catg >> 5] >> (catg & 31)) & 1; }
 	/// all connections, walks and components at once (batch modes, the test harness); routing goes on as usual after
 	static void reconnect_all_now();
 	/// the weight of the last route search_route found (the test harness compares builds with it)
@@ -767,19 +778,15 @@ public:
 	 */
 	static halthandle_t find_ride_through(const ware_t &ware, halthandle_t via, const vector_tpl<halthandle_t>& destination_halts, ride_rules_t &rules);
 
-	/**
-	 * Fork, extra service: the stop of destination_halts a passenger waiting here boards it for (unbound:
-	 * none): the one with the lowest planner weight to the destination when riding there (as if the planner
-	 * knew the service) plus the rest from there, if no more than as planned; a tie goes to the service,
-	 * which is here.
-	 */
-	halthandle_t choose_extra(const ware_t &ware, const vector_tpl<halthandle_t>& destination_halts, ride_rules_t &rules);
-
 	/// Fork: the route planner's weight from this halt to the ware's destination (65535: no route)
 	uint16 get_route_weight(const ware_t &ware);
 
 private:
-	/// fork: the boarding of an extra service (fetch_goods)
+	/**
+	 * Fork, extra service (fetch_goods, where it is not planned): each waiting passenger boards it for the stop of
+	 * destination_halts with the lowest planner weight to the destination when riding there (as if the planner knew
+	 * the service) plus the rest from there, if no more than as planned; a tie goes to the service, which is here.
+	 */
 	void fetch_extra( slist_tpl<ware_t> &load, vector_tpl<ware_t> &warray, uint32 requested_amount, const vector_tpl<halthandle_t>& destination_halts, bool only_missed, ride_rules_t &rules );
 	/// fork: move (part of) a waiting packet into load, riding to stop; false once requested_amount is used up
 	bool board_packet( slist_tpl<ware_t> &load, ware_t &tmp, uint32 &requested_amount, halthandle_t stop );

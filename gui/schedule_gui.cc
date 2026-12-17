@@ -627,7 +627,7 @@ void schedule_gui_t::init(schedule_t* schedule_, player_t* player, convoihandle_
 		cont_through.add_component(&bt_make_passed, 2);
 
 		bt_extra.init( button_t::square_state, "Extra service" );
-		bt_extra.set_tooltip( "Nobody plans a trip on this schedule; when it stops, waiting passengers board if it takes them at least as well as their plan" );
+		bt_extra.set_tooltip( "Planned only at stops no other line serves (nor a walk to one); elsewhere waiting passengers board when it takes them at least as well as their plan" );
 		bt_extra.add_listener(this);
 		cont_through.add_component(&bt_extra, 2);
 	}

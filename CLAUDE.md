@@ -165,8 +165,8 @@ Timetables and passengers:
 - `crowding.md`: standing and overcrowded passengers, `missed_connection`, revenue by load.
 - `boarded-transfer.md`: passengers move to the train that leaves first (`take_boarded_passengers`).
 - `through-trains.md`: change points and passed stops (the planner sees no ride across them; passengers decide when
-  boarding to ride on, `find_ride_through`, `ware_t::planned_via`), extra services (never planned; waiting passengers
-  board when it suits them, `choose_extra`), `ride_rules_t`, the schedule window's Through tab.
+  boarding to ride on, `find_ride_through`, `ware_t::planned_via`), extra services (planned only at stops nothing else
+  serves, `is_extra_only`; elsewhere waiting passengers board when it suits them, `fetch_extra`), `ride_rules_t`, the schedule window's Through tab.
   Plan: `fork-through-trains-plan.md`.
 - `departure-board.md`: the stop window's train / other / freight boards, names (`board_names_t`), learned running
   times, board texts per schedule entry (`Ex1/R62`: two line numbers shown in turn), destination signs (`convoy_sign_t`),

@@ -2084,8 +2084,8 @@ The train does not stop here: passengers plan it as a change here, it never driv
 The train does not stop here: passengers plan it as a change here, it never drives there (the stop is kept with the one before)
 Extra service
 Extra service
-Nobody plans a trip on this schedule; when it stops, waiting passengers board if it takes them at least as well as their plan
-Nobody plans a trip on this schedule; when it stops, waiting passengers board if it takes them at least as well as their plan
+Planned only at stops no other line serves (nor a walk to one); elsewhere waiting passengers board when it takes them at least as well as their plan
+Planned only at stops no other line serves (nor a walk to one); elsewhere waiting passengers board when it takes them at least as well as their plan
 Through
 Through
 Passes no stop after this one

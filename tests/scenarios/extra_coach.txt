@@ -1,8 +1,9 @@
 # Extra service (fork, 122.24): a coach line marked extra is never planned; when it stops, waiting passengers board it
 # if riding it (as the planner would weigh it) is no worse than their plan. Road ring 10..34 x 6..22: West 10,14,
 # North 27,6, East 34,14, South 27,22. Local buses West - North and North - East every 30 minutes; the extra coach
-# West - South - East and back, every 60 minutes. Expect: South (served only by the coach) is unreachable for the
-# planner; West -> East passengers plan via North but board the coach for East (planned change North kept); West ->
+# West - South - East and back, every 60 minutes. South also has an ordinary line, LocalSE, so the
+# coach is not planned there (a stop of only extra services is: extra_only_stop). Expect: the planner reaches South
+# only by the local lines (West -> North -> East -> LocalSE), never by the coach; West -> East passengers plan via North but board the coach for East (planned change North kept); West ->
 # North passengers do not (it does not go there); at East, passengers for North do not ride the coach round via West,
 # those for West do. Save and load keep the flag and the riders. (A coach waiting for its slot loads again only at
 # its next loading step, so the checks come after it leaves.)
@@ -34,6 +35,12 @@ timetable 30 10
 stop 34 14
 timetable 30 25
 endline
+busline LocalSE
+stop 27 22
+timetable 30 0
+stop 34 14
+timetable 30 15
+endline
 busline Coach
 stop 10 14
 timetable 60 15
@@ -47,10 +54,11 @@ vehicles CZ-ODIS-SOR_BN95-Green
 convoy 12 5 LocalWN
 convoy 12 5 LocalNE
 convoy 12 5 Coach
+convoy 12 5 LocalSE
 run 2 0
-expect_route 10 14 27 22 no
+expect_paxroute 10 14 27 22 ok West>North
 expect_route 10 14 34 14 yes
-run_until Coach LOADING 60 0
+run_until Coach LOADING 90 0
 paxr 10 14 34 14 20
 paxr 10 14 27 6 15
 run_until Coach DRIVING 30 1
@@ -59,7 +67,7 @@ expect_aboard Coach 34 14 == 20
 expect_aboard Coach 27 6 == 0
 save extra_coach.sve
 load extra_coach.sve
-expect_route 10 14 27 22 no
+expect_paxroute 10 14 27 22 ok West>North
 expect_through Coach == 20
 # at East: those for North keep to the local bus (the coach would take them round via West), those for West board
 run_until Coach LOADING 90 2

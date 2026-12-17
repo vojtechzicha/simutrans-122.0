@@ -32,19 +32,46 @@ direct edge always beats a change and everybody waited for the rare train or coa
   routed round the stop by waypoints): both the planner and the boarding honour the passed stop there. "Return
   ticket" moves each copied entry's passed stop to the right side (the copy of entry i+1 takes the stop passed
   between i and i+1; the last entry, which now turns back, takes the one before it).
-- **Extra service** (schedule flag `schedule_t::extra`, the Through tab's "Extra service", any way type). The planner
-  never uses the schedule (`rebuild_connections` skips it), so a stop served only by extra services has no route and
-  generates no passengers for or from it. When the vehicle loads, each waiting passenger (by destination) compares the
+- **Extra service** (schedule flag `schedule_t::extra`, the Through tab's "Extra service", any way type). Where an
+  ordinary service also calls, the planner does not use the schedule. Waiting passengers choose it when it stops.
+- **Stops of only extra services** (the owner, 17 Dec 2026). A stop where only extra services carry a goods category
+  is planned as if they were ordinary there. This holds when no ordinary line or lineless convoy carries it there and
+  no walking link leads to a stop with one. Walking links count by hand (0 group or costed 1-8) and automatic ones
+  (passengers). A link to another stop of only extra services does not count, and "No walk" does not either. A line
+  without vehicles carries no category, so it is no service. Such stops: `haltestelle_t::is_extra_only(catg)`, bits
+  in `extra_only`. `rebuild_extra_only` computes them for every stop at the start of each reconnection sweep (with
+  the 0-groups, before any connections), so every stop sees the same flags. In the owner's game it takes 4 to 13 ms
+  for 13,940 stops. The automatic links use the same candidate rule as the walks themselves
+  (`get_automatic_walk_candidates`). In `rebuild_connections` an extra schedule has a mode per category:
+  - planned in full at such a stop (edges, consecutive stops, far-reach classes);
+  - at its other stops, only the edges to such stops, and the stop counts as a transfer stop (those who rode from
+    such a stop change there);
+  - otherwise not at all.
+  So trips to and from such a stop are planned on the service and queue for it as for any line. The stop is no way
+  through: one service there makes it a non-transfer stop as in stock, so the planner never routes a trip between two
+  other stops by changing there.
+  An ordinary line at the stop, or a link to a stop with one, takes the service out of the plan at the next
+  reconnection (every such change bumps the schedule counter). Passengers then re-plan, and the service is extra there
+  again.
+- **Boarding** (`fetch_goods`). At a stop of only extra services the service loads like an ordinary one, returning
+  passengers included. Elsewhere it first loads those planned to such a stop (next stop one of them), then the
+  others choose (`fetch_extra`). When the vehicle loads, each waiting passenger (by destination) compares the
   planner's weight of their plan from here with riding the service to each of its later stops T: `WEIGHT_WAIT` +
   (k+1)·`WEIGHT_HALT` + the planner's weight from T (as if the planner knew the service). The lowest T wins and they
-  board for it if that is no more than their plan; a tie goes to the service, which is here (`choose_extra`,
-  `fetch_extra`). Counting the wait keeps passengers off detours: without it a circular coach took people the long
-  way round (prototype: 2,445 wrong-way rides in a day, 0 with it). Riders keep their planned change (`planned_via`)
-  unless T is it, so a regular bus leaving first for that change takes them back, without comparing arrivals (the
-  coach never goes there): a coach that stands long at a stop keeps only those who board after the last regular
-  departure before it. At T they alight and plan on as usual. Change points and passed stops play no part on an
-  extra service. The weighing counts stops, as the planner does, not distance: a coach that calls at more stops than
-  the regular line on the way to the same place gets nobody for that pair.
+  board for it if that is no more than their plan; a tie goes to the service, which is here. Counting the wait keeps
+  passengers off detours: without it a circular coach took people the long way round (prototype: 2,445 wrong-way
+  rides in a day, 0 with it). Riders keep their planned change (`planned_via`) unless T is it, so a regular bus
+  leaving first for that change takes them back, without comparing arrivals (the coach never goes there): a coach
+  that stands long at a stop keeps only those who board after the last regular departure before it. At T they
+  alight and plan on as usual. A T whose Reach covers the destination counts 0 from there, so riders may also get off
+  at a stop only the service calls at. Passengers waiting at a stop 0-linked to the one where the service stands do
+  not board it (each stop keeps its own waiting list). Change points and passed stops play no part on an extra
+  service. The weighing counts stops, as the planner does, not distance: a coach that calls at more stops than the
+  regular line on the way to the same place gets nobody for that pair.
+- Before 17 Dec 2026 the planner skipped extra schedules everywhere. A stop of only extra services then had no
+  connections and counted for no far reach. Trips from its houses were booked as "no route" at that stop, or found
+  their nearest regular stop by far reach. Trips to it were never made. The service set passengers down there but
+  never picked anyone up, even with walking links.
 - Choices are remembered per (planned change, destination) and per destination for the stop the vehicle stands at
   (`ride_rules_t`, owned by the convoy, `convoi_t::prepare_ride_rules` / `get_ride_rules_at`) until it stands at
   another stop or the routes change (`karte_t::get_schedule_counter`); the searches go one origin at a time so
@@ -70,9 +97,11 @@ direct edge always beats a change and everybody waited for the rare train or coa
 Scenarios (`tests/run.sh`): `through_change_point` (planned via Praha, 40 ride through, 30 for Praha; save/load keeps
 riders, flag and planning; Praha passengers off, through riders on to Děčín), `through_handover` (the south train
 leaving first takes all 70), `through_passes` (passed Praha: riders through, Praha passengers stay for the south
-train, off at Děčín), `extra_coach` (road ring: the coach-only stop has no route; West -> East board for East with
+train, off at Děčín), `extra_coach` (road ring, South also has a local line: the coach is never planned; West -> East board for East with
 their change kept, nobody for North; at East those for North stay, those for West board; save/load), `extra_coach_handover`
-(the local bus leaving first takes the coach's riders), `through_gui` (the Through tab: pass a stop, extra on, close,
+(the local bus leaving first takes the coach's riders), `extra_only_stop` (South only the coach: West -> South and South -> East
+planned on it and queued for it, West -> East still via North; save/load; a walking link by hand or automatic, or an
+ordinary line at South, takes it out of the plan again), `through_gui` (the Through tab: pass a stop, extra on, close,
 reopen, stop there, extra off, through the text form, the planner's route gone and back), `through_passes_waypoint`
 (the passed stop after a waypoint entry). Harness commands: `paxr`, `changepoint`, `passes`, `extra`,
 `expect_route`, `expect_via`, `expect_aboard`, `expect_through`, `expect_waiting`, `expect_entry`, and on a loaded

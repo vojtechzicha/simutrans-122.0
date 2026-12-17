@@ -216,7 +216,8 @@ are described in documentation/fork-features/, feature by feature; rebuild them 
   `changepoint` (the last stop added), `passes X Y` (after the last stop added), `extra` (the line); `expect_route X Y
   DX DY yes|no`, `expect_via X Y DX DY VX VY OP N` (waiting for D with next stop V), `expect_aboard NAME VX VY OP N`,
   `expect_through NAME OP N` (aboard past their planned change), `expect_waiting X Y OP N`, `expect_entry NAME IDX CP
-  PX PY EXTRA`; on a loaded game `setextra LINEID [0|1]` and `linerides LINEID`. Details in
+  PX PY EXTRA`; on a loaded game `setextra LINEID [0|1]`, `linerides LINEID`, `extraonly` (extra lines and the stops of only extra
+  services) and `linesnamed TEXT` (lines by name; each stop's lines, links, waiting). Details in
   `documentation/fork-features/through-trains.md`.
 - Villages: `placeholder X Y NAME`, `villages convert|dry|revert`, `villageinfo`, `villagestats`, `expect_village`,
   `expect_villages`, `expect_hall`, `expect_hallnamed`, `expect_nearest`, `marklimits`/`expect_limits`,

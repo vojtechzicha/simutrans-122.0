@@ -4035,6 +4035,65 @@ static void cmd_findlines(const char *pat)
 		}
 	}
 }
+// linesnamed TEXT: the lines whose name contains TEXT (_ for a space), with their stops
+static void cmd_linesnamed(const char *pat)
+{
+	std::string p = pat ? pat : "";
+	for(  size_t i=0;  i<p.size();  i++  ) if(  p[i]=='_'  ) p[i] = ' ';
+	for(  int i=0;  i<MAX_PLAYER_COUNT;  i++  ) {
+		player_t *pl = W->get_player(i);
+		if(  !pl  ) continue;
+		vector_tpl<linehandle_t> all;
+		pl->simlinemgmt.get_lines( simline_t::line, &all );
+		FOR(vector_tpl<linehandle_t>, l, all) {
+			if(  !strstr( l->get_name(), p.c_str() )  ) continue;
+			const schedule_t *s = l->get_schedule();
+			logf("LINE %d type %d convoys %u entries %u extra %d: %s\n", l.get_id(), (int)l->get_linetype(), l->count_convoys(), s->get_count(), s->is_extra(), l->get_name());
+			for(  uint8 k=0;  k<s->get_count();  k++  ) {
+				const halthandle_t h = haltestelle_t::get_halt( s->entries[k].pos, pl );
+				if(  !h.is_bound()  ) continue;
+				uint32 ordinary = 0, extra = 0;
+				FOR(vector_tpl<linehandle_t>, o, h->registered_lines) {
+					if(  o->get_schedule()->is_extra()  ) extra++; else ordinary++;
+				}
+				logf("  %2u %s: lines %u ordinary, %u extra, convoys %u, walks %u, group %u, extra only %d, waiting %u, departed %lld\n", k, h->get_name(), ordinary, extra, h->registered_convoys.get_count(), h->get_walks().get_count(), h->get_walk_group().get_count(), (int)h->is_extra_only( goods_manager_t::INDEX_PAS ), h->get_ware_summe( goods_manager_t::passengers ), (long long)h->get_finance_history( 0, HALT_DEPARTED ));
+			}
+		}
+	}
+}
+// extraonly: the lines and lineless convoys marked extra, and the stops where only extra services carry passengers
+// or mail (haltestelle_t::is_extra_only: planned there as ordinary ones), with the time the flags take
+static void cmd_extraonly()
+{
+	for(  int i=0;  i<MAX_PLAYER_COUNT;  i++  ) {
+		player_t *pl = W->get_player(i);
+		if(  !pl  ) continue;
+		vector_tpl<linehandle_t> all;
+		pl->simlinemgmt.get_lines( simline_t::line, &all );
+		FOR(vector_tpl<linehandle_t>, l, all) {
+			if(  l->get_schedule()->is_extra()  ) {
+				logf("EXTRA LINE %d convoys %u entries %u: %s\n", l.get_id(), l->count_convoys(), l->get_schedule()->get_count(), l->get_name());
+			}
+		}
+	}
+	FOR(vector_tpl<convoihandle_t>, cnv, W->convoys()) {
+		if(  !cnv->get_line().is_bound()  &&  cnv->get_schedule()  &&  cnv->get_schedule()->is_extra()  ) {
+			logf("EXTRA CONVOY %d: %s\n", cnv.get_id(), cnv->get_name());
+		}
+	}
+	const uint32 t0 = dr_time();
+	haltestelle_t::rebuild_extra_only();
+	const uint32 t1 = dr_time();
+	int n = 0;
+	FOR(vector_tpl<halthandle_t>, h, haltestelle_t::get_alle_haltestellen()) {
+		const bool pax = h->is_extra_only( goods_manager_t::INDEX_PAS ), mail = h->is_extra_only( goods_manager_t::INDEX_MAIL );
+		if(  pax  ||  mail  ) {
+			logf("EXTRA ONLY %s%s %d,%d: %s\n", pax ? "pax" : "", mail ? " mail" : "", h->get_basis_pos().x, h->get_basis_pos().y, h->get_name());
+			n++;
+		}
+	}
+	logf("extraonly: %d stops of %u, %u ms\n", n, haltestelle_t::get_alle_haltestellen().get_count(), t1 - t0);
+}
 // setchangepoint LINEID TEXT: every entry of the line at a stop whose name contains TEXT becomes a change point
 static void cmd_setchangepoint(int id, const char *pat)
 {
@@ -4664,6 +4723,8 @@ static void run_command(std::vector<char *> &a)
 	else if(  c=="setextra"  ) cmd_setextra( I(1), a.size()>2 ? I(2)!=0 : true );
 	else if(  c=="linerides"  ) cmd_linerides( I(1) );
 	else if(  c=="findlines"  ) cmd_findlines( S(1) );
+	else if(  c=="extraonly"  ) cmd_extraonly();
+	else if(  c=="linesnamed"  ) cmd_linesnamed( S(1) );
 	else if(  c=="setchangepoint"  ) cmd_setchangepoint( I(1), S(2) );
 	else if(  c=="ridescan"  ) cmd_ridescan( I(1) );
 	else if(  c=="expect_entry"  ) cmd_expect_entry( S(1), I(2), I(3), I(4), I(5), I(6) );

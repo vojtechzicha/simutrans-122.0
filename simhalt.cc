@@ -122,6 +122,8 @@ void haltestelle_t::step_all()
 		iter = alle_haltestellen.begin();
 		// fork, walking links: the 0-groups before the connections that use them
 		rebuild_walk_groups();
+		// fork, extra services: the stops where they are planned, before any connections
+		rebuild_extra_only();
 	}
 
 	sint16 units_remaining = 128;
@@ -458,6 +460,7 @@ haltestelle_t::haltestelle_t(loadsave_t* file)
 
 	enables = NOT_ENABLED;
 	reach_served = 0;
+	MEMZERON( extra_only, 8 );
 	walk_key_bound = 9; // WEIGHT_MIN
 	platform_flags = 0;
 	platform_stamp = 0;
@@ -489,6 +492,7 @@ haltestelle_t::haltestelle_t(koord k, player_t* player)
 
 	enables = NOT_ENABLED;
 	reach_served = 0;
+	MEMZERON( extra_only, 8 );
 	walk_key_bound = 9; // WEIGHT_MIN
 	platform_flags = 0;
 	platform_stamp = 0;
@@ -1335,9 +1339,30 @@ sint32 haltestelle_t::rebuild_connections()
 			goods_catg_index = &cnv->get_goods_catg_index();
 		}
 
+		// fork, extra services: planned in full where only extra services call (is_extra_only), elsewhere only
+		// the rides to such stops; nowhere else (waiting passengers choose it when it stops, fetch_extra)
+		// extra_mode per category: 0 planned as an ordinary schedule, 1 only the edges to such stops, 2 not at all
+		static uint8 extra_mode[256];
 		if(  schedule->is_extra()  ) {
-			// fork: an extra service is never planned; waiting passengers choose it when it stops
-			continue;
+			bool any = false;
+			FOR(minivec_tpl<uint8>, const catg_index, *goods_catg_index) {
+				extra_mode[catg_index] = is_extra_only( catg_index ) ? 0 : 2;
+				for(  uint8 j=0;  j<schedule->get_count()  &&  extra_mode[catg_index]==2;  ++j  ) {
+					const halthandle_t h = get_halt( schedule->entries[j].pos, owner );
+					if(  h.is_bound()  &&  h != self  &&  h->is_extra_only( catg_index )  ) {
+						extra_mode[catg_index] = 1;
+					}
+				}
+				any |= extra_mode[catg_index] != 2;
+			}
+			if(  !any  ) {
+				continue;
+			}
+		}
+		else {
+			FOR(minivec_tpl<uint8>, const catg_index, *goods_catg_index) {
+				extra_mode[catg_index] = 0;
+			}
 		}
 		// find the index from which to start processing
 		uint8 start_index = 0;
@@ -1349,10 +1374,14 @@ sint32 haltestelle_t::rebuild_connections()
 		// determine goods category indices supported by this halt
 		supported_catg_index.clear();
 		FOR(minivec_tpl<uint8>, const catg_index, *goods_catg_index) {
-			if(  is_enabled(catg_index)  ) {
+			if(  is_enabled(catg_index)  &&  extra_mode[catg_index] != 2  ) {
 				supported_catg_index.append(catg_index);
 				previous_halt[catg_index] = self;
 				consecutive_halts_schedule[catg_index].clear();
+				if(  extra_mode[catg_index] == 1  ) {
+					// fork, extra services: those who rode it from a stop of only extra services change here
+					changes_here[catg_index] = true;
+				}
 			}
 		}
 
@@ -1361,7 +1390,9 @@ sint32 haltestelle_t::rebuild_connections()
 			continue;
 		}
 		FOR(minivec_tpl<uint8>, const catg_index, supported_catg_index) {
-			served |= planquadrat_t::get_far_class( catg_index );
+			if(  extra_mode[catg_index] == 0  ) {
+				served |= planquadrat_t::get_far_class( catg_index );
+			}
 		}
 
 		INT_CHECK("simhalt.cc 612");
@@ -1388,7 +1419,7 @@ sint32 haltestelle_t::rebuild_connections()
 			if(  current_halt == self  ) {
 				// check for consecutive halts which precede self halt
 				FOR(minivec_tpl<uint8>, const catg_index, supported_catg_index) {
-					if(  previous_halt[catg_index]!=self  ) {
+					if(  previous_halt[catg_index]!=self  &&  extra_mode[catg_index] == 0  ) {
 						consecutive_halts[catg_index].append_unique(previous_halt[catg_index]);
 						consecutive_halts_schedule[catg_index].append_unique(previous_halt[catg_index]);
 						previous_halt[catg_index] = self;
@@ -1409,7 +1440,16 @@ sint32 haltestelle_t::rebuild_connections()
 			const bool add_edge = !blocked  &&  entry.plans_arrival();
 
 			FOR(minivec_tpl<uint8>, const catg_index, supported_catg_index) {
-				if(  current_halt->is_enabled(catg_index)  ) {
+				if(  extra_mode[catg_index] == 1  ) {
+					// fork, extra services: only the rides to a stop of only extra services
+					if(  !add_edge  ||  !current_halt->is_extra_only( catg_index )  ) {
+						continue;
+					}
+				}
+				else {
+					if(  !current_halt->is_enabled(catg_index)  ) {
+						continue;
+					}
 					// check for consecutive halts which succeed self halt
 					if(  previous_halt[catg_index] == self  ) {
 						consecutive_halts[catg_index].append_unique(current_halt);
@@ -1420,11 +1460,11 @@ sint32 haltestelle_t::rebuild_connections()
 					if(  !add_edge  ) {
 						continue;
 					}
-					// either add a new connection or update the weight of an existing connection where necessary
-					connection_t *const existing_connection = all_links[catg_index].connections.insert_unique_ordered( connection_t( current_halt, aggregate_weight ), connection_t::compare );
-					if(  existing_connection  &&  aggregate_weight<existing_connection->weight  ) {
-						existing_connection->weight = aggregate_weight;
-					}
+				}
+				// either add a new connection or update the weight of an existing connection where necessary
+				connection_t *const existing_connection = all_links[catg_index].connections.insert_unique_ordered( connection_t( current_halt, aggregate_weight ), connection_t::compare );
+				if(  existing_connection  &&  aggregate_weight<existing_connection->weight  ) {
+					existing_connection->weight = aggregate_weight;
 				}
 			}
 			if(  !entry.rides_through()  ||  entry.cuts_planning()  ) {
@@ -1667,6 +1707,7 @@ void haltestelle_t::take_walker( ware_t ware )
 void haltestelle_t::reconnect_all_now()
 {
 	rebuild_walk_groups();
+	rebuild_extra_only();
 	FOR( vector_tpl<halthandle_t>, const h, alle_haltestellen ) {
 		h->rebuild_connections();
 	}
@@ -1923,8 +1964,9 @@ static bool serves_other_schedules( const vector_tpl<linehandle_t> &la, const ve
 }
 
 
-void haltestelle_t::add_automatic_walks()
+void haltestelle_t::get_automatic_walk_candidates( vector_tpl<halthandle_t> &out ) const
 {
+	out.clear();
 	const sint32 r = welt->get_settings().get_walk_link_distance();
 	if(  r <= 0  ||  !get_pax_enabled()  ||  (registered_lines.empty()  &&  registered_convoys.empty())  ) {
 		return;
@@ -1961,16 +2003,119 @@ void haltestelle_t::add_automatic_walks()
 						// a link by hand wins (also "No walk")
 						continue;
 					}
-					// two stops of the same lines (both sides of a street) gain nothing
-					if(  !serves_other_schedules( registered_lines, registered_convoys, h->registered_lines, h->registered_convoys )
-					  &&  !serves_other_schedules( h->registered_lines, h->registered_convoys, registered_lines, registered_convoys )  ) {
-						continue;
-					}
-					walks.append( walk_link_t( h, WALK_COST_MAX, false ) );
+					out.append( h );
 				}
 			}
 		}
 	}
+}
+
+
+void haltestelle_t::add_automatic_walks()
+{
+	static vector_tpl<halthandle_t> candidates(32);
+	get_automatic_walk_candidates( candidates );
+	FOR( vector_tpl<halthandle_t>, const h, candidates ) {
+		// two stops of the same lines (both sides of a street) gain nothing
+		if(  !serves_other_schedules( registered_lines, registered_convoys, h->registered_lines, h->registered_convoys )
+		  &&  !serves_other_schedules( h->registered_lines, h->registered_convoys, registered_lines, registered_convoys )  ) {
+			continue;
+		}
+		walks.append( walk_link_t( h, WALK_COST_MAX, false ) );
+	}
+}
+
+
+// fork, extra services: sets the bits of the categories the lines and lineless convoys of h carry, extra ones or not
+static void get_served_catgs( halthandle_t h, const vector_tpl<linehandle_t> &lines, const vector_tpl<convoihandle_t> &convoys, uint32 *ordinary, uint32 *extra )
+{
+	FOR( vector_tpl<linehandle_t>, const l, lines ) {
+		if(  !l.is_bound()  ) {
+			continue;
+		}
+		uint32 *const bits = l->get_schedule()->is_extra() ? extra : ordinary;
+		FOR( minivec_tpl<uint8>, const c, l->get_goods_catg_index() ) {
+			if(  h->is_enabled( c )  ) {
+				bits[c >> 5] |= 1u << (c & 31);
+			}
+		}
+	}
+	FOR( vector_tpl<convoihandle_t>, const cnv, convoys ) {
+		if(  !cnv.is_bound()  ||  !cnv->get_schedule()  ) {
+			continue;
+		}
+		uint32 *const bits = cnv->get_schedule()->is_extra() ? extra : ordinary;
+		FOR( minivec_tpl<uint8>, const c, cnv->get_goods_catg_index() ) {
+			if(  h->is_enabled( c )  ) {
+				bits[c >> 5] |= 1u << (c & 31);
+			}
+		}
+	}
+}
+
+
+void haltestelle_t::rebuild_extra_only()
+{
+	// the categories an ordinary line or lineless convoy carries at each stop
+	static vector_tpl<uint32> ordinary_bits;
+	ordinary_bits.clear();
+	ordinary_bits.resize( 8 * alle_haltestellen.get_count() );
+	inthashtable_tpl<uint16, uint32> index;
+	uint32 n = 0;
+	static vector_tpl<uint32> extra_bits;
+	extra_bits.clear();
+	extra_bits.resize( 8 * alle_haltestellen.get_count() );
+	FOR( vector_tpl<halthandle_t>, const h, alle_haltestellen ) {
+		uint32 ord[8] = { 0, 0, 0, 0, 0, 0, 0, 0 }, ext[8] = { 0, 0, 0, 0, 0, 0, 0, 0 };
+		get_served_catgs( h, h->registered_lines, h->registered_convoys, ord, ext );
+		for(  int i=0;  i<8;  i++  ) {
+			ordinary_bits.append( ord[i] );
+			extra_bits.append( ext[i] );
+		}
+		index.set( h.get_id(), n++ );
+	}
+	#define ORDINARY(h, c) ((ordinary_bits[ 8 * index.get( (h).get_id() ) + ((c) >> 5) ] >> ((c) & 31)) & 1)
+	static vector_tpl<halthandle_t> candidates(32);
+	for(  uint32 k=0;  k<alle_haltestellen.get_count();  k++  ) {
+		const halthandle_t h = alle_haltestellen[k];
+		MEMZERON( h->extra_only, 8 );
+		bool any = false;
+		for(  int i=0;  i<8;  i++  ) {
+			any |= (extra_bits[8*k+i] & ~ordinary_bits[8*k+i]) != 0;
+		}
+		if(  !any  ) {
+			continue;
+		}
+		bool candidates_known = false;
+		for(  uint32 c=0;  c<goods_manager_t::get_max_catg_index();  c++  ) {
+			if(  !((extra_bits[8*k+(c>>5)] >> (c&31)) & 1)  ||  ((ordinary_bits[8*k+(c>>5)] >> (c&31)) & 1)  ) {
+				continue;
+			}
+			// a walk to a stop with an ordinary line for it connects this stop (a walk to another stop of only
+			// extra services does not)
+			bool walks_on = false;
+			FOR( vector_tpl<halthandle_t>, const m, h->walk_group ) {
+				walks_on |= m.is_bound()  &&  ORDINARY( m, c );
+			}
+			FOR( vector_tpl<walk_link_t>, const& l, h->hand_links ) {
+				walks_on |= l.halt.is_bound()  &&  l.cost > 0  &&  l.cost <= WALK_COST_MAX  &&  walk_carries( l, (uint8)c )  &&  ORDINARY( l.halt, c );
+			}
+			if(  !walks_on  &&  c == goods_manager_t::INDEX_PAS  ) {
+				// (automatic links carry passengers only)
+				if(  !candidates_known  ) {
+					h->get_automatic_walk_candidates( candidates );
+					candidates_known = true;
+				}
+				FOR( vector_tpl<halthandle_t>, const o, candidates ) {
+					walks_on |= ORDINARY( o, c );
+				}
+			}
+			if(  !walks_on  ) {
+				h->extra_only[c >> 5] |= 1u << (c & 31);
+			}
+		}
+	}
+	#undef ORDINARY
 }
 
 
@@ -2967,39 +3112,6 @@ halthandle_t haltestelle_t::find_ride_through(const ware_t &ware, halthandle_t v
 }
 
 
-halthandle_t haltestelle_t::choose_extra(const ware_t &ware, const vector_tpl<halthandle_t>& destination_halts, ride_rules_t &rules)
-{
-	const uint64 key = ride_rules_t::make_key( 2, halthandle_t(), ware.get_desc()->get_catg_index(), ware.get_zielpos() );
-	bool known;
-	halthandle_t best = rules.lookup( key, known );
-	if(  known  ) {
-		return best;
-	}
-	const uint16 planned = get_route_weight( ware );
-	uint32 best_total = 65535u;
-	for(  uint32 k=0;  k<destination_halts.get_count();  k++  ) {
-		const halthandle_t t = destination_halts[k];
-		if(  !t.is_bound()  ||  t == self  ) {
-			continue;
-		}
-		const uint16 rest = t->get_route_weight( ware );
-		if(  rest == 65535u  ) {
-			continue;
-		}
-		const uint32 total = WEIGHT_WAIT + (k + 1) * WEIGHT_HALT + rest;
-		if(  total < best_total  ) {
-			best_total = total;
-			best = t;
-		}
-	}
-	if(  best_total > planned  ) {
-		best = halthandle_t();
-	}
-	rules.remember( key, best );
-	return best;
-}
-
-
 bool haltestelle_t::board_packet( slist_tpl<ware_t> &load, ware_t &tmp, uint32 &requested_amount, halthandle_t stop )
 {
 	ware_t neu(tmp);
@@ -3102,17 +3214,19 @@ void haltestelle_t::fetch_goods( slist_tpl<ware_t> &load, const goods_desc_t *go
 	// this allows for separate high speed and normal service
 	vector_tpl<ware_t> *warray = cargo[good_category->get_catg_index()];
 
-	if(  warray  &&  !warray->empty()  &&  rules  &&  rules->extra  ) {
-		// fork: an extra service, nobody planned it
-		fetch_extra( load, *warray, requested_amount, destination_halts, only_missed, *rules );
-		return;
-	}
+	// fork, extra services: where only extra services call they load as ordinary ones; elsewhere first those
+	// planned to such a stop, then the others choose (fetch_extra)
+	const uint8 catg = good_category->get_catg_index();
+	const bool extra = rules  &&  rules->extra  &&  !is_extra_only( catg );
 	// fork: a through train, passengers decide now whether they ride on past their change
 	const bool through = rules  &&  !rules->cuts.empty();
 
 	if(  warray  &&  !warray->empty()  ) {
 		for(  uint32 i=0; i < destination_halts.get_count();  i++  ) {
 			halthandle_t plan_halt = destination_halts[i];
+			if(  extra  &&  !plan_halt->is_extra_only( catg )  ) {
+				continue;
+			}
 
 				// The random offset will ensure that all goods have an equal chance to be loaded.
 				uint32 offset = simrand(warray->get_count());
@@ -3198,6 +3312,11 @@ void haltestelle_t::fetch_goods( slist_tpl<ware_t> &load, const goods_desc_t *go
 					return;
 				}
 			}
+		}
+
+		if(  extra  &&  requested_amount > 0  ) {
+			// fork: an extra service, nobody else planned it
+			fetch_extra( load, *warray, requested_amount, destination_halts, only_missed, *rules );
 		}
 	}
 }
