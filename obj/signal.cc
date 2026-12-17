@@ -5,6 +5,11 @@
 
 #include <stdio.h>
 
+#ifdef MULTI_THREAD
+#include "../utils/simthread.h"
+static pthread_mutex_t loaded_autoblocks_mutex = PTHREAD_MUTEX_INITIALIZER;
+#endif
+
 #include "../simdebug.h"
 #include "../simworld.h"
 #include "../simconvoi.h"
@@ -49,8 +54,15 @@ void signal_t::finish_rd()
 	roadsign_t::finish_rd();
 	if(  desc->is_autoblock()  ) {
 		// fork: its aspect needs the reservations, see refresh_loaded_autoblocks
+		// (karte_t::plans_finish_rd runs in several threads)
+#ifdef MULTI_THREAD
+		pthread_mutex_lock( &loaded_autoblocks_mutex );
+#endif
 		any_autoblock = true;
 		loaded_autoblocks.append( get_pos() );
+#ifdef MULTI_THREAD
+		pthread_mutex_unlock( &loaded_autoblocks_mutex );
+#endif
 	}
 }
 
