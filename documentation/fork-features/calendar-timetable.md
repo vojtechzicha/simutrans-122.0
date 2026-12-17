@@ -81,6 +81,24 @@ A train that came after the window cannot tell late for that slot from early for
 more slots than trains every unused slot counts, e.g. one train on a 20 minute timetable shows it
 until the next slot opens. `book_departure_slot` only moves `last_departure_slot` forwards (a train
 that held an older slot for its partner used to make a later, used slot look free).
+Own slots (2026-12-17, `simline_t::is_own_slot`, used for the slot a train takes, its planned departure and "Missed
+its slot"): a slot is `offset mod interval`, so a long window let trains take a slot of an earlier trip and stand a whole
+interval somewhere else. Two rules, for every line type, from the slot the train left its last timetabled stop in
+(`convoi_t::anchor_entry`, `anchor_slot`, saved since 122.13), not for a train from the depot or after a new schedule:
+- A slot at or before that one is never this trip's, whatever the window (S99 at Benešov, S45 at Kladno, RJ2 at
+  Budapest and Bratislava: a slot that opened before the train left the stop before was still open when it came).
+- At a Terminal stop of a line with a hidden interval, a train that comes after a slot opened and would leave in it
+  later than the delay it brought (its departure delay with the standing on the way, plus 1 minute) is early for the
+  next slot. Hidden intervals (`simline_t::get_hidden_intervals`): (trains of the line x interval - the gaps between
+  the offsets of its timetabled stops in order, a gap of 0 counting as a whole interval) / interval; 0 unless every
+  timetabled stop has one offset and the same interval. S9 every 30 with 8 trains has gaps of 210 minutes, so one
+  interval is hidden: at Milovice a train 5 minutes after :33 waits for :03 (as the sheet plans) instead of leaving and
+  standing 30 minutes at Praha-Vysočany. With no hidden interval a late train leaves late, as before.
+Late trains with delay still leave late, coupling holds and late running after a missed coupling are not affected.
+More or fewer trains than the sheet planned change the hidden intervals: a spare train then waits an interval at a
+Terminal stop. Measured on a copy of the owner's autosave of 17 Dec (12 game hours, 63 rail lines matched to their
+sheets): stretches with a slot of another trip 30 -> 14; the rest are train counts (S65, S75, R41) and sheets not yet
+typed. Scenarios `timetable_slot_before_anchor`, `timetable_terminal_hidden`.
 The label over a train (`show_vehicle_states`, `vehicle_t::display_after`) shows the same texts:
 loading plus coupling wait or late running plus departure, and at a signal the passing-train or
 single-track reason instead of "Waiting for clearance" (`convoi_t::append_departure_text`,

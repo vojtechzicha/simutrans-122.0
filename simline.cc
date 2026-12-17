@@ -474,8 +474,10 @@ bool simline_t::get_planned_departure(convoihandle_t cnv, sint64 ready_at, sint6
 		// this slot is gone already
 		s = next_departure_slot( entry, s );
 	}
-	for(  int n = 0;  n < 64  &&  !is_full_slot( cnv, last, s );  n++  ) {
-		// the first train after the timetable came into force waits for a whole slot
+	const sint64 at = max( ready_at, welt->get_calendar_minutes() );
+	for(  int n = 0;  n < 64  &&  (!is_full_slot( cnv, last, s )  ||  !is_own_slot( cnv, idx, s, at ));  n++  ) {
+		// the first train after the timetable came into force waits for a whole slot, and no train leaves in a
+		// slot of an earlier trip
 		s = next_departure_slot( entry, s );
 	}
 	// every convoy that arrived earlier takes one slot before us; one held after it got its slot here takes
@@ -648,6 +650,65 @@ bool simline_t::get_open_departure_slot(const schedule_entry_t &entry, sint64 &s
 }
 
 
+sint32 simline_t::get_hidden_intervals() const
+{
+	sint32 interval = 0, first = -1, prev = -1, sum = 0;
+	for(  uint8 i=0;  i<schedule->get_count();  i++  ) {
+		const schedule_entry_t &e = schedule->entries[i];
+		if(  !e.has_timetable()  ) {
+			continue;
+		}
+		uint16 offsets[schedule_entry_t::MAX_EXTRA_OFFSETS + 1];
+		if(  e.get_departure_offsets( offsets ) != 1  ||  (interval  &&  e.departure_interval != interval)  ) {
+			// several departures per interval, or stops with other intervals: no telling
+			return 0;
+		}
+		interval = e.departure_interval;
+		if(  first < 0  ) {
+			first = e.departure_offset;
+		}
+		else {
+			const sint32 g = ((sint32)e.departure_offset - prev + interval*64) % interval;
+			sum += g ? g : interval;
+		}
+		prev = e.departure_offset;
+	}
+	if(  interval <= 0  ||  first < 0  ) {
+		return 0;
+	}
+	const sint32 g = (first - prev + interval*64) % interval;
+	sum += g ? g : interval;
+	const sint32 hidden = ((sint32)count_convoys() * interval - sum) / interval;
+	return hidden > 0 ? hidden : 0;
+}
+
+
+bool simline_t::is_own_slot(convoihandle_t cnv, uint8 idx, sint64 slot, sint64 at) const
+{
+	const uint8 anchor = cnv->get_anchor_entry();
+	if(  anchor == 255  ||  idx >= schedule->get_count()  ) {
+		// from the depot, or after a new schedule: as any slot
+		return true;
+	}
+	// a slot at or before the one this trip left its last timetabled stop in belongs to an earlier trip, however
+	// long it stays open (e.g. S99 at Benešov: a slot that opened before it left Vlašim)
+	if(  anchor != idx  &&  slot <= cnv->get_anchor_slot()  ) {
+		return false;
+	}
+	// at a Terminal stop of a line whose trains need more than the shortest circuit of its timetabled stops, a
+	// train that brought no delay for it is early for the next slot, not late for this one (S9 at Milovice)
+	const schedule_entry_t &entry = schedule->entries[idx];
+	if(  entry.stop_type == schedule_entry_t::terminal  &&  slot < at  &&  get_hidden_intervals() >= 1  ) {
+		const sint64 arrived = welt->get_calendar_minutes_at( cnv->get_arrived_time() );
+		const sint32 carried = cnv->get_departure_delay() < 0 ? 0 : cnv->get_departure_delay();
+		if(  slot < arrived  &&  at - slot > carried + 1  ) {
+			return false;
+		}
+	}
+	return true;
+}
+
+
 bool simline_t::can_take_departure_slot(convoihandle_t cnv, sint64 &slot) const
 {
 	const schedule_t *cnv_schedule = cnv->get_schedule();
@@ -666,6 +727,10 @@ bool simline_t::can_take_departure_slot(convoihandle_t cnv, sint64 &slot) const
 	}
 	if(  !is_full_slot( cnv, last, slot )  ) {
 		// the first train after the timetable came into force: not late in a slot that opened before
+		return false;
+	}
+	if(  !is_own_slot( cnv, idx, slot, welt->get_calendar_minutes() )  ) {
+		// a slot of an earlier trip: wait for the next one
 		return false;
 	}
 	// first come, first served: a ready convoy that arrived earlier at this stop goes first, and one
@@ -777,6 +842,10 @@ bool simline_t::is_last_slot_missed(convoihandle_t cnv) const
 		return false;
 	}
 	const sint64 last = idx < last_departure_slot.get_count() ? last_departure_slot[idx] : -1;
+	if(  !is_own_slot( cnv, idx, day * 1440 + prev, welt->get_calendar_minutes() )  ) {
+		// a slot of an earlier trip: this train waits for its own one
+		return false;
+	}
 	// (no departure there yet, e.g. a new line or an edited timetable: nothing to compare with)
 	return last >= 0  &&  last < day * 1440 + prev;
 }

@@ -1,0 +1,22 @@
+# A train never leaves in a slot at or before the one it left its last timetabled stop in (2026-12-17; S99 at
+# Benešov, S45 at Kladno, RJ2 at Budapest in the owner's game: with a long "Leave up to" the slot that opened before
+# the train left the stop before was still open when it came, so it left at once, a whole interval early, and stood
+# that interval somewhere else). tests/layouts/loop.inc: O :30, S :00 with "Leave up to" 45, every 60; about 10
+# minutes from O to S and 27 back, so the :00 slot at S that opened before the train left O at :30 is still open when it
+# comes at about :40. Expect: it waits for the next :00, never leaves late. Fails before (40 minutes late at S).
+include ../layouts/loop.inc
+line L
+stop 20 20 0 0 T
+timetable 60 30
+stop 68 20
+timetable 60 0 45
+endline
+vehicles 1Benst162t Passagierwagen Passagierwagen
+convoy 50 37 L
+events on
+stops on
+run 360 0
+summary
+delays
+expect_each L maxdelay <= 1
+expect L stops >= 8

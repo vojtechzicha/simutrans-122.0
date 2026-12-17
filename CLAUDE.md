@@ -161,7 +161,7 @@ Savegame versions so far: 122.1 calendar, 122.2/122.4 timetable, 122.3 stop type
 Timetables and passengers:
 - `calendar-timetable.md`: `minutes_per_month` clock (`karte_t::get_calendar_minutes`), stop types (Regular, Terminal,
   All off, Only load/unload, Hold), departure slots (`simline_t::take_departure_slot`), departure window, delay, missed
-  slot, the schedule dialog tabs.
+  slot, own slots (no slot of an earlier trip, hidden intervals at Terminal stops), the schedule dialog tabs.
 - `crowding.md`: standing and overcrowded passengers, `missed_connection`, revenue by load.
 - `boarded-transfer.md`: passengers move to the train that leaves first (`take_boarded_passengers`).
 - `through-trains.md`: change points and passed stops (the planner sees no ride across them; passengers decide when

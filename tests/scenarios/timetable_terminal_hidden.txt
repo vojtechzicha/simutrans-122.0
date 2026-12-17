@@ -1,0 +1,26 @@
+# At a Terminal stop of a line whose trains need more time than the shortest circuit of its timetabled stops (a
+# hidden interval: trains x interval - the gaps between the offsets), a train that brought no delay is early for the
+# next slot, not late for the one that opened before it came (2026-12-17; S9 at Milovice in the owner's game: on
+# from Praha-Horní Počernice on time, 5 minutes after the :33 slot at Milovice, it left at once and stood a whole
+# interval at Praha-Vysočany instead). tests/layouts/loop.inc: two trains every 60, O :00, S :05 (Terminal), about
+# 10 minutes from O to S: the gaps make 60 minutes, the two trains 120, so one interval is hidden, and a train at S
+# at about :09 waits for :05 of the next hour. Expect: no departure late. Fails before (4 minutes late at S, and a
+# whole hour at O).
+include ../layouts/loop.inc
+line L
+stop 20 20
+timetable 60 0
+stop 68 20 0 0 T
+timetable 60 5
+endline
+vehicles 1Benst162t Passagierwagen Passagierwagen
+convoy 50 37 L
+run 60 0
+convoy 50 37 L
+events on
+stops on
+run 480 0
+summary
+delays
+expect_each L maxdelay <= 1
+expect_each L stops >= 6

@@ -191,6 +191,20 @@ public:
 	/// Timetable (fork): like take_departure_slot, but only tells the slot without booking it
 	bool can_take_departure_slot(convoihandle_t cnv, sint64 &slot) const;
 
+	/**
+	 * fork, timetable: is this slot at entry idx one this convoy's trip may leave in, at minute `at`? Not one at or
+	 * before the slot it left its last timetabled stop in, and at a Terminal stop of a line with hidden intervals
+	 * not one it would leave late in without having brought that delay
+	 */
+	bool is_own_slot(convoihandle_t cnv, uint8 idx, sint64 slot, sint64 at) const;
+
+	/**
+	 * fork, timetable: whole intervals the trains of the line need beyond the shortest circuit of its timetabled
+	 * stops ((convoys x interval - sum of the gaps between their offsets) / interval; one gap of 0 counts as a whole
+	 * interval). 0 unless every timetabled stop has one offset and the same interval.
+	 */
+	sint32 get_hidden_intervals() const;
+
 	/// Timetable (fork): true if a train of this line left from that entry in that slot already
 	bool is_departure_slot_used(uint8 entry, sint64 slot) const { return entry < last_departure_slot.get_count()  &&  last_departure_slot[entry] == slot; }
 
