@@ -1,0 +1,40 @@
+# A primary that left S alone because no R1 was due hands its slot to line R1 (a missed coupling). The next R1, in S
+# a few minutes before its own primary, took that slot and left at once, 45 minutes late, so its primary missed it
+# and recorded the next miss, and so on every hour (R10 at Hradec Králové in a test, 2026-12-16: 108 minutes late
+# every time; two R18/1 in the owner's game). Expect: R1 waits for the primary due next, and they couple every hour.
+# Fails before.
+include ../layouts/r18.inc
+line R2
+stop 12 40 0 0 T
+timetable 60 40 20
+stop 68 40 0 0 T
+timetable 60 0 20
+endline
+line R1
+stop 12 40
+timetable 60 0 20
+stop 68 40
+timetable 60 17 20
+stop 115 40 0 0 T
+timetable 60 35 20
+stop 68 40
+couple R2 15
+timetable 60 0 20
+endline
+vehicles 1Benst162t Passagierwagen Passagierwagen
+events on
+stops on
+convoy 6 41 R2
+run 70 0
+# R1 starts now: its first train is not at S yet when the primary gives up waiting for it
+convoy 6 41 R1
+run 60 0
+convoy 6 41 R1
+run 120 0
+run 360 0
+summary
+delays
+expect_each R1 couplings >= 3
+expect_each R1 maxdelay <= 5
+# (the first primary waited its 15 minutes for a train that was not due)
+expect R2 maxdelay <= 16

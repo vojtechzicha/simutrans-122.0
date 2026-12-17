@@ -53,6 +53,8 @@ line per scenario, PASS or FAIL, the `FAIL`/`ERROR` lines of the failed ones, an
 | `platforms_starts` | Platforms: a stand's card without destinations gives them for the lines whose trip starts there (Praha, Divoká Šárka: the 108 comes in at an All off stand and boards at another; 59 and 191 run through), not when it is the stop the card names. Fails before 2026-12-02. |
 | `coupling_r18` | Coupling and parting of two lines every hour (R18 at Staré Město). |
 | `coupling_s4` | A unit coupled for part of the way only, left and taken back at the far station (S4 Kralupy). |
+| `coupling_meet` | The primary turns back where the joined train goes on, and the returning train comes in while the outgoing one still stands behind the primary (R10 at Hradec Králové, 2026-12-16): they couple there and leave on time. Fails before (never coupled there, 15 and 36 minutes late). |
+| `coupling_missed_loop` | A primary that left alone because no train was due does not make the next joining train leave at once in that old slot (2026-12-16). Fails before (46 minutes late). |
 | `layover_cluster` | Timetabled buses in a cluster of dead-end layover bays: every bus parks, no bay errors. |
 | `layover_side` | Layover tiles beside the lane with through buses driving past both ways. |
 | `layover_gate` | A bus queued at the only way into a layover takes the bay of a bus behind it (Praha-Uhříněves, 2026-11-02): every bus parks. Fails before the fix. |
@@ -118,10 +120,10 @@ Running and looking:
 - `layovers X0 Y0 X1 Y1` lists the bus layover tiles in the box (kind, layout, road directions, stop, a bus parked)
 - `diag NAME|ID` state, section, claim, schedule and route with reservations; `tiles X0 Y0 X1 Y1`,
   `dump X0 Y0 X1 Y1` an ASCII map, `res`, `signs`, `bays`, `roadjam`, `linelayout`, `stationmaps`
-- `save NAME`, `load NAME`, `lineedit`, `stoptype`, `retarget`, `delcnv`, `todepot`, `intodepot NAME [start]` (into its home depot from wherever it stands, e.g. a train left on a road tile; `start` starts it again on its schedule), `rotate`, `remove`,
+- `save NAME`, `load NAME`, `lineedit`, `stoptype`, `retarget`, `delcnv`, `todepot`, `gotoentry NAME IDX` (the convoy goes to that schedule entry now), `intodepot NAME [start]` (into its home depot from wherever it stands, e.g. a train left on a road tile; `start` starts it again on its schedule), `rotate`, `remove`,
   `pax`, `loads`, `snap` (screenshot), `hoverscan` (platform cards under the mouse must not blink) and more: see `run_command` in `fork_test_harness.cc`. On a loaded game,
   `useline ID NAME` names a line for them, `freshline NAME` makes a line count as just made (as the line tool does: first trains wait for whole slots), and `lineedit NAME interval IDX MINUTES OFFSET` sets an entry's
-  timetable (0: none); `lineedit NAME insert IDX X Y [Z]` takes Z for a stop above or below the ground (an elevated station). A convoy is named
+  timetable (0: none) and `lineedit NAME couple IDX WAIT 0 LINE` its "Couple with" (WAIT 0: none), `window IDX MINUTES` its "Leave up to"; `lineedit NAME insert IDX X Y [Z]` takes Z for a stop above or below the ground (an elevated station). A convoy is named
   by part of its name (one word: arguments split at spaces) or as `id:ID`; `#` starts a comment anywhere
 - Walking links (`documentation/fork-features/walking-links.md`): `walklink X1 Y1 X2 Y2 COST|block|remove`, `walkdist N`,
   `split X Y [X Y]...` (Split off), `paxroute`/`expect_paxroute SX SY DX DY [ok BOARD>NEXT|walk|none]` (a new passenger
@@ -148,7 +150,7 @@ Checking (each failed one logs `FAIL ...` and makes the result FAIL):
   X,Y (`baywatch on`). With `baywatch on`, `expect` also takes `stands` (parks in a stand bay), `waits` (in a waiting
   bay of a stand tile), `lanes` (loaded in the lane at a stand tile), `queues` (waited queued in front of a layover), `standwaits`
   (waited in its stand bay for a layover bay) and `maxdelay` (the largest departure delay,
-  minutes); a bus parked in a bay of the wrong role or side, or away from its stop, is a `BAY-ERROR`.
+  minutes; for trains with `stops on`); a bus parked in a bay of the wrong role or side, or away from its stop, is a `BAY-ERROR`.
 - `expect_front PATTERN X Y`: some matching convoy has its front vehicle on that tile now.
 - `expect_state PATTERN STATE` (e.g. `LOADING`, `CAN_START`) and `expect_wait PATTERN TEXT...` (part of
   the wait text the convoy window shows): some matching convoy, now.

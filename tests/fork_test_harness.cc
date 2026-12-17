@@ -729,6 +729,15 @@ static void cmd_lineedit(const char *linename, const char *op, int idx, int a1, 
 		s->entries[idx].departure_interval = a1;
 		s->entries[idx].departure_offset = a2;
 	}
+	else if(  !strcmp(op, "window")  ) {
+		// "Leave up to": a slot stays open that many minutes
+		s->entries[idx].departure_window = a1;
+	}
+	else if(  !strcmp(op, "couple")  &&  z  &&  lines.find(z)!=lines.end()  ) {
+		// couple IDX WAIT 0 LINE: "Couple with LINE, wait up to WAIT min" on an entry (WAIT 0: no longer)
+		s->entries[idx].couple_line_id = a1>0 ? lines[z].get_id() : 0;
+		s->entries[idx].couple_max_wait = a1;
+	}
 	logf("  [%lld] LINEEDIT %s %s %d -> %d entries%s\n", (long long)W->get_calendar_minutes(), linename, op, idx, (int)s->get_count(), batch ? " (pending)" : "");
 	if(  !batch  ) {
 		s->finish_editing();
@@ -842,7 +851,7 @@ struct watch_t {
 	bool in_queue;
 	int standwaits;     // times it waited in its stand bay for a free layover bay (baywatch on)
 	bool in_standwait;
-	sint64 max_delay;   // the largest departure delay seen, minutes (baywatch on)
+	sint64 max_delay;   // the largest departure delay seen, minutes (buses: baywatch on, others: stops on)
 };
 static bool log_wait = false;
 static bool log_events = true;
@@ -998,6 +1007,10 @@ static void check(bool verbose)
 			w.last_stop = cnv->get_schedule()->get_current_stop();
 			w.stops_done++;
 			w.progress_at = now;
+			if(  log_stops  &&  cnv->front()->get_waytype()!=road_wt  &&  cnv->get_departure_delay() > w.max_delay  ) {
+				// (buses: with baywatch)
+				w.max_delay = cnv->get_departure_delay();
+			}
 			if(  log_stops  &&  stop_line_ok(cnv)  ) logf("  [%lld] STOP %s at %s -> entry %d%s delay=%d\n", (long long)now, cnv->get_name(), p.get_str(), (int)w.last_stop, cnv->is_waypoint( cnv->get_schedule()->get_current_entry().pos ) ? " (waypoint)" : "", (int)cnv->get_departure_delay());
 		}
 		// PR #1 waiting for a passing train, and PR #4 claims
@@ -4834,6 +4847,17 @@ static void run_command(std::vector<char *> &a)
 	}
 	else if(  c=="killcnv"  ) { convoihandle_t cv = find_cnv( S(1) ); if(  cv.is_bound()  ) { logf("  KILL %s\n", cv->get_name()); cv->self_destruct(); W->sync_step( 100, true, false ); W->step(); } }
 	else if(  c=="todepot"  ) { convoihandle_t cv = find_cnv( S(1) ); if(  cv.is_bound()  ) { const char *m = cv->send_to_depot( true ); logf("  [%lld] TODEPOT %s: %s\n", (long long)W->get_calendar_minutes(), S(1), m ? translator::translate(m) : "-"); } else { logf("ERROR no convoy %s\n", S(1)); failures++; } }
+	else if(  c=="gotoentry"  ) {   // gotoentry NAME IDX: the convoy goes to that entry of its schedule now (as a click on it in its schedule window)
+		convoihandle_t cv = find_cnv( S(1) );
+		if(  cv.is_bound()  &&  cv->get_schedule()  &&  I(2) < cv->get_schedule()->get_count()  ) {
+			schedule_t *s = cv->get_schedule()->copy();
+			s->set_current_stop( I(2) );
+			s->finish_editing();
+			cv->set_schedule( s );
+			logf( "  [%lld] GOTOENTRY %s: %d\n", (long long)W->get_calendar_minutes(), cv->get_name(), I(2) );
+		}
+		else { logf( "ERROR no convoy or entry %s\n", S(1) ); failures++; }
+	}
 	else if(  c=="intodepot"  ) {   // intodepot NAME [start]: the convoy straight into its home depot from wherever it stands (a train left on a road tile, 8 Dec 2026), started again with start
 		convoihandle_t cv = find_cnv( S(1) );
 		const grund_t *gr = cv.is_bound() ? W->lookup( cv->get_home_depot() ) : NULL;

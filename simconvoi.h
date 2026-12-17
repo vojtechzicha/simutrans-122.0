@@ -703,8 +703,17 @@ private:
 	/// fork, coupling: the tiles under the vehicles, rear to front
 	void get_train_tiles(vector_tpl<koord3d> &tiles) const;
 
-	/// fork, coupling: joins the train C to the primary P standing next to it at a stop
+	/// fork, coupling: joins the train C to the primary P standing at the same stop
 	static bool couple(convoihandle_t P, convoihandle_t C);
+
+	/// fork, coupling: a way from this tile to the next entry of the schedule?
+	bool can_leave_from(koord3d start) const;
+
+	/**
+	 * Fork, coupling: a row of `needed` free tiles of the stop for P and C together, rear to front: where P stands,
+	 * on C's platform or on another track. For partners not next to each other when the way behind P is no use.
+	 */
+	static bool find_couple_place(const convoi_t *P, const convoi_t *C, uint32 needed, vector_tpl<koord3d> &chain);
 
 	/// fork, coupling: at a stop where the schedules part, the two trains become two trains standing where they are
 	void part_here(halthandle_t halt);

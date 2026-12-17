@@ -24,8 +24,14 @@ primary line carries no setting, it learns from the stop's `registered_lines`. A
   while its partner is DRIVING into the stop (at most 30 calendar minutes, `section_waited_long`).
 - Different platforms of the same stop (no choose signal, or no way over): they couple anyway. The
   joining train's vehicles move to the track behind the primary, the way the primary came in
-  (`couple`, needs those tiles free of other trains and long enough); otherwise they keep waiting.
-  Not realistic, but it keeps a missed platform from breaking the pair.
+  (`couple`, needs those tiles free of other trains and long enough). When that way is taken, too short
+  or not known (after `pass_standing_partner` the primary's route ends behind it: R10 at Hradec Králové
+  with the electric in front, where the returning diesel comes in before the outgoing one has left),
+  `find_couple_place` looks for a row of free tiles of the stop for both: where the primary stands,
+  ahead of it too; on the joining train's platform; on the nearest other free track. Electrified if
+  either needs it; on the last two the primary jumps as well, so there must be a way on from there
+  (`can_leave_from`). Only with no such track do they keep waiting. Not realistic, but it keeps a missed
+  platform from breaking the pair (the owner, 2026-12-16: jumping between platforms is fine).
 - Every wait is bounded (max wait at the stop; red at a choose signal only while the partner's route
   already leads into the stop), so a pair that cannot get together runs separately. Two warnings in
   the message window: both stood at the stop but could not couple (no free track behind the
@@ -82,6 +88,11 @@ primary line carries no setting, it learns from the stop's `registered_lines`. A
   it (`late_slot`, `running_late`), does not wait for the gone partner, and leaves at once. While
   late it takes the oldest unused due slot at timetabled stops (`get_late_departure_slot`) until a
   slot lies ahead again or it couples; spare time at the branch terminus recovers it.
+  The missed slot is for the late train of that slot only: a train that comes nearer to the next slot
+  drops it (`take_missed_coupling`), and so does one whose next primary stands at the stop or runs in
+  (`hat_gehalten`). Before (2026-12-16), a primary that left alone because no train was due made the next
+  one leave at once beside its own primary, which then missed it too, and so on every round (108 minutes
+  late at Hradec in a test; two R18/1 ran alone and late like that in the owner's game).
   A primary does not wait at all, and hands over nothing, when the joining line already left in the
   slot it would take from its coupling entry there (`is_departure_slot_used`): the joining train
   waited for it and is gone. That is the S4 case (planned 2026-10-14): "S4 Ústí 2nd unit" runs
@@ -117,6 +128,7 @@ terminus reversal while coupled, the primary turning back through the span, choo
 partner on the other platform, coupling across platforms without choose signals, missed coupling with timetable and late running, save/load while
 coupled, uncoupling and waiting, downgrade, deleting either train, depot entry. The GUI parts
 (schedule dialog row, convoy window, departure board) are compiled but not seen on screen.
+Scenarios: `coupling_r18`, `coupling_s4`, `coupling_meet` (the Hradec case), `coupling_missed_loop`.
 Parting in place tested headless (pak128.cs) on a small rebuild of the R18 layout: two pairs on a
 60-minute timetable, the primary turning back at the parting stop after waiting for the returning
 branch train, the rear part changing places to leave on time; the reverse order (primary goes on);

@@ -1,0 +1,47 @@
+# The primary turns back at the stop where the joined train goes on, and the returning train of the joined line comes
+# in while the outgoing one still stands behind the primary (R10 at Hradec Králové with the electric in front,
+# 2026-12-16; tests/layouts/r18.inc). The outgoing train leaves through the primary (pass_standing_partner), after
+# which the primary's route ends behind it: the two standing at the station never coupled and left separately, the
+# whole wait late. Expect: every R2 leaves S with an R1, on time. Fails before (no coupling at S).
+include ../layouts/r18.inc
+line R2
+stop 12 40
+timetable 60 0 20
+stop 68 40 0 0 T
+timetable 60 40 20
+endline
+line R1
+stop 12 40
+couple R2 15
+timetable 60 0 20
+stop 68 40
+timetable 60 25 20
+stop 115 40 0 0 T
+timetable 60 5 20
+stop 68 40
+couple R2 15
+timetable 60 40 20
+endline
+vehicles 1Benst162t Passagierwagen Passagierwagen
+convoy 6 41 R2
+convoy 6 41 R1
+run 60 0
+convoy 6 41 R2
+convoy 6 41 R1
+run 60 0
+convoy 6 41 R1
+run 120 0
+events on
+stops on
+run 60 0
+run 60 0
+run 60 0
+run 60 0
+run 60 0
+run 60 0
+summary
+delays
+expect R2 maxdelay <= 5
+expect_each R1 maxdelay <= 5
+expect_each R1 couplings >= 3
+expect R2 stops >= 8

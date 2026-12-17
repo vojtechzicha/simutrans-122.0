@@ -4732,6 +4732,16 @@ station_tile_search_ready: ;
 	bool depart = is_ready_to_depart()  &&  (joined==NULL  ||  joined->is_ready_to_depart());
 	const bool timetabled = !no_load  &&  line.is_bound()  &&  schedule->get_current_entry().has_timetable()  &&  welt->has_calendar();
 	sint64 slot = -1;
+	if(  late_slot >= 0  ) {
+		// fork, coupling: the slot of a primary that left without us, but the next one is here (or running in): go
+		// with that one. Leaving in the old slot beside it made it miss us as well, and so on every round.
+		bool standing;
+		if(  find_partner_at( halt, standing ).is_bound()  ) {
+			late_slot = -1;
+			running_late = false;
+		}
+	}
+
 	if(  depart  &&  timetabled  ) {
 		// timetable (fork): only in an open slot, one convoy per slot, first come first served
 		if(  couple_hold_slot >= 0  ) {
@@ -7083,6 +7093,131 @@ bool convoi_t::cut_route_before_partner(uint16 start_index)
 }
 
 
+// the tiles of this row (rear to front) that can hold trains a and b, from tile `at` on towards its rear (step -1)
+// or its front (step 1)
+static uint32 count_couple_tiles(const vector_tpl<koord3d> &row, uint32 at, int step, waytype_t wt, convoihandle_t a, convoihandle_t b, bool electric)
+{
+	karte_ptr_t welt;
+	uint32 n = 0;
+	for(  sint32 i=at;  i>=0  &&  i<(sint32)row.get_count();  i+=step  ) {
+		const grund_t *gr = welt->lookup( row[i] );
+		const schiene_t *sch = gr ? obj_cast<schiene_t>( gr->get_weg( wt ) ) : NULL;
+		if(  sch==NULL  ||  (electric  &&  !sch->is_electrified())  ||  (sch->is_reserved()  &&  sch->get_reserved_convoi()!=a  &&  sch->get_reserved_convoi()!=b)  ) {
+			break;
+		}
+		n++;
+	}
+	return n;
+}
+
+
+/* A row of `needed` tiles for trains a and b together, rear to front: the tiles `own` one of them stands on (rear to
+ * front, at least one) and the free tiles of the stop in line with them, behind first (the front stays where it is
+ * if it can). `dir` is the way it faces, for a train on one tile.
+ */
+static bool find_couple_row(const vector_tpl<koord3d> &own, ribi_t::ribi dir, halthandle_t halt, waytype_t wt, convoihandle_t a, convoihandle_t b, bool electric, uint32 needed, vector_tpl<koord3d> &chain)
+{
+	chain.clear();
+	if(  own.empty()  ) {
+		return false;
+	}
+	const koord3d rear = own[0], front = own.back();
+	const koord3d after_rear = own.get_count()>=2 ? own[1] : rear + koord( dir );
+	const koord3d before_front = own.get_count()>=2 ? own[own.get_count()-2] : front - koord( dir );
+	vector_tpl<koord3d> behind, ahead, row;
+	free_platform_beyond( after_rear, rear, halt, wt, a, b, 64, behind );
+	free_platform_beyond( before_front, front, halt, wt, a, b, 64, ahead );
+	for(  uint32 i=behind.get_count();  i-- > 0;  ) { row.append( behind[i] ); }
+	const uint32 own_from = row.get_count();
+	FOR( vector_tpl<koord3d>, const k, own ) { row.append( k ); }
+	const uint32 own_to = row.get_count()-1;
+	FOR( vector_tpl<koord3d>, const k, ahead ) { row.append( k ); }
+
+	if(  count_couple_tiles( row, own_from, 1, wt, a, b, electric ) < own.get_count()  ) {
+		return false;
+	}
+	const uint32 to_rear = count_couple_tiles( row, own_from, -1, wt, a, b, electric ) - 1;
+	const uint32 to_front = count_couple_tiles( row, own_to, 1, wt, a, b, electric ) - 1;
+	if(  to_rear + own.get_count() + to_front < needed  ) {
+		return false;
+	}
+	const uint32 more = needed > own.get_count() ? needed - own.get_count() : 0;
+	const uint32 back = min( more, to_rear );
+	for(  uint32 i=own_from-back;  i<=own_to+(more-back);  i++  ) {
+		chain.append( row[i] );
+	}
+	return true;
+}
+
+
+bool convoi_t::can_leave_from(koord3d start) const
+{
+	// as drive_to() does it later, from that platform
+	const uint8 next = (schedule->get_current_stop()+1) % schedule->get_count();
+	route_t way;
+	return way.calc_route( welt, start, schedule->entries[next].pos, fahr[0], speed_to_kmh( min_top_speed ), 8888 )!=route_t::no_route;
+}
+
+
+bool convoi_t::find_couple_place(const convoi_t *P, const convoi_t *C, uint32 needed, vector_tpl<koord3d> &chain)
+{
+	const halthandle_t halt = haltestelle_t::get_halt( P->schedule->get_current_entry().pos, P->owner );
+	const waytype_t wt = P->fahr[0]->get_waytype();
+	const bool electric = P->needs_electrification()  ||  C->needs_electrification();
+	const ribi_t::ribi dir = P->fahr[0]->get_direction();
+	if(  !halt.is_bound()  ||  !ribi_t::is_single( dir )  ) {
+		return false;
+	}
+	vector_tpl<koord3d> own;
+
+	// where the primary stands: also ahead of it. Its route ends behind it when the train it came with left
+	// through it (pass_standing_partner), and then the free platform is in front of it.
+	P->get_train_tiles( own );
+	if(  find_couple_row( own, dir, halt, wt, P->self, C->self, electric, needed, chain )  ) {
+		return true;
+	}
+
+	// on the joining train's platform, facing as the primary if the track runs that way
+	C->get_train_tiles( own );
+	const ribi_t::ribi c_dir = C->fahr[0]->get_direction();
+	if(  ribi_t::is_single( c_dir )  &&  find_couple_row( own, c_dir, halt, wt, P->self, C->self, electric, needed, chain )  ) {
+		if(  c_dir == ribi_t::backward( dir )  ) {
+			vector_tpl<koord3d> turned;
+			for(  uint32 i=chain.get_count();  i-- > 0;  ) { turned.append( chain[i] ); }
+			chain.clear();
+			FOR( vector_tpl<koord3d>, const k, turned ) { chain.append( k ); }
+		}
+		if(  P->can_leave_from( chain.back() )  ) {
+			return true;
+		}
+	}
+
+	// on any other free track of the stop, the nearest one
+	vector_tpl<koord3d> best;
+	uint32 best_dist = 0xFFFFFFFFul;
+	FOR( slist_tpl<haltestelle_t::tile_t>, const &t, halt->get_tiles() ) {
+		const schiene_t *sch = obj_cast<schiene_t>( t.grund->get_weg( wt ) );
+		if(  sch==NULL  ||  sch->is_reserved()  ||  (sch->get_ribi_unmasked() & dir)==0  ) {
+			continue;
+		}
+		const uint32 dist = koord_distance( t.grund->get_pos().get_2d(), P->get_pos().get_2d() );
+		if(  dist >= best_dist  ) {
+			continue;
+		}
+		own.clear();
+		own.append( t.grund->get_pos() );
+		if(  find_couple_row( own, dir, halt, wt, P->self, C->self, electric, needed, chain )  ) {
+			best.clear();
+			FOR( vector_tpl<koord3d>, const k, chain ) { best.append( k ); }
+			best_dist = dist;
+		}
+	}
+	chain.clear();
+	FOR( vector_tpl<koord3d>, const k, best ) { chain.append( k ); }
+	return !chain.empty()  &&  P->can_leave_from( chain.back() );
+}
+
+
 bool convoi_t::couple(convoihandle_t primary, convoihandle_t joining)
 {
 	convoi_t *P = primary.get_rep();
@@ -7126,26 +7261,34 @@ bool convoi_t::couple(convoihandle_t primary, convoihandle_t joining)
 		const uint32 needed = (length + CARUNITS_PER_TILE - 1) / CARUNITS_PER_TILE + 1;
 		const uint32 back_index = P->back()->get_route_index();
 		const uint32 front_index = P->fahr[0]->get_route_index();
+		bool way_behind = true;
 		if(  back_index==0  ||  front_index==0  ||  front_index > P->route.get_count()  ||  back_index > front_index
 			||  P->route.at(back_index-1)!=P->back()->get_pos()  ||  P->route.at(front_index-1)!=P->fahr[0]->get_pos()  ) {
-			return false;
+			way_behind = false;
 		}
-		uint32 first = back_index-1;
-		while(  front_index-first < needed  ) {
+		uint32 first = way_behind ? back_index-1 : 0;
+		while(  way_behind  &&  front_index-first < needed  ) {
 			if(  first==0  ) {
 				// the way behind is too short
-				return false;
+				way_behind = false;
+				break;
 			}
 			first --;
 			const grund_t *gr = welt->lookup( P->route.at(first) );
 			const schiene_t *sch = gr ? obj_cast<schiene_t>( gr->get_weg( wt ) ) : NULL;
 			if(  sch==NULL  ||  (sch->is_reserved()  &&  sch->get_reserved_convoi()!=primary)  ) {
 				// taken by another train
-				return false;
+				way_behind = false;
 			}
 		}
-		for(  uint32 i=first;  i<front_index;  i++  ) {
-			chain.append( P->route.at(i) );
+		if(  way_behind  ) {
+			for(  uint32 i=first;  i<front_index;  i++  ) {
+				chain.append( P->route.at(i) );
+			}
+		}
+		else if(  !find_couple_place( P, C, needed, chain )  ) {
+			// no track of the stop is free and long enough
+			return false;
 		}
 	}
 	if(  chain.get_count() >= INVALID_INDEX  ) {
@@ -7163,6 +7306,14 @@ bool convoi_t::couple(convoihandle_t primary, convoihandle_t joining)
 		if(  grund_t *gr = welt->lookup( k )  ) {
 			if(  schiene_t *sch = obj_cast<schiene_t>( gr->get_weg( wt ) )  ) {
 				sch->unreserve( joining );
+			}
+		}
+	}
+	FOR( vector_tpl<koord3d>, const k, tp ) {
+		// (the primary may move to another track too)
+		if(  grund_t *gr = welt->lookup( k )  ) {
+			if(  schiene_t *sch = obj_cast<schiene_t>( gr->get_weg( wt ) )  ) {
+				sch->unreserve( primary );
 			}
 		}
 	}

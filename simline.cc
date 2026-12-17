@@ -832,12 +832,30 @@ void simline_t::add_missed_coupling(uint8 entry, sint64 slot)
 
 bool simline_t::take_missed_coupling(uint8 entry, sint64 &slot)
 {
-	for(  uint32 i=0;  i<missed_couplings.get_count();  i++  ) {
-		if(  missed_couplings[i].entry == entry  ) {
-			slot = missed_couplings[i].slot;
-			missed_couplings.remove_at( i );
-			return true;
+	const sint64 now = welt->get_calendar_minutes();
+	for(  uint32 i=0;  i<missed_couplings.get_count();  ) {
+		if(  missed_couplings[i].entry != entry  ) {
+			i++;
+			continue;
 		}
+		slot = missed_couplings[i].slot;
+		missed_couplings.remove_at( i );
+		// nearer to the next slot than to this one: not the late train of this slot but the next one, which
+		// couples with the next primary (no train was due for the missed slot, e.g. a new or short fleet)
+		if(  entry < schedule->get_count()  &&  schedule->entries[entry].has_timetable()  &&  slot <= now  ) {
+			sint64 next = slot;
+			for(  int n=0;  next <= now  &&  n<10000;  n++  ) {
+				const sint64 after = next_departure_slot( schedule->entries[entry], next );
+				if(  after <= next  ) {
+					break;
+				}
+				next = after;
+			}
+			if(  next > now  &&  next - now < now - slot  ) {
+				continue;
+			}
+		}
+		return true;
 	}
 	return false;
 }
