@@ -1,0 +1,16 @@
+# Roundabout circle (2026-12-20, Praha, Jizni Mesto): the arm tiles of a ring are junctions, where buses never stop, so a
+# 3x3 ring has only its four corners to stand on, and entering buses never give way. Four buses on the corners, each
+# going on past the next exit, wait for each other for ever (about 100 buses stood behind them in the owner's game).
+# Waiting buses whose chain of blockers comes back to themselves now move up together. Three buses per line, all
+# starting at once. Expect: every bus keeps running. Fails before (locked within the first hour, 2-3 stops each).
+include ../layouts/roundabout_3x3.inc
+convoy 24 30 NS 3
+convoy 24 30 WE 3
+convoy 24 30 NE 3
+convoy 24 30 ES 3
+convoy 24 30 SW 3
+convoy 24 30 WN 3
+run 300 0
+roadjam 30 30 34 34
+summary
+expect_each * stops >= 20

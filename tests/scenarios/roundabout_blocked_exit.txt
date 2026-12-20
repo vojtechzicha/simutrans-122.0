@@ -1,0 +1,20 @@
+# Roundabout circle with a blocked exit (2026-12-20, Codex review): a stop right after the south junction where the BLOCK
+# line waits for a full load. Buses that need that exit wait for it, no bus is let onto a junction for it, and the
+# circles that form meanwhile move up. Expect: every bus keeps running. Fails before (locked, 3-6 stops a line).
+include ../layouts/roundabout_3x3.inc
+station CZR-Stops-ODIS_Bus-Empty-L 32 34
+busline BLOCK
+stop 32 20 0 0 R
+stop 32 34 100 8 R
+endline
+convoy 24 30 BLOCK 2
+convoy 24 30 NS 3
+convoy 24 30 WE 3
+convoy 24 30 NE 3
+convoy 24 30 ES 3
+convoy 24 30 SW 3
+convoy 24 30 WN 3
+run 600 0
+roadjam 30 30 34 36
+summary
+expect_each * stops >= 15

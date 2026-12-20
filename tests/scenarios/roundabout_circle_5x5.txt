@@ -1,0 +1,16 @@
+# Roundabout circle (2026-12-20, Praha, Jizni Mesto): the arm tiles of a ring are junctions, where buses never stop, so a
+# 5x5 ring has twelve tiles to stand on, and entering buses never give way. Twelve buses on them, each
+# going on past the next exit, wait for each other for ever (about 100 buses stood behind them in the owner's game).
+# Waiting buses whose chain of blockers comes back to themselves now move up together. Six buses per line, all
+# starting at once. Expect: every bus keeps running. Fails before (locked within the first hour, 1-3 stops each; with the fix 10-15, saturated).
+include ../layouts/roundabout_5x5.inc
+convoy 24 30 NS 6
+convoy 24 30 WE 6
+convoy 24 30 NE 6
+convoy 24 30 ES 6
+convoy 24 30 SW 6
+convoy 24 30 WN 6
+run 300 0
+roadjam 29 29 35 35
+summary
+expect_each * stops >= 8

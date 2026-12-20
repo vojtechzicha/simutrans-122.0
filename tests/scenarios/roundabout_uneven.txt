@@ -1,0 +1,14 @@
+# Roundabout circle with uneven traffic (2026-12-20, Codex review): 12 buses on each of NS and NE, 2 on the other lines.
+# A bus that goes first out of a circle may lose its corner to an entering bus; no line starves. Expect: every bus
+# keeps running. Fails before (locked, 2-34 stops a line).
+include ../layouts/roundabout_3x3.inc
+convoy 24 30 NS 12
+convoy 24 30 NE 12
+convoy 24 30 WE 2
+convoy 24 30 ES 2
+convoy 24 30 SW 2
+convoy 24 30 WN 2
+run 600 0
+roadjam 30 30 34 34
+summary
+expect_each * stops >= 15

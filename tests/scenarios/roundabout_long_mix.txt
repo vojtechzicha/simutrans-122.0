@@ -1,0 +1,16 @@
+# Roundabout circle with long buses (2026-12-20, Codex review): 24 m Solaris buses (three sections) on the straight lines
+# and short ones turning, on the 3x3 roundabout. A circle often closes on a trailing section; it still moves up, since
+# every section moves when the front does. Expect: every bus keeps running. Fails before (locked, 1-6 stops a line).
+include ../layouts/roundabout_3x3.inc
+vehicles VZ-DPPraha-Skoda_Solaris_24m-pidsedocervena-Skoda_Solaris_24m-A VZ-DPPraha-Skoda_Solaris_24m-pidsedocervena-Skoda_Solaris_24m-B VZ-DPPraha-Skoda_Solaris_24m-pidsedocervena-Skoda_Solaris_24m-C
+convoy 24 30 NS 2
+convoy 24 30 WE 2
+vehicles CZ-ODIS-SOR_BN95-Green
+convoy 24 30 NE 3
+convoy 24 30 ES 3
+convoy 24 30 SW 3
+convoy 24 30 WN 3
+run 600 0
+roadjam 30 30 34 34
+summary
+expect_each * stops >= 15

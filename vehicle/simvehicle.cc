@@ -2461,6 +2461,10 @@ bool road_vehicle_t::can_enter_tile(const grund_t *gr, sint32 &restart_speed, ui
 		if(  cnv->is_parked_in_bay()  &&  get_pos()==cnv->get_layover_pos()  ) {
 			// pulling out of the bay into the lane of our tile
 			if(  second_check_count  ||  !cnv->may_leave_bay()  ) {
+				if(  !second_check_count  ) {
+					// fork: no vehicle in our way (deadlock warning, waits_in_circle)
+					cnv->set_blocked_by( NULL, koord3d::invalid );
+				}
 				restart_speed = 0;
 				return false;
 			}
@@ -2557,6 +2561,7 @@ bool road_vehicle_t::can_enter_tile_lane(const grund_t *gr, sint32 &restart_spee
 
 		vehicle_base_t *obj = NULL;
 		uint32 test_index = route_index + 1u;
+		bool circle_move = false;   // fork: the way past one junction to a plain tile, see waits_in_circle below
 
 		// way should be clear for overtaking: we checked previously
 		// (except the tile after a passed standing convoi, which may be a junction or crossing)
@@ -2569,6 +2574,7 @@ bool road_vehicle_t::can_enter_tile_lane(const grund_t *gr, sint32 &restart_spee
 			ribi_t::ribi next_direction   = calc_direction(get_pos(), next);
 			ribi_t::ribi next_90direction = calc_direction(pos_next, next);
 			obj = no_cars_blocking( gr, cnv, curr_direction, next_direction, next_90direction );
+			const bool next_plain_junction = !str->is_crossing()  &&  !(rs  &&  rs->get_desc()->is_traffic_light());
 
 			// do not block intersections
 			const bool drives_on_left = welt->get_settings().is_drive_left();
@@ -2647,6 +2653,11 @@ bool road_vehicle_t::can_enter_tile_lane(const grund_t *gr, sint32 &restart_spee
 				test_index++;
 			}
 
+			// fork: free next tile, a junction with no light or rail crossing, and the vehicle in our way right after it on a
+			// plain tile (no junction, crossing or light): the only case a circle may move up from (roundabouts)
+			circle_move = obj  &&  next_plain_junction  &&  test_index == route_index + 2u  &&  !str->is_crossing()
+				&&  !ribi_t::is_threeway( str->get_ribi_unmasked() )  &&  !(rs  &&  rs->get_desc()->is_traffic_light());
+
 			if(  obj  &&  test_index > route_index + 1u  &&  !str->is_crossing()  &&  !int_block  ) {
 				// found a car blocking us after checking at least 1 intersection or crossing
 				// and the car is in a place we could stop. So if it can move, assume it will, so we will too.
@@ -2671,6 +2682,12 @@ bool road_vehicle_t::can_enter_tile_lane(const grund_t *gr, sint32 &restart_spee
 		// stuck message ...
 		if(  obj  &&  !second_check_count  ) {
 			cnv->set_blocked_by( obj, obj->get_pos() );
+			// fork: our next tile is a free junction and the vehicle in our way stands right after it; if the vehicles in
+			// the way wait in a closed circle back to us (a 3x3 roundabout with a bus on each corner), nobody would ever
+			// move: we go first, onto the junction, and the circle moves up behind us
+			if(  circle_move  &&  waits_in_circle( obj )  ) {
+				return true;
+			}
 			if(  obj->is_stuck()  ) {
 				// end of traffic jam, but no stuck message, because previous vehicle is stuck too
 				restart_speed = 0;
@@ -2710,6 +2727,49 @@ bool road_vehicle_t::can_enter_tile_lane(const grund_t *gr, sint32 &restart_spee
 	}
 
 	return true;
+}
+
+
+// fork: follows the vehicles in our way, each to the one in its own way at its last try (overtaker_t::get_blocked_by,
+// still on that tile, as in convoi_t::check_deadlocks), while they wait (convoys) or stand (city cars). Coming back to
+// our convoy, they all wait for each other in a circle, which can only move if one of them goes first. A chain into a
+// circle without us, or to anything moving, gives false.
+bool road_vehicle_t::waits_in_circle(const obj_t *blocker) const
+{
+	const obj_t *o = blocker;
+	for(  int hops = 0;  o  &&  hops < 64;  hops++  ) {
+		const overtaker_t *other = NULL;
+		if(  const road_vehicle_t *v = obj_cast<road_vehicle_t>( o )  ) {
+			const convoi_t *ocnv = v->get_convoi();
+			if(  !ocnv  ) {
+				return false;
+			}
+			if(  ocnv == cnv  ) {
+				return true;
+			}
+			const int state = ocnv->get_state();
+			if(  state != convoi_t::WAITING_FOR_CLEARANCE  &&  state != convoi_t::WAITING_FOR_CLEARANCE_ONE_MONTH  &&  state != convoi_t::WAITING_FOR_CLEARANCE_TWO_MONTHS  ) {
+				return false;
+			}
+			other = ocnv;
+		}
+		else if(  const private_car_t *car = obj_cast<private_car_t>( o )  ) {
+			if(  car->get_current_speed() != 0  ) {
+				return false;
+			}
+			other = car;
+		}
+		else {
+			return false;
+		}
+		const obj_t *next = other->get_blocked_by();
+		const grund_t *gr = next ? welt->lookup( other->get_blocked_by_pos() ) : NULL;
+		if(  !gr  ||  !gr->obj_ist_da( next )  ) {
+			return false;
+		}
+		o = next;
+	}
+	return false;
 }
 
 

@@ -527,6 +527,9 @@ private:
 	// the stock checks of can_enter_tile (fork: that one adds the bus layover around them)
 	bool can_enter_tile_lane(const grund_t *gr_next, sint32 &restart_speed, uint8 second_check_count);
 
+	// fork: true when the vehicles in our way form a closed circle back to us, all waiting (roundabouts)
+	bool waits_in_circle(const obj_t *blocker) const;
+
 protected:
 	bool check_next_tile(const grund_t *bd) const OVERRIDE;
 

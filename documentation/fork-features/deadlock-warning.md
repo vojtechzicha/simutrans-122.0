@@ -39,3 +39,6 @@ standing on the westbound track at the two-way signal 4561,3354 before its cross
 over the westbound track at 4566), a layout lock the stock game has too. Tested headless: that save
 (one warning), a full bus ring with a dwelling stop just before the depot junction (one warning, 16
 buses), and a month of the owner's game without a jam (none).
+
+A circle of buses on a roundabout (each waiting for the bus after the next junction) no longer stays: one of them goes
+first (`roundabouts.md`, 2026-12-20), so such a warning means a circle of another shape.
