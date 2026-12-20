@@ -60,6 +60,55 @@ uint8 village_tools_t::layout_facing_road( karte_t *welt, koord k )
 }
 
 
+const char *village_tools_t::hall_tile_error( karte_t *welt, koord k )
+{
+	const grund_t *gr = welt->lookup_kartenboden( k );
+	if(  !gr  ||  gr->is_water()  ) {
+		return "No suitable ground!";
+	}
+	if(  gr->get_grund_hang() != slope_t::flat  ) {
+		return "A village hall needs a flat tile.";
+	}
+	if(  gr->get_typ() != grund_t::boden  ||  !gr->ist_natur()  ) {
+		return "A village hall needs a free tile: no building, road, track or stop.";
+	}
+	// trees, bushes and smoke go when the hall is built (hausbauer_t::build), a power line stays
+	for(  uint8 i = 0;  i < gr->obj_count();  i++  ) {
+		switch(  gr->obj_bei( i )->get_typ()  ) {
+			case obj_t::baum:
+			case obj_t::groundobj:
+			case obj_t::wolke:
+			case obj_t::leitung:
+			case obj_t::zeiger:
+				break;
+			default:
+				return "A village hall needs a free tile: no building, road, track or stop.";
+		}
+	}
+	return NULL;
+}
+
+
+namespace {
+	gebaeude_t *hall_at( karte_t *welt, koord k );
+}
+
+const char *village_tools_t::move_hall( karte_t *welt, koord from, koord to )
+{
+	gebaeude_t *hall = hall_at( welt, from );
+	if(  !hall  ) {
+		return "No village hall there.";
+	}
+	if(  const char *err = hall_tile_error( welt, to )  ) {
+		return err;
+	}
+	if(  !hall->get_stadt()->move_village_hall( hall->get_village(), to, layout_facing_road( welt, to ) )  ) {
+		return "No suitable ground!";
+	}
+	return NULL;
+}
+
+
 bool village_tools_t::is_placeholder( karte_t *welt, const grund_t *gr, const char **why )
 {
 	const label_t *lb = gr ? gr->find<label_t>() : NULL;
@@ -249,23 +298,7 @@ gebaeude_t *hall_at( karte_t *welt, koord k )
 /// can a village hall go on this tile? (as tool_build_village_hall_t: flat, free but for trees, bushes, smoke, power)
 bool hall_fits( karte_t *welt, koord k )
 {
-	const grund_t *gr = welt->lookup_kartenboden( k );
-	if(  !gr  ||  gr->is_water()  ||  gr->get_grund_hang() != slope_t::flat  ||  gr->get_typ() != grund_t::boden  ||  !gr->ist_natur()  ) {
-		return false;
-	}
-	for(  uint8 i = 0;  i < gr->obj_count();  i++  ) {
-		switch(  gr->obj_bei( i )->get_typ()  ) {
-			case obj_t::baum:
-			case obj_t::groundobj:
-			case obj_t::wolke:
-			case obj_t::leitung:
-			case obj_t::zeiger:
-				break;
-			default:
-				return false;
-		}
-	}
-	return true;
+	return village_tools_t::hall_tile_error( welt, k ) == NULL;
 }
 
 bool road_beside( karte_t *welt, koord k )

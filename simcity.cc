@@ -813,6 +813,38 @@ void stadt_t::remove_village( uint16 id )
 }
 
 
+gebaeude_t *stadt_t::move_village_hall( uint16 id, koord to, uint8 layout )
+{
+	village_t *v = NULL;
+	FOR( vector_tpl<village_t>, &vi, villages ) {
+		if(  vi.id == id  ) {
+			v = &vi;
+		}
+	}
+	grund_t *old_gr = v ? welt->lookup_kartenboden( v->hall ) : NULL;
+	gebaeude_t *old = old_gr ? old_gr->find<gebaeude_t>() : NULL;
+	grund_t *gr = welt->lookup_kartenboden( to );
+	if(  !old  ||  !old->is_village_hall()  ||  old->get_stadt() != this  ||  old->get_village() != id  ||  !gr  ) {
+		return NULL;
+	}
+	const building_desc_t *desc = old->get_tile()->get_desc();
+	gebaeude_t *gb = hausbauer_t::build( welt->get_public_player(), gr->get_pos(), layout % max( 1, (int)desc->get_all_layouts() ), desc );
+	if(  !gb  ) {
+		return NULL;
+	}
+	gb->set_village( id );
+	v->hall = to;
+	add_gebaeude_to_stadt( gb );
+	// the old hall no longer stands for the village: its destructor removes the village of its id (remove_village),
+	// so it gets one no village has; its tile loses the name
+	old_gr->set_text( NULL );
+	old->set_village( 0xFFFF );
+	hausbauer_t::remove( welt->get_public_player(), old );
+	refresh_village_texts();
+	return gb;
+}
+
+
 void stadt_t::rename_village( uint16 id, const char *name )
 {
 	FOR( vector_tpl<village_t>, &v, villages ) {

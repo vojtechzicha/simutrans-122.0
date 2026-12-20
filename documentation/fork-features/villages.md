@@ -34,6 +34,17 @@ a town around a village hall; it does not change where passengers go (it counts 
   stretched Benešov's limits over about 400 x 330 tiles, and the town grows houses anywhere in its limits. A house the
   town builds takes the nearest hall, so one nearer a village hall than the town hall stays out of the limits too.
 
+## Moving a hall
+- `village_tools_t::move_hall( welt, from, to )` (2026-12-20, the owner: Kamenice's hall from 2701,2357 to 2702,2358):
+  the same hall on the new tile, facing a road there (`layout_facing_road`), then the old one is taken down; the
+  village keeps its id, name and every building (`stadt_t::move_village_hall`: the old hall gets a village id nobody
+  has, since its destructor removes its village and would give the buildings to the nearest other hall), the name
+  moves to the new tile, the old tile is left empty. The new tile must suit a hall like the New village tool's
+  (`hall_tile_error`: flat, free but for trees, bushes, smoke and power lines). No button yet: harness
+  `movehall X Y NX NY` on a loaded save, then `save`. Applied to the owner's saves of 20 Dec 20:04/20:05 (FORK-CZR-VZ
+  and the autosave, the same moment): Kamenice (Říčany, id 41) with its 247 buildings; originals in
+  `save/backup/*-before-kamenice-hall.sve`. Scenario `villages_move_hall`.
+
 ## Converting the placeholders (`dataobj/villages.*`, `village_tools_t`)
 - A placeholder: a public service marker on a road piece with no connection (`road_ribi` 0). Kept (with the reason
   in the report): text with a colon or comma, a bridge or tunnel, more than the road and the marker on the tile, a

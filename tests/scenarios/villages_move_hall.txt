@@ -1,0 +1,32 @@
+# addons: fork-villages-placeholder
+# Moving a village hall (2026-12-20, the owner: Kamenice's hall one tile over): village_tools_t::move_hall builds the same
+# hall on the new tile, facing a road there, and takes the old one down; the village keeps its id, name and every
+# building (the hall's destructor would have given them to the nearest other hall), the name moves to the new tile,
+# the old tile is left empty. A tile with a building, a road or a slope refuses and nothing changes. Save and load
+# keep it. Before: no way to move a hall but removing it and building a new village.
+newworld 160 160
+town Alpha 40 40 3000
+placeholder 28 28 Lhota
+placeholder 54 54 Ves
+villages convert
+expect_villages Alpha 2
+expect_nearest Alpha
+# houses of the core into Ves, so the move has buildings to keep
+villagereassign Alpha Ves 42 42 48 48
+expect_boxvillage 42 42 48 48 Ves
+villageinfo Alpha
+movehallnamed Ves = 60 50
+expect_hallnamed Ves
+expect_villages Alpha 2
+expect_boxvillage 42 42 48 48 Ves
+# onto the town hall: refused
+movehallnamed Lhota = 40 40 refused
+expect_hallnamed Lhota
+villageinfo Alpha
+save movedhall
+load movedhall
+expect_hallnamed Ves
+expect_boxvillage 42 42 48 48 Ves
+expect_hallnamed Lhota
+expect_villages Alpha 2
+villageinfo Alpha

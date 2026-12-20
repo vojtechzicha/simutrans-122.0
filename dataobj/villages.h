@@ -28,6 +28,13 @@ public:
 	/// the layout that faces the first neighbour with a road: south (0), east (1), north (2), west (3); else 0
 	static uint8 layout_facing_road( karte_t *welt, koord k );
 
+	/// why a village hall cannot stand on k (flat free land; trees, bushes, smoke and power lines may stay), or NULL
+	static const char *hall_tile_error( karte_t *welt, koord k );
+
+	/// moves the village hall on @p from to @p to (the same hall, facing a road there); its village keeps its id, name
+	/// and buildings. Returns NULL or why not.
+	static const char *move_hall( karte_t *welt, koord from, koord to );
+
 	/// is this tile a placeholder? (if not and @p why, why not, for the report)
 	static bool is_placeholder( karte_t *welt, const grund_t *gr, const char **why );
 

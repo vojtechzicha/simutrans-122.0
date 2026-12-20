@@ -3608,6 +3608,31 @@ static koord free_tile_near(int x, int y)
 	return koord::invalid;
 }
 
+// movehall X Y NX NY: the village hall moves (village_tools_t::move_hall); its village keeps its id, name and buildings,
+// the old tile is empty. With refused, the move must be refused and nothing change.
+static void cmd_movehall(int x, int y, int nx, int ny, bool refused)
+{
+	gebaeude_t *gb = building_at( x, y );
+	stadt_t *st = gb  &&  gb->is_village_hall() ? gb->get_stadt() : NULL;
+	const uint16 id = st ? gb->get_village() : 0;
+	const uint32 before = st ? st->count_village_buildings( id ) : 0;
+	const std::string name = st ? st->get_village_name( id ) : "";
+	const char *err = village_tools_t::move_hall( W, koord( x, y ), koord( nx, ny ) );
+	const koord at = refused ? koord( x, y ) : koord( nx, ny );
+	const gebaeude_t *now = building_at( at.x, at.y );
+	const uint32 after = st ? st->count_village_buildings( id ) : 0;
+	const grund_t *gr = W->lookup_kartenboden( at );
+	bool ok = (err != NULL) == refused  &&  now  &&  now->is_village_hall()  &&  now->get_village() == id  &&  now->get_stadt() == st  &&  before == after
+		&&  st->get_village( id )  &&  st->get_village( id )->hall == at  &&  gr  &&  gr->get_text()  &&  !strcmp( gr->get_text(), st->get_village_display_name( id ) );
+	if(  !refused  ) {
+		const grund_t *old = W->lookup_kartenboden( koord( x, y ) );
+		ok = ok  &&  !building_at( x, y )  &&  old  &&  !old->get_text();
+	}
+	logf("%s movehall %d,%d -> %d,%d: %s, village %s (id %u), %u buildings before, %u after, layout %d\n", ok ? "ok  " : "FAIL", x, y, nx, ny,
+		err ? err : "moved", name.c_str(), (unsigned)id, (unsigned)before, (unsigned)after, now ? (int)now->get_tile()->get_layout() : -1);
+	if(  !ok  ) failures++;
+}
+
 // newvillage_tree TOWN X Y: a tree planted on the nearest free flat tile, then the New village tool there; the hall
 // must stand and the tree be gone (until 3 Dec 2026 any object on the tile refused it: "No suitable ground!")
 static void cmd_newvillage_tree(const char *town, int x, int y)
@@ -4400,6 +4425,19 @@ static void run_command(std::vector<char *> &a)
 		else { logf("ERROR no hall of %s\n", n.c_str()); failures++; }
 	}
 
+	else if(  c=="movehall"  ) cmd_movehall( I(1), I(2), I(3), I(4), false );   // movehall X Y NX NY
+	else if(  c=="movehallnamed"  ) {   // movehallnamed VILLAGE... = NX NY [exact|refused]: to the nearest free tile (exact: that tile)
+		std::string n; size_t i = 1;
+		for(  ;  i < a.size()  &&  strcmp( a[i], "=" ) != 0;  i++  ) n += std::string(i>1?" ":"")+a[i];
+		const stadt_t::village_t *v = village_named( n, NULL );
+		if(  !v  ||  i + 2 >= a.size()  ) { logf("ERROR movehallnamed %s: no such village or no target\n", n.c_str()); failures++; }
+		else {
+			const std::string how = i + 3 < a.size() ? std::string( a[i + 3] ) : std::string();
+			koord to( atoi( a[i + 1] ), atoi( a[i + 2] ) );
+			if(  how.empty()  ) to = free_tile_near( to.x, to.y );
+			cmd_movehall( v->hall.x, v->hall.y, to.x, to.y, how == "refused" );
+		}
+	}
 	else if(  c=="removehall"  ) {   // removehall X Y: tear the hall down (as the public service)
 		gebaeude_t *gb = building_at( I(1), I(2) );
 		if(  gb  &&  gb->is_village_hall()  ) { hausbauer_t::remove( W->get_public_player(), gb ); logf("removed the hall at %d,%d\n", I(1), I(2)); }

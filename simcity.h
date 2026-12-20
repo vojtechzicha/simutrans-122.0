@@ -607,6 +607,9 @@ public:
 	gebaeude_t *add_village( koord k, const char *name, const building_desc_t *desc, uint8 layout );
 	/// the hall is gone: its buildings go to the nearest other hall
 	void remove_village( uint16 id );
+	/// the village's hall moves to the tile @p to (checked by the caller: village_tools_t::move_hall), the same
+	/// building with @p layout; id, name and buildings stay. Returns the new hall, or NULL (nothing changed).
+	gebaeude_t *move_village_hall( uint16 id, koord to, uint8 layout );
 	void rename_village( uint16 id, const char *name );
 	/// every building to its nearest hall (after placing many halls at once); with @p only, only the buildings whose
 	/// nearest hall is one of those villages move (the others, moved by hand or not, stay)
