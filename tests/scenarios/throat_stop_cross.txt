@@ -1,0 +1,40 @@
+# The Čachovice lock in the owner's order (tests/layouts/throat_stop.inc, line 062, 2026-12-21): tracks 3 and 4 parked,
+# R leaves W eastbound at :04 and claims a C track whose way in runs over track 2; S comes from E and passes its exit
+# signal P 48,20 onto track 2, where it stops before the single track to W. Before the fix that P was an ordinary
+# signal: S stood on track 2 waiting for the line R held, R stood at C's boundary "Waiting to enter the station" for
+# track 2, for good (Os 6050 and R 1188). Now the P starts S's section: S waits there until the line is free.
+# Expect: both keep running (before: 10 S and 5 R stops in 6 hours; R departing at :02 and :06 lock too).
+include ../layouts/throat_stop.inc
+waits on
+stops on
+line X
+stop 50 21 100 0 R
+stop 78 21 0 0 R
+endline
+line Y
+stop 50 22 100 0 R
+stop 78 21 0 0 R
+endline
+convoy 90 20 X 1
+run 10 0
+convoy 90 20 Y 1
+run 10 0
+line S
+stop 78 20 0 0 R
+timetable 60 0
+stop 46 20 0 0 R
+stop 14 20 0 0 R
+stop 42 20 0 0 R
+endline
+line R
+stop 16 21 0 0 R
+timetable 60 4
+stop 80 21 0 0 R
+timetable 60 30
+endline
+convoy 90 20 S 1
+convoy 6 20 R 1
+run 360 0
+summary
+expect S stops >= 16
+expect R stops >= 10

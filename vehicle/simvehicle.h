@@ -784,6 +784,13 @@ private:
 	// fork: locks_with_others for the track at the end of track and our way on from there to next_stop
 	bool track_locks(const route_t &track, koord3d next_stop);
 
+	/* fork: the station track at the end of track (its tiles from its claim start on) lies on the way in of
+	 * a track another train has claimed (claim_path: only its own track is reserved, the way in is not):
+	 * taking it, we would stand in that train's way while it waits for us (a stop in the throat that a
+	 * passing train has to cross: Čachovice, 2026-12-21)
+	 */
+	bool on_claimed_way_in(const route_t &track) const;
+
 	/* fork: a train passing a station from route index start whose track there ends at the station
 	 * boundary of the next station, where rt stops (entry: the schedule entry rt ends at): it chooses its
 	 * track there at that boundary, so it should go only when one is free for it now. False when none is
@@ -822,6 +829,12 @@ private:
 	// way, before any signal that applies, and it applies the other way); else koord3d::invalid. Then a
 	// single-track section starts at that signal
 	koord3d get_leave_boundary(const route_t *route, uint16 next_block) const;
+	// the route ends at a stop with no signal and no station boundary after the signal at next_block (a
+	// platform in a station's throat, past its platform signals: Čachovice)
+	bool ends_at_stop_before_signal(const route_t *route, uint16 next_block) const;
+	// the station boundary the next schedule leg leaves through from the stop the route ends at, before
+	// any signal that applies (as get_leave_boundary); a route search: only in a step
+	koord3d get_leave_boundary_after_stop(const route_t *route);
 	// route index of the platform signal at the end of the station track the train stands on at a halt,
 	// if it is the first stop point from here on (no switch, crossing, depot or other halt before it);
 	// else INVALID_INDEX. The train waits for it at its stop position (convoi_t::platform_hold)
@@ -832,6 +845,10 @@ private:
 	// fork, block posts: c is on the single-track line ahead going the same way into station
 	// boundary to, with its track there claimed, so we may follow it once the first block is free
 	bool may_follow(convoihandle_t c, koord3d to) const;
+	// a train that holds the single-track line from leave to enter the other way round (entered it at
+	// enter, is bound for leave) but holds no tile on it: it stands at a platform in the throat behind
+	// enter (ends_at_stop_before_signal), or is on its way there. Not a train turning back towards enter
+	convoihandle_t get_opposite_section_holder(koord3d leave, koord3d enter) const;
 	// another train has waited long for the single-track line we would leave onto through station
 	// boundary from (it enters through it, or leaves through it too): the longest waiter goes first.
 	// who: the station it waits at

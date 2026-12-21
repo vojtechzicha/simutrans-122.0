@@ -1,0 +1,37 @@
+# A claimed track's way in is not reserved, only the track (throat_stop_leave layout, block posts 30/31, track 4
+# parked): R passing C claimed the y 20 through track, its way in running over track 2; S following R through the
+# block post claimed track 2 to stop there, its tiles reserved at once, and R stood at C's boundary waiting for S's
+# claim while S waited behind R for good. A track on another train's claimed way in is no longer chosen
+# (on_claimed_way_in). Expect: S and R keep running (with that check taken out: locked from minute 123).
+include ../layouts/throat_stop.inc
+sign VZ-Signals-D1-New-AH 30 20 E
+sign VZ-Signals-D1-New-AH 31 20 W
+waits on
+stops on
+line Y
+stop 50 22 100 0 R
+stop 78 21 0 0 R
+endline
+convoy 90 20 Y 1
+run 20 0
+line S
+stop 14 20 0 0 R
+timetable 60 0
+stop 42 20 0 0 R
+stop 78 20 0 0 R
+timetable 60 25
+stop 46 20 0 0 R
+timetable 60 50
+endline
+line R
+stop 16 21 0 0 R
+timetable 60 40
+stop 80 21 0 0 R
+timetable 60 10
+endline
+convoy 6 20 S 1
+convoy 90 20 R 1
+run 360 0
+summary
+expect S stops >= 10
+expect R stops >= 10

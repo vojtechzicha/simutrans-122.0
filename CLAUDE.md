@@ -195,7 +195,7 @@ Rail:
 - `platform-types-hold.md`: platform types by cargo, the Hold stop, waiting for passing trains in a choose area
   (`get_passing_train`), the Hold marker.
 - `platform-signals.md`: `P` platform signals, `LT` station boundaries, claims, single-track sections, last free track,
-  bays, block posts, longest waiter first, entry signal aspects, held at the platform. The biggest rail file.
+  bays, block posts, longest waiter first, entry signal aspects, held at the platform, stops in a throat. The biggest rail file.
 - `single-track-overtaking.md`: overtaking at `LT`/`P` stations (`holds_for_overtaker`, `get_station_overtaker_ways`).
 - `throat-turn.md`: leaving a stop without turning back through its throat (`avoid_throat_turn`).
 - `coupling.md`: two lines' trains coupling and parting at a stop, missed couplings, late running.

@@ -185,6 +185,30 @@ is the blocked one), so an `LT` that looks right is right; its art keeps the sig
   through the station the other way first (`turns_round_through`; a bay facing away, or a track from
   the far side, reached by U-turning over the far throat); a clicked stop reached that way is refused
   too unless the halt has no other way in, taken or not (`can_enter_without_turning`, `turn_probe`).
+- Stops in a station's throat (no save change, 2026-12-21): a `P` whose route ends at a stop with no signal and no
+  station boundary between them (`ends_at_stop_before_signal`) looks at the next schedule leg from that stop
+  (`get_leave_boundary_after_stop`, a route search, so in a step like the stock long-block signal); if that leg leaves
+  through a station boundary before any signal that applies, the section starts at this `P`: the line up to the next
+  station must be free, a track there is claimed, and the train keeps its section record while it stands at the
+  stop. Čachovice (line 062, S31 Os062/Os064 and R22): track 2's platform lies between the `LT` 2966,1741 and the
+  station's `P` signals at y 1749, so a northbound S31 passes its `P` 2966,1749 before it stops and then meets no
+  signal before the single track to Luštěnice. That `P` was an ordinary signal: Os 6050 stood on track 2 with
+  nothing claimed, Luštěnice let R 1188 onto the line, R 1188 had claimed track 1, whose only way in from the north
+  runs over track 2, and each waited for the other (Os 8538 behind them at the `P`). Two more rules come with it:
+  - A train standing at such a stop holds none of the line's tiles until it leaves, so a `P` also treats the line as
+    taken while another train holds the section from the far end (`get_opposite_section_holder`: section from our
+    entry boundary to our leave boundary; not a train turning back towards that boundary). Without it a train could
+    enter from the other end, and with block posts both trains entered the line and met at the posts.
+  - A claim reserves only the claimed track, not its way in (`claim_path`). No track choice (planned or searched,
+    at a `P` or an `LT`) now takes a track lying on another train's claimed way in (`on_claimed_way_in`): a train
+    following a passing train claimed track 2 to stop there while the passing train's way to the through track ran
+    over it, and both waited for good.
+  Layout `tests/layouts/throat_stop.inc` (Čachovice turned, north to the west). Scenarios: `throat_stop_cross` (the
+  owner's lock; fails before: 10 and 5 stops in 6 hours), `throat_stop_leave` (the train from the throat stop left onto
+  the line with nothing claimed while the next station was full; fails before: 5 and 3 stops), `throat_stop_blockpost`
+  and `throat_stop_claim` (each fails with its rule taken out). On a copy of the owner's save of 21 Dec (lock undone first):
+  in 2.5 game hours both northbound S31 calls took their section and a Luštěnice track at the `P` 2966,1749 and left
+  Čachovice in the same minutes as on the old build; 6 game hours ran no slower (319 s against 324 s).
 - Lock warning: a train waiting 30 minutes for a track (`check_section_lock`) checks the same way
   whether the stations are really locked and posts one message naming them ("Trains are locked
   up at ..."). What still locks: more trains than a group of stations can hold, e.g. trains coming

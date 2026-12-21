@@ -4446,6 +4446,29 @@ halthandle_t rail_vehicle_t::get_passed_halt(const route_t &rt, const uint32 sta
 }
 
 
+bool rail_vehicle_t::on_claimed_way_in(const route_t &track) const
+{
+	if(  track.get_count()<2  ) {
+		return false;
+	}
+	const uint16 from = get_claim_start( track, get_waytype() );
+	FOR( vector_tpl<convoihandle_t>, const c, welt->convoys() ) {
+		if(  c==cnv->self  ||  !c->has_claim()  ||  c->get_vehicle_count()==0  ||  c->front()->get_waytype()!=get_waytype()  ) {
+			continue;
+		}
+		// not yet in the station: the whole path is still its way in (its own track is reserved, so a
+		// search never takes that part anyway)
+		const vector_tpl<koord3d> &claimed = c->get_claim_path();
+		for(  uint32 i=from;  i<track.get_count();  i++  ) {
+			if(  claimed.is_contained( track.at(i) )  ) {
+				return true;
+			}
+		}
+	}
+	return false;
+}
+
+
 bool rail_vehicle_t::find_station_track(const route_t *route, uint32 start, halthandle_t halt, uint8 needs, koord3d next_stop, route_t &path, uint32 keep_to)
 {
 	path.clear();
@@ -4525,6 +4548,8 @@ bool rail_vehicle_t::find_station_track(const route_t *route, uint32 start, halt
 			collect_way_out( *route, planned_end, way_out );
 			planned_ok = !locks_with_others( planned, get_claim_start( planned, get_waytype() ), way_out );
 		}
+		// fork: and not on the way in of a track another train has claimed
+		planned_ok = planned_ok  &&  !on_claimed_way_in( planned );
 	}
 	// fork: a train that will overtake us there wants its way through (overtaker_ways): first only
 	// platforms off it; none free: as before (the planned platform, then any)
@@ -4660,6 +4685,11 @@ bool rail_vehicle_t::find_station_track(const route_t *route, uint32 start, halt
 								collect_way_out( on, 1, way_out );
 								leads_on = !locks_with_others( candidate, get_claim_start( candidate, get_waytype() ), way_out );
 							}
+						}
+						if(  leads_on  &&  on_claimed_way_in( candidate )  ) {
+							// fork: on the way in of another train's claimed track
+							leads_on = false;
+							crosses = false;
 						}
 					}
 					track_search = 0;
@@ -4944,6 +4974,37 @@ koord3d rail_vehicle_t::get_leave_boundary(const route_t *route, uint16 next_blo
 }
 
 
+bool rail_vehicle_t::ends_at_stop_before_signal(const route_t *route, uint16 next_block) const
+{
+	for(  uint32 i=next_block+1;  i<route->get_count();  i++  ) {
+		grund_t const* const gr = welt->lookup( route->at(i) );
+		if(  gr==NULL  ||  get_station_boundary( gr )  ||  is_stop_point( route, i )  ) {
+			return false;
+		}
+	}
+	grund_t const* const end = welt->lookup( route->back() );
+	return next_block+1 < route->get_count()  &&  end  &&  end->is_halt();
+}
+
+
+koord3d rail_vehicle_t::get_leave_boundary_after_stop(const route_t *route)
+{
+	schedule_t const* const schedule = cnv->get_schedule();
+	if(  schedule==NULL  ||  schedule->get_count()<2  ) {
+		return koord3d::invalid;
+	}
+	const uint8 next_entry = (cnv->get_route_entry()+1) % schedule->get_count();
+	route_t leg;
+	track_search = 3; // over any track: whether it is free is checked later
+	const bool found = leg.calc_route( welt, route->back(), schedule->entries[next_entry].pos, this, speed_to_kmh( cnv->get_min_top_speed() ), 8888 )!=route_t::no_route;
+	track_search = 0;
+	if(  !found  ||  leg.get_count()<2  ) {
+		return koord3d::invalid;
+	}
+	return get_leave_boundary( &leg, 0 );
+}
+
+
 bool rail_vehicle_t::is_platform_signal_clear(signal_t *sig, uint16 next_block, sint32 &restart_speed)
 {
 	route_t *route = cnv->access_route();
@@ -4953,7 +5014,19 @@ bool rail_vehicle_t::is_platform_signal_clear(signal_t *sig, uint16 next_block, 
 	cnv->clear_section();
 
 	// leaving through a station boundary before any signal that applies?
-	const koord3d leave_boundary = get_leave_boundary( route, next_block );
+	koord3d leave_boundary = get_leave_boundary( route, next_block );
+	if(  leave_boundary==koord3d::invalid  &&  ends_at_stop_before_signal( route, next_block )  ) {
+		// fork: the train stops past this signal before any other one, e.g. at a platform in the throat
+		// (Čachovice, 2026-12-21): if it then leaves through a station boundary, the single-track section
+		// starts here. Before, the signal was an ordinary one, the train left that platform onto the line
+		// with nothing claimed, and a train from the other end took the line meanwhile: locked.
+		if(  !cnv->is_waiting()  ) {
+			// the next leg needs a route search, that needs a step
+			restart_speed = -1;
+			return false;
+		}
+		leave_boundary = get_leave_boundary_after_stop( route );
+	}
 	const bool section = leave_boundary!=koord3d::invalid;
 
 	if(  !section  ) {
@@ -5065,6 +5138,18 @@ bool rail_vehicle_t::is_platform_signal_clear(signal_t *sig, uint16 next_block, 
 		if(  sch==NULL  ||  !sch->can_reserve( cnv->self )  ) {
 			sig->set_state( roadsign_t::rot );
 			cnv->set_section_wait( convoi_t::SECTION_WAIT_LINE, halthandle_t(), enter_boundary, leave_boundary, ahead[i] );
+			restart_speed = 0;
+			return false;
+		}
+	}
+
+	// fork: the line is also taken by a train that entered it from the other end and stands at a
+	// platform in that station's throat (it holds no tile of the line until it leaves, see above)
+	if(  enter>=0  ) {
+		const convoihandle_t holder = get_opposite_section_holder( leave_boundary, enter_boundary );
+		if(  holder.is_bound()  ) {
+			sig->set_state( roadsign_t::rot );
+			cnv->set_section_wait( convoi_t::SECTION_WAIT_LINE, halthandle_t(), enter_boundary, leave_boundary, holder->front()->get_pos() );
 			restart_speed = 0;
 			return false;
 		}
@@ -5528,6 +5613,37 @@ bool rail_vehicle_t::may_follow(convoihandle_t c, koord3d to) const
 		}
 	}
 	return false;
+}
+
+
+convoihandle_t rail_vehicle_t::get_opposite_section_holder(koord3d leave, koord3d enter) const
+{
+	if(  leave==koord3d::invalid  ||  enter==koord3d::invalid  ) {
+		return convoihandle_t();
+	}
+	FOR( vector_tpl<convoihandle_t>, const c, welt->convoys() ) {
+		if(  c==cnv->self  ||  c->get_vehicle_count()==0  ||  c->get_section_from()!=enter  ||  c->get_section_to()!=leave
+			||  c->front()->get_waytype()!=get_waytype()  ) {
+			continue;
+		}
+		// it turns back at a halt on the line: on its way back it enters the station at enter (its own
+		// tiles keep the line, may_follow decides whether we follow it)
+		bool turns_back = false;
+		route_t const* const r = c->get_route();
+		for(  uint32 i=max( c->front()->get_route_index(), 1 );  i<r->get_count();  i++  ) {
+			if(  r->at(i)==enter  ) {
+				grund_t const* const gr = welt->lookup( enter );
+				roadsign_t const* const lt = gr ? get_station_boundary( gr ) : NULL;
+				const ribi_t::ribi dir = i+1<r->get_count() ? ribi_type( r->at(i), r->at(i+1) ) : ribi_type( r->at(i-1), r->at(i) );
+				turns_back = lt  &&  lt->applies_to( dir );
+				break;
+			}
+		}
+		if(  !turns_back  ) {
+			return c;
+		}
+	}
+	return convoihandle_t();
 }
 
 

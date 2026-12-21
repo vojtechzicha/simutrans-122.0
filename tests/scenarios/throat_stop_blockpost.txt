@@ -1,0 +1,37 @@
+# The section of a train stopping in the throat (throat_stop_leave) on a line with a block post pair (30/31): S
+# stands on C's track 2 with the line to W its own, but holds no tile of the line until it leaves, so R could enter at
+# W meanwhile; S then left into the block at C, R had the block at W, and they met at the posts face to face. The
+# platform signals now treat a train holding the section from the other end as holding the line
+# (get_opposite_section_holder). Expect: S and R keep running (with that check taken out: locked from minute 54).
+include ../layouts/throat_stop.inc
+sign VZ-Signals-D1-New-AH 30 20 E
+sign VZ-Signals-D1-New-AH 31 20 W
+waits on
+stops on
+line Y
+stop 50 22 100 0 R
+stop 78 21 0 0 R
+endline
+convoy 90 20 Y 1
+run 20 0
+line S
+stop 14 20 0 0 R
+timetable 60 0
+stop 42 20 0 0 R
+stop 78 20 0 0 R
+timetable 60 25
+stop 46 20 0 0 R
+timetable 60 50
+endline
+line R
+stop 16 21 0 0 R
+timetable 60 47
+stop 80 21 0 0 R
+timetable 60 10
+endline
+convoy 6 20 S 1
+convoy 90 20 R 1
+run 360 0
+summary
+expect S stops >= 10
+expect R stops >= 10

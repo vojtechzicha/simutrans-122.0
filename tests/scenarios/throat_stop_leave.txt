@@ -1,0 +1,50 @@
+# A stop in a station's throat (tests/layouts/throat_stop.inc, Čachovice on line 062, 2026-12-21): line S stops on
+# track 2, which lies between C's station boundary and its platform signals, so a westbound S passes its exit signal
+# (P 48,20) before it stops and then leaves with no signal before the single track to W. Before the fix that P was an
+# ordinary signal: S claimed nothing at W, left track 2 onto the line while W was full of trains waiting for that line,
+# and stood at W's boundary for good (the owner's game: Os 6050 on track 2 and R 1188 at the boundary, each waiting for
+# the other). Now the P starts the section when the stop is followed by a station boundary: S waits there until the
+# line is free and a W track is claimed. Two trains park on C's tracks 1 and 3 (X). Expect: S and R keep running
+# (before: 5 S and 3 R stops in 6 hours, locked).
+include ../layouts/throat_stop.inc
+waits on
+stops on
+line S
+stop 14 20 0 0 R
+timetable 60 0
+stop 42 20 0 0 R
+stop 78 20 0 0 R
+timetable 60 30
+stop 46 20 0 0 R
+timetable 60 45
+endline
+line R
+stop 16 21 0 0 R
+timetable 60 40
+stop 80 21 0 0 R
+timetable 60 10
+endline
+line X
+stop 50 21 100 0 R
+stop 50 22 100 0 R
+endline
+convoy 90 20 X 2
+run 20 0
+convoy 6 20 S 2
+convoy 90 20 R 2
+stuck
+run 60 0
+stuck
+run 60 0
+stuck
+run 60 0
+stuck
+run 60 0
+stuck
+run 60 0
+stuck
+run 60 0
+stuck
+summary
+expect S stops >= 10
+expect R stops >= 10
