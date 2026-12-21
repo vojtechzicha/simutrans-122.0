@@ -46,6 +46,7 @@ line per scenario, PASS or FAIL, the `FAIL`/`ERROR` lines of the failed ones, an
 | `throat_stop_leave` | A stop in a station's throat (`layouts/throat_stop.inc`, Čachovice turned, 2026-12-21): a train stopping on the platform between the station boundary and the platform signals gets its section at the `P` before the platform, a track claimed at the next station. Fails before (W full, the train from the throat stands at W's boundary: 5 and 3 stops in 6 hours). |
 | `throat_stop_blockpost` | The same with block posts: a train holding the section from the far end while it stands at the throat stop keeps the line, so nobody enters from the other end and meets it at the posts. Fails with `get_opposite_section_holder` taken out (locked from minute 54). |
 | `throat_stop_claim` | No track on another train's claimed way in: a follower does not claim the throat platform the passing train ahead must cross. Fails with `on_claimed_way_in` taken out (locked from minute 123). |
+| `waitstation_off_platform` | The station a train waiting at a platform signal off the platforms is named after in "Letting a train from X through" (Čachovice, 2026-12-21: "?"): the first stop on its way before the station boundary (`expect_waitstation`). Before: no stop under its route start, front or rear. |
 | `platforms_basic` | Platforms: a station's tracks numbered across, the lines on each by next stop, stands per travel direction (one bus learned the other way than the guess), a bay, typed numbers kept through save and load and turned with the map when it rotates. |
 | `platforms_changed` | Platforms: a train standing on its track is confirmed there; one the choose signal sends elsewhere shows changed, as on the board. |
 | `platforms_road_change` | Platforms: a dead-end stand becomes a through stop when its road goes on (no stop tile added); its number stays on one of the two stands, also after save and load. |
@@ -161,6 +162,7 @@ Checking (each failed one logs `FAIL ...` and makes the result FAIL):
   (waited in its stand bay for a layover bay) and `maxdelay` (the largest departure delay,
   minutes; for trains with `stops on`); a bus parked in a bay of the wrong role or side, or away from its stop, is a `BAY-ERROR`.
 - `expect_front PATTERN X Y`: some matching convoy has its front vehicle on that tile now.
+- `expect_waitstation PATTERN NAME`: the station a waiting train is named after in "Letting a train from X through".
 - `expect_state PATTERN STATE` (e.g. `LOADING`, `CAN_START`) and `expect_wait PATTERN TEXT...` (part of
   the wait text the convoy window shows): some matching convoy, now.
 - `expect_tracks X Y OP N`: the tracks the single-track and keep-a-track rules count at the halt on that tile.

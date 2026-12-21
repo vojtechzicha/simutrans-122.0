@@ -4923,6 +4923,16 @@ static void run_command(std::vector<char *> &a)
 	else if(  c=="entries"  ) cmd_entries();
 	else if(  c=="run_until"  ) cmd_run_until( S(1), S(2), I(3), a.size()>4 ? I(4) : -1 );
 	else if(  c=="diag"  ) cmd_diag( S(1) );
+	else if(  c=="expect_waitstation"  ) {   // expect_waitstation PATTERN NAME: the station a waiting train is named after ("Letting a train from X through")
+		convoihandle_t cv = find_cnv( S(1) );
+		std::string want;
+		for(  size_t i=2;  i<a.size();  i++  ) want += std::string(i>2 ? " " : "") + a[i];
+		const halthandle_t h = cv.is_bound() ? rail_vehicle_t::get_waiting_station( cv.get_rep() ) : halthandle_t();
+		const char *got = h.is_bound() ? h->get_name() : "?";
+		const bool ok = cv.is_bound()  &&  strstr( got, want.c_str() )!=NULL;
+		logf( "%s expect_waitstation %s %s: %s\n", ok ? "ok  " : "FAIL", S(1), want.c_str(), got );
+		if(  !ok  ) failures++;
+	}
 	else if(  c=="stationmaps"  ) cmd_stationmaps( S(1), a.size()>2 ? I(2) : 0 );
 	else if(  c=="linelayout"  ) cmd_linelayout( S(1), a.size()>2 ? I(2) : 0 );
 	else if(  c=="tiles"  ) cmd_tiles( I(1), I(2), I(3), I(4) );

@@ -247,6 +247,10 @@ is the blocked one), so an `LT` that looks right is right; its art keeps the sig
   either block, long dwell in block 2, coupling in both orders, a junction in block 2, save/load,
   downgrades; the 33 earlier rail scenarios unchanged except for ordering by the fairness rule.
   Export: `waiting_for.reason` `block_post`, `yielding` (with `halt_id`).
+  The station in "Letting a train from X through" is where the waited-for train stands
+  (`get_waiting_station`): where its route starts, its front, its rear, else the first stop on its way before a station
+  boundary. Before 2026-12-21 only the first two, so a train at a platform signal off the platforms (Os 8538 at
+  Čachovice 2966,1749, its route from elsewhere) showed "?". Scenario `waitstation_off_platform`.
 - Entry signal aspects (no save change, display only): an `LT` object with 8 images (red, green)
   or 12 (red, green, yellow; 16/24 add a set for catenary) is drawn as an entry signal
   (`roadsign_t::shows_aspects`, still a road sign, not a traffic light: `is_traffic_light` excludes

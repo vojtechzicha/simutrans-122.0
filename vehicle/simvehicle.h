@@ -919,6 +919,10 @@ protected:
 public:
 	// fork: the station boundary sign (lichobeznikova tabulka) on this tile, if any
 	static const roadsign_t *get_station_boundary(const grund_t *gr);
+	// fork: the station a train waiting at a signal stands at, for "Letting a train from X through": where its route
+	// starts (its front may stand past the platform), its front, its rear, else the first stop on its way before a
+	// station boundary (a train at a platform signal off the platforms, e.g. Čachovice 2966,1749: before, "?")
+	static halthandle_t get_waiting_station(const convoi_t *c);
 
 	// fork: the trains on (or with a reservation on) the tracks of a station (get_station_tracks; stop_wt: the
 	// vehicles' own waytype, so a tram stop of the halt is no track for trains)

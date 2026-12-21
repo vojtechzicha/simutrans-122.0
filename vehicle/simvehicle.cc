@@ -5657,6 +5657,33 @@ convoihandle_t rail_vehicle_t::get_opposite_section_holder(koord3d leave, koord3
  * block_yield_minutes + 4 hours is no longer waited for (something that does not move holds its way),
  * except that followers never go while a train waits at the other end.
  */
+halthandle_t rail_vehicle_t::get_waiting_station(const convoi_t *c)
+{
+	if(  c==NULL  ||  c->get_vehicle_count()==0  ) {
+		return halthandle_t();
+	}
+	route_t const* const r = c->get_route();
+	halthandle_t h = r->empty() ? halthandle_t() : haltestelle_t::get_halt( r->front(), c->get_owner() );
+	if(  !h.is_bound()  ) {
+		h = haltestelle_t::get_halt( c->front()->get_pos(), c->get_owner() );
+	}
+	if(  !h.is_bound()  ) {
+		h = haltestelle_t::get_halt( c->back()->get_pos(), c->get_owner() );
+	}
+	// a platform signal off the platforms: the first stop of its own station on its way, i.e. before it leaves
+	// through a station boundary (none: it waits in a passing loop without platforms)
+	const uint32 from = c->front()->get_route_index();
+	for(  uint32 i=from;  !h.is_bound()  &&  i<r->get_count()  &&  i<from+64;  i++  ) {
+		grund_t const* const gr = world()->lookup( r->at(i) );
+		if(  gr==NULL  ||  get_station_boundary( gr )  ) {
+			break;
+		}
+		h = haltestelle_t::get_halt( r->at(i), c->get_owner() );
+	}
+	return h;
+}
+
+
 bool rail_vehicle_t::yields_to_waiting(koord3d from, bool follows, const vector_tpl<koord3d> &ahead, uint32 last, halthandle_t &who) const
 {
 	if(  from==koord3d::invalid  ) {
@@ -5711,11 +5738,7 @@ bool rail_vehicle_t::yields_to_waiting(koord3d from, bool follows, const vector_
 		if(  we_wait  &&  !(diff > 0  ||  (diff==0  &&  c.get_id() < cnv->self.get_id()))  ) {
 			continue;
 		}
-		// the station it waits at: where its route starts (its front stands past the platform)
-		who = c->get_route()->empty() ? halthandle_t() : haltestelle_t::get_halt( c->get_route()->front(), c->get_owner() );
-		if(  !who.is_bound()  ) {
-			who = haltestelle_t::get_halt( c->front()->get_pos(), c->get_owner() );
-		}
+		who = get_waiting_station( c.get_rep() );
 		return true;
 	}
 	return false;
