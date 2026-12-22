@@ -634,7 +634,8 @@ void build_list_t::layout(scr_coord_val width)
 			add_cards( rest, NULL, y );
 		}
 	}
-	set_size( scr_size( width, y + D_V_SPACE ) );
+	content = scr_size( width, y + D_V_SPACE );
+	set_size( content );
 }
 
 
@@ -987,7 +988,7 @@ build_window_t::build_window_t() :
 	add_component( &tabs );
 	add_component( &sections );
 	scroll.set_show_scroll_x( false );
-	scroll.set_scroll_amount_y( LINESPACE * 4 );
+	scroll.set_scroll_amount_y( CARD_PICTURE * 2 / 3 );
 	add_component( &scroll );
 	add_component( &detail );
 	rename_input.set_text( rename_text, sizeof(rename_text) );
@@ -1213,6 +1214,14 @@ bool build_window_t::infowin_event(const event_t *ev)
 			relayout = true;
 			scroll.set_scroll_position( 0, 0 );
 		}
+		return true;
+	}
+	if(  (IS_WHEELUP( ev )  ||  IS_WHEELDOWN( ev ))  &&  !order.getroffen( ev->mx, ev->my - D_TITLEBAR_HEIGHT )  ) {
+		// the wheel moves the list wherever the mouse is in the window
+		event_t ev2 = *ev;
+		translate_event( &ev2, -scroll.get_pos().x, -D_TITLEBAR_HEIGHT - scroll.get_pos().y );
+		scroll.infowin_event( &ev2 );
+		redraw = true;
 		return true;
 	}
 	if(  ev->ev_class == EVENT_STRING  &&  get_focus() == &input  ) {

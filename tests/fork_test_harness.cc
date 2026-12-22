@@ -4361,12 +4361,48 @@ static void cmd_key(const char *key, bool on_tile, int x, int y)
 	logf("key %s (%d)\n", key, code);
 }
 
-// clickcard OBJECT...: a click on that object's card or cell in the open Build window, at its place on the screen
+// wheel up|down N [left]: N wheel steps with the mouse over the list of the open Build window (left: over its sections)
+static void cmd_wheel(const char *dir, int n, bool left)
+{
+	build_window_t *w = build_window_t::get_window();
+	if(  !w  ) { logf("ERROR wheel: no Build window\n"); failures++; return; }
+	W->get_view()->display( true );
+	win_display_flush( 0.0 );
+	const sint32 before = w->get_list_seen();
+	const scr_coord p = win_get_pos( w ) + scr_coord( left ? 20 : w->get_list_pos().x + 60, w->get_windowsize().h / 2 );
+	for(  int i=0;  i<n;  i++  ) {
+		event_t *ev = new event_t( EVENT_CLICK );
+		ev->ev_code = !strcmp( dir, "up" ) ? MOUSE_WHEELUP : MOUSE_WHEELDOWN;
+		ev->mx = ev->cx = p.x;
+		ev->my = ev->cy = p.y;
+		queue_event( ev );
+		interaction_t().check_events();
+		W->get_view()->display( true );
+		win_display_flush( 0.0 );
+	}
+	logf("wheel %s %d: seen to %d, now to %d of %d\n", dir, n, before, w->get_list_seen(), w->get_list_height());
+}
+
+// expect_listend yes|no: the end of the Build window's list can be seen
+static void cmd_expect_listend(const char *want)
+{
+	const build_window_t *w = build_window_t::get_window();
+	const bool end = w  &&  w->get_list_seen() >= w->get_list_height();
+	const bool ok = end == !strcmp( want, "yes" );
+	logf("%s expect_listend %s: seen to %d of %d\n", ok ? "ok  " : "FAIL", want, w ? w->get_list_seen() : 0, w ? w->get_list_height() : 0);
+	if(  !ok  ) failures++;
+}
+
+// clickcard OBJECT...|-: a click on that object's card or cell (-: the last one of the list) in the open Build window, at its
+// place on the screen; fails if that place cannot be seen or the click does not take the card
 static void cmd_clickcard(const std::string &object)
 {
 	build_window_t *w = build_window_t::get_window();
-	uint32 card, version;
-	if(  !w  ||  !build_catalog_t::find_object( object.c_str(), card, version )  ) { logf("ERROR clickcard %s\n", object.c_str()); failures++; return; }
+	uint32 card = 0, version = 0;
+	if(  w  &&  object=="-"  ) {
+		FOR(vector_tpl<build_item_t>, const &i, w->get_list_items()) if(  i.type==build_item_t::CARD  ||  i.type==build_item_t::CELL  ) card = i.card;
+	}
+	else if(  !w  ||  !build_catalog_t::find_object( object.c_str(), card, version )  ) { logf("ERROR clickcard %s\n", object.c_str()); failures++; return; }
 	W->get_view()->display( true );
 	win_display_flush( 0.0 );
 	FOR(vector_tpl<build_item_t>, const &i, w->get_list_items()) {
@@ -4380,7 +4416,11 @@ static void cmd_clickcard(const std::string &object)
 				queue_event( ev );
 				interaction_t().check_events();
 			}
-			logf("clickcard %s at %d,%d\n", object.c_str(), p.x, p.y);
+			uint32 hand, v;
+			const bool seen = i.r.y + i.r.h / 2 < w->get_list_seen()  &&  p.y > win_get_pos( w ).y + w->get_list_pos().y;
+			const bool ok = seen  &&  build_window_t::get_in_hand( hand, v )  &&  hand == card;
+			logf("%s clickcard %s at %d,%d: %s\n", ok ? "ok  " : "FAIL", object.c_str(), p.x, p.y, seen ? "seen" : "out of view");
+			if(  !ok  ) failures++;
 			return;
 		}
 	}
@@ -4925,6 +4965,8 @@ static void run_command(std::vector<char *> &a)
 		for(  int n=0;  n<I(1);  n++  ) { W->get_view()->display( true ); win_display_flush( 0.0 ); }
 		logf("frames %d: %.2f ms each, %d windows\n", I(1), std::chrono::duration<double, std::milli>( std::chrono::steady_clock::now() - t0 ).count() / max( 1, I(1) ), win_get_open_count());
 	}
+	else if(  c=="wheel"  ) cmd_wheel( S(1), I(2), S(3)!=NULL );
+	else if(  c=="expect_listend"  ) cmd_expect_listend( S(1) );
 	else if(  c=="clickcard"  ) cmd_clickcard( rest_of( a, 1 ) );
 	else if(  c=="setslot"  ) build_catalog_t::set_slot( I(1) - 1, rest_of( a, 2 ).c_str() );   // setslot 1..8 OBJECT
 	else if(  c=="winsnap"  ) cmd_winsnap( S(1) );

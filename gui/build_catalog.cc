@@ -1266,7 +1266,8 @@ uint32 build_counts_t::get_built(const obj_desc_timelined_t *desc)
 {
 	// before the first round is complete at least what was counted so far
 	const uint32 *n = desc ? counts[counts_complete ? counts_done : counts_done ^ 1].access( desc ) : NULL;
-	return n ? *n : 0;
+	// never less than what stands around the view: that is counted at once, the map in slices
+	return max( n ? *n : 0, get_near( desc ) );
 }
 
 

@@ -63,6 +63,21 @@ buildwindow Road Stops dlazdena
 expect_found >= 1
 buildwindow Road Stops xyzzy
 expect_found == 0
+# a list longer than the window: the wheel goes to its end and back, over the list and over the sections, and the last
+# card can be clicked there (before: the scroll pane cut the list to its own height, no scroll bar and nothing below)
+buildwindow Road Stops
+expect_listend no
+wheel down 80
+expect_listend yes
+clickcard -
+wheel up 80
+expect_listend no
+wheel down 80 left
+expect_listend yes
+buildwindow Rail Signals
+expect_listend no
+wheel down 80
+expect_listend yes
 # a pakset without card files
 nocards
 expect_catalog 900

@@ -60,5 +60,8 @@ while the window is open, round after round, so nothing has to report what it bu
 
 `tests/scenarios/build_window.txt` (`tests/layouts/build_cards.tsv`): every tool on exactly one card with and without card
 files (`expect_catalog`), names, versions, sides, picking, keys through the event queue, a click on a card, search. A click
-that changed the keyboard focus inside an event aborted the game before (`apply_focus`). `buildwindow TAB SECTION|-
+that changed the keyboard focus inside an event aborted the game before (`apply_focus`). The wheel to the end of a list and
+a click on its last card: the scroll pane sizes its component between `get_min_size` and `get_max_size`, and without them it
+cut the list to the visible part (the owner, 22 Dec: "tried to scroll on default screen", no scroll bar). The wheel scrolls
+the list wherever the mouse is in the window. `buildwindow TAB SECTION|-
 [SEARCH]` with `winsnap FILE` photographs it.

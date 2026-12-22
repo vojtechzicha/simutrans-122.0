@@ -82,8 +82,13 @@ class build_list_t : public build_part_t
 	void add_heading(const char *text, uint32 count, scr_coord_val &y);
 	void add_signal_table(scr_coord_val &y);
 
+	scr_size content;   ///< of the last layout()
+
 public:
 	build_list_t(build_window_t *w) : build_part_t(w) {}
+	// the scroll pane gives its component a size between these two: all of the list, or it could not be scrolled
+	scr_size get_min_size() const OVERRIDE { return content; }
+	scr_size get_max_size() const OVERRIDE { return content; }
 	/// new contents; the size follows from them and the width
 	void layout(scr_coord_val width);
 	void draw(scr_coord offset) OVERRIDE;
@@ -191,6 +196,9 @@ public:
 	/// tests: shows this section, or the results of a search
 	void show(uint8 section, const char *search_text);
 	const vector_tpl<build_item_t> &get_list_items() const { return list.get_items(); }
+	/// tests: the lowest pixel of the list that can be seen now, and its full height
+	sint32 get_list_seen() const { return scroll.get_scroll_y() + scroll.get_size().h; }
+	sint32 get_list_height() const { return list.get_size().h; }
 	/// where the list's first pixel is in the window
 	scr_coord get_list_pos() const { return scr_coord( scroll.get_pos().x, D_TITLEBAR_HEIGHT + scroll.get_pos().y - scroll.get_scroll_y() ); }
 };
