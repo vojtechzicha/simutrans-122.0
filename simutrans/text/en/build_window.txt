@@ -1,0 +1,14 @@
+<title>Build window Help</title>
+
+<h1><strong>Build</strong></h1>
+
+<p>
+Opens with the [x] key or the Rail, Road, Tram ... buttons of the main menu. All tools of the toolbars are here as picture cards: choose a tab, then a section, and click a card to take its tool.<br><br>
+<em>Here</em> shows what stands around the view. In the other tabs the nearest things come first, then the rest of the map, then what is not built yet.<br><br>
+<em>Versions:</em> one card holds all versions of a design. Choose the side, shelter, roof and so on below the list, or press [Tab] for the next version. <em>By the mouse</em> puts a stop at the kerb you point at.<br><br>
+<em>Signals</em> are a table: what a signal does in the rows, how it looks in the columns. Click a cell again for its next version.<br><br>
+<em>Search</em> finds every tool by words from its name, place or version, with or without diacritics.<br><br>
+<em>Pick from the map:</em> point at something and press [q] to take its tool; press again for what is under it.<br><br>
+<em>Quick bar:</em> eight slots, on the keys [F2] to [F9]. Fill them with the button below a card; a right click empties a slot.<br><br>
+A right click on a tab opens the old toolbar. With build_window = 0 in simuconf.tab the buttons of the main menu open the toolbars again.
+</p>

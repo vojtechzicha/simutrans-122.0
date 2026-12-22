@@ -1,0 +1,14 @@
+<title>Okno Stavba</title>
+
+<h1><strong>Stavba</strong></h1>
+
+<p>
+Otevírá se klávesou [x] nebo tlaèítky ®eleznice, Silnice, Tramvaj ... v hlavní li¹tì. V¹echny nástroje li¹t jsou tu jako karty s obrázky: vyberte zálo¾ku, potom skupinu a kliknutím na kartu vezmìte nástroj.<br><br>
+<em>Zde</em> ukazuje, co stojí v okolí. V ostatních zálo¾kách je nejdøív to nejbli¾¹í, potom zbytek mapy a nakonec to, co je¹tì nestojí.<br><br>
+<em>Provedení:</em> jedna karta obsahuje v¹echna provedení. Stranu, pøístøe¹ek, støechu a dal¹í vyberte pod seznamem, nebo stisknìte [Tab] pro dal¹í provedení. <em>Podle my¹i</em> dá zastávku na tu stranu silnice, na kterou ukazujete.<br><br>
+<em>Návìstidla</em> jsou tabulka: v øádcích co návìstidlo dìlá, ve sloupcích jak vypadá. Dal¹ím kliknutím do pole pøejdete na dal¹í provedení.<br><br>
+<em>Hledání</em> najde ka¾dý nástroj podle slov z názvu, místa nebo provedení, s diakritikou i bez ní.<br><br>
+<em>Z mapy:</em> uka¾te na vìc a stisknìte [q], vezmete její nástroj; dal¹ím stisknutím to, co je pod ní.<br><br>
+<em>Rychlá li¹ta:</em> osm míst na klávesách [F2] a¾ [F9]. Naplníte je tlaèítkem pod kartou, pravým tlaèítkem místo vyprázdníte.<br><br>
+Pravé tlaèítko na zálo¾ce otevøe pùvodní li¹tu. S build_window = 0 v simuconf.tab otevírají tlaèítka hlavní li¹ty zase pùvodní li¹ty.
+</p>
