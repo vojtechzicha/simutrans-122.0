@@ -466,6 +466,12 @@ gui_frame_t *win_get_magic(ptrdiff_t magic)
 }
 
 
+bool win_has_stored_pos(ptrdiff_t magic)
+{
+	return env_t::remember_window_positions  &&  old_win_pos.access( magic );
+}
+
+
 // sets the magic of a gui_frame_t (needed during reload of windows)
 bool win_set_magic( gui_frame_t *gui, ptrdiff_t magic )
 {

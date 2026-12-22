@@ -128,6 +128,9 @@ enum {
 	TOOL_CHANGE_PLATFORMS, // fork: platform numbers and card settings of a stop
 	TOOL_PLATFORM_CARDS,   // fork: the platform card view: off, chosen stops, all stops
 	TOOL_REGION_BORDERS,   // fork: region borders and names on the map: off, then each level
+	TOOL_BUILD_PICK,       // fork, Build window: takes the tool that builds what is under the mouse
+	TOOL_BUILD_VERSION,    // fork, Build window: the next version of the tool in hand (left side, right side ...)
+	TOOL_BUILD_SLOT,       // fork, Build window: a slot of the quick bar (default_param 1 to 8)
 	SIMPLE_TOOL_COUNT,
 	SIMPLE_TOOL = 0x2000
 };
@@ -169,6 +172,7 @@ enum {
 	DIALOG_LIST_DEPOT,
 	DIALOG_LIST_VEHICLE,
 	DIALOG_SCRIPT_TOOL,
+	DIALOG_BUILD_WINDOW, // fork
 	DIALOGE_TOOL_COUNT,
 	DIALOGE_TOOL = 0x4000
 };
@@ -465,6 +469,8 @@ public:
 	bool is_work_network_safe() const OVERRIDE { return true; }
 	// show this toolbar
 	bool init(player_t*) OVERRIDE;
+	/// fork: shows the toolbar itself, also when its button opens the Build window
+	bool show_toolbar(player_t *);
 	// close this toolbar
 	bool exit(player_t*) OVERRIDE;
 	virtual void update(player_t *); // just refresh content

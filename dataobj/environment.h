@@ -287,6 +287,9 @@ public:
 	/// fork, platforms: platform cards on the map: 0 off, 1 chosen stops (default), 2 all stops (simuconf platform_cards, not saved)
 	static uint8 platform_cards;
 
+	/// fork: the toolbar buttons of the main menu open the Build window (simuconf build_window, not saved)
+	static bool build_window;
+
 	/// fork, regions: region borders and names on the map down to this depth, 0 off (simuconf region_borders, not saved)
 	static uint8 region_borders;
 

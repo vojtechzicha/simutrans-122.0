@@ -100,6 +100,10 @@ public:
 	uint32 get_rdwr_id() OVERRIDE { return magic_toolbar+toolbar_id; }
 
 	bool empty(player_t *player) const;
+
+	/// fork: the tools shown (the Build window sorts them into cards)
+	uint32 get_tool_count() const { return tools.get_count(); }
+	tool_t *get_tool(uint32 i) const { return tools[i].tool; }
 };
 
 #endif

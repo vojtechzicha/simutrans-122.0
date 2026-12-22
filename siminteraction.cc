@@ -4,6 +4,7 @@
  */
 
 #include "siminteraction.h"
+#include "gui/build_window.h"
 #include "gui/platform_cards.h"
 
 #include "simversion.h"
@@ -69,6 +70,12 @@ void interaction_t::move_cursor( const event_t &ev )
 	if( pos == koord3d::invalid ) {
 		zeiger->change_pos(pos);
 		return;
+	}
+
+	// fork: a stop from the Build window takes the kerb under the mouse
+	if(  ev.button_state == 0  ) {
+		build_window_t::follow_mouse( scr_coord(ev.mx, ev.my), pos );
+		tool = world->get_tool(world->get_active_player_nr());
 	}
 
 	// move cursor

@@ -240,6 +240,14 @@ void display_vline_wh_clip_rgb(KOORD_VAL, KOORD_VAL, KOORD_VAL, PIXVAL, bool  CL
 {
 }
 
+void display_begin_offscreen(PIXVAL *, KOORD_VAL, KOORD_VAL)
+{
+}
+
+void display_end_offscreen()
+{
+}
+
 void display_array_wh(KOORD_VAL, KOORD_VAL, KOORD_VAL, KOORD_VAL, const PIXVAL *)
 {
 }

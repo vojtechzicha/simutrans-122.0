@@ -4082,6 +4082,39 @@ void display_vline_wh_clip_rgb(const KOORD_VAL xp, KOORD_VAL yp, KOORD_VAL h, co
 /**
  * Draw raw Pixel data
  */
+// fork: the screen, while something is drawn off it
+static struct { PIXVAL *textur; KOORD_VAL width, actual_width, height; clipping_info_t clip; } onscreen;
+
+void display_begin_offscreen(PIXVAL *buffer, KOORD_VAL w, KOORD_VAL h)
+{
+	onscreen.textur = textur;
+	onscreen.width = disp_width;
+	onscreen.actual_width = disp_actual_width;
+	onscreen.height = disp_height;
+	onscreen.clip = CR0;
+	textur = buffer;
+	disp_width = disp_actual_width = w;
+	disp_height = h;
+	CR0.number_of_clips = 0;
+	CR0.clip_rect.x = 0;
+	CR0.clip_rect.y = 0;
+	CR0.clip_rect.w = w;
+	CR0.clip_rect.h = h;
+	CR0.clip_rect.xx = w;
+	CR0.clip_rect.yy = h;
+}
+
+
+void display_end_offscreen()
+{
+	textur = onscreen.textur;
+	disp_width = onscreen.width;
+	disp_actual_width = onscreen.actual_width;
+	disp_height = onscreen.height;
+	CR0 = onscreen.clip;
+}
+
+
 void display_array_wh(KOORD_VAL xp, KOORD_VAL yp, KOORD_VAL w, KOORD_VAL h, const PIXVAL *arr)
 {
 	const int arr_w = w;

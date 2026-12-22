@@ -271,6 +271,11 @@ void display_set_pointer(int pointer);
 void display_show_load_pointer(int loading);
 
 
+/// fork: until display_end_offscreen() everything is drawn into this buffer (w x h pixels) instead of the screen; only from the
+/// main thread between frames, and without marking anything dirty
+void display_begin_offscreen(PIXVAL *buffer, KOORD_VAL w, KOORD_VAL h);
+void display_end_offscreen();
+
 void display_array_wh(KOORD_VAL xp, KOORD_VAL yp, KOORD_VAL w, KOORD_VAL h, const PIXVAL *arr);
 
 // compound painting routines

@@ -8,6 +8,7 @@
 
 
 #include "simmenu.h"
+#include "gui/build_window.h"
 #include "gui/simwin.h"
 
 #include "dataobj/translator.h"
@@ -375,6 +376,26 @@ public:
 };
 
 /* open the list of vehicles */
+// fork: the Build window
+class dialog_build_window_t : public tool_t {
+public:
+	dialog_build_window_t() : tool_t(DIALOG_BUILD_WINDOW | DIALOGE_TOOL) {}
+	char const* get_tooltip(player_t const*) const OVERRIDE{ return translator::translate("Build"); }
+	bool is_selected() const OVERRIDE{ return build_window_t::get_window() != NULL; }
+	bool init(player_t*) OVERRIDE{
+		if(  build_window_t::get_window()  ) {
+			build_window_t::close();
+		}
+		else {
+			build_window_t::open( build_window_t::get_tab() );
+		}
+		return false;
+	}
+	bool exit(player_t*) OVERRIDE{ build_window_t::close(); return false; }
+	bool is_init_network_safe() const OVERRIDE{ return true; }
+	bool is_work_network_safe() const OVERRIDE{ return true; }
+};
+
 class dialog_list_vehicle_t : public tool_t {
 public:
 	dialog_list_vehicle_t() : tool_t(DIALOG_LIST_VEHICLE | DIALOGE_TOOL) {}

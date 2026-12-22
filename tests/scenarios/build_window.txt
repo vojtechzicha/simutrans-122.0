@@ -1,0 +1,69 @@
+# The Build window (documentation/fork-features/build-window.md, 2026-12-22): every tool of the toolbars on exactly one
+# card, with and without card files; names in old code pages; versions, sides, picking from the map, keys and the quick bar.
+newworld 64 64
+readcards layouts/build_cards.tsv
+expect_catalog 900
+expect_buildcard Zast._BUS_TSK_s_pristreskem_(1970)_L Road/Stops TSK stop
+# the pak has this name in the Czech Windows code page, the file is UTF-8
+expect_buildcard CS_dlážděná Road/Roads Paved road
+expect_buildcard OldBusTerminal Road/Bus_stations Bus terminal hall
+expect_buildcard VZ-Signals-D1-Old-P Rail/Signals Platform exit
+# no line in the file: a card of its own, but the sides of one stop together
+expect_buildcard SedaIDS_Plain_L Road/Stops SedaIDS_Plain
+expect_buildcard SedaIDS_Plain_P Road/Stops SedaIDS_Plain
+# versions: Tab goes to the other sides, a switch keeps the rest
+take Zast._BUS_TSK_s_pristreskem_(1970)_L
+expect_hand Zast._BUS_TSK_s_pristreskem_(1970)_L
+nextversion
+expect_hand Zast._BUS_TSK_s_pristreskem_(1970)_P
+switch Shelter Post only
+expect_hand Zast._BUS_TSK_P
+switch Side Left side
+expect_hand Zast._BUS_TSK_L
+# picking: the stop, then the road under it
+waydesc Road_050
+track 10 10 10 16
+track 20 10 26 10
+station Zast._BUS_TSK_s_pristreskem_(1970)_P 10 13
+take VZ-Signals-D1-New-P
+pick 10 13
+expect_hand Zast._BUS_TSK_s_pristreskem_(1970)_P
+pick 10 13
+expect_hand Road_050
+# the side follows the mouse: above the middle of the road is left, on both directions of the road
+take Zast._BUS_TSK_P
+sidebymouse 10 15 above
+expect_hand Zast._BUS_TSK_L
+sidebymouse 10 15 below
+expect_hand Zast._BUS_TSK_P
+sidebymouse 23 10 above
+expect_hand Zast._BUS_TSK_L
+# keys as pressed, first without the window, then with it in front; the search field does not take them
+key q 10 13
+expect_hand Zast._BUS_TSK_s_pristreskem_(1970)_P
+key TAB
+expect_hand Zast._BUS_TSK_s_pristreskem_(1970)
+setslot 3 VZ-Signals-D1-New-P
+key F4
+expect_hand VZ-Signals-D1-New-P
+buildwindow Road Stops
+key q 10 13
+expect_hand Zast._BUS_TSK_s_pristreskem_(1970)_P
+key TAB
+expect_hand Zast._BUS_TSK_s_pristreskem_(1970)
+key F4
+expect_hand VZ-Signals-D1-New-P
+# a click on a card takes the version that stands on the map; a search
+buildwindow Road Stops
+clickcard Zast._BUS_TSK_L
+expect_hand Zast._BUS_TSK_s_pristreskem_(1970)_P
+buildwindow Road Stops tsk right old
+expect_found >= 1
+buildwindow Road Stops dlazdena
+expect_found >= 1
+buildwindow Road Stops xyzzy
+expect_found == 0
+# a pakset without card files
+nocards
+expect_catalog 900
+expect_buildcard Zast._BUS_TSK_L Road/Stops Zast._BUS_TSK

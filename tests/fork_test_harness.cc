@@ -60,6 +60,7 @@
 #include "../gui/line_management_gui.h"
 #include "../gui/schedule_list.h"
 #include "../simevent.h"
+#include "../siminteraction.h"
 #include "../gui/region_edit.h"
 #include "../obj/zeiger.h"
 #include "../obj/baum.h"
@@ -4204,6 +4205,189 @@ static void cmd_expect_waiting(int x, int y, const char *op, int limit)
 	if(  !ok  ) failures++;
 }
 
+
+// --- fork, Build window ---------------------------------------------------------------------------
+#include "../gui/build_catalog.h"
+#include "../gui/build_window.h"
+#include "../gui/tool_selector.h"
+
+/// the rest of a command's words as one text
+static std::string rest_of(const std::vector<char *> &a, size_t from)
+{
+	std::string n;
+	for(  size_t i=from;  i<a.size();  i++  ) n += std::string( i>from ? " " : "" ) + a[i];
+	return n;
+}
+
+// expect_catalog [MIN_OBJECTS]: every tool of the toolbars is on exactly one card, no two versions of a card are alike
+static void cmd_expect_catalog(int min_objects)
+{
+	tool_t::update_toolbars();
+	const vector_tpl<build_card_t *> &cards = build_catalog_t::get_cards();
+	std::map<const void *, int> objects;
+	int versions = 0, borrowed = 0, twins = 0;
+	FOR(vector_tpl<build_card_t *>, const c, cards) {
+		for(  uint32 i=0;  i<c->versions.get_count();  i++  ) {
+			const build_version_t &v = c->versions[i];
+			if(  v.borrowed  ) { borrowed++; continue; }
+			versions++;
+			if(  v.desc  ) objects[v.desc]++;
+			for(  uint32 k=0;  k<i;  k++  ) {
+				const build_version_t &o = c->versions[k];
+				if(  !o.borrowed  &&  o.switch_count==v.switch_count  &&  o.count_equal( v )==v.switch_count  ) {
+					twins++;
+					logf("  alike: %s and %s on card %s\n", o.name, v.name, c->key);
+				}
+			}
+		}
+	}
+	int tools = 0, missing = 0, twice = 0;
+	FOR(vector_tpl<toolbar_t *>, const bar, tool_t::toolbar_tool) {
+		const char *title = bar->get_default_param();
+		if(  bar==tool_t::toolbar_tool[0]  ||  !title  ||  !strcmp( title, "LISTTOOLS" )  ||  bar==toolbar_last_used_t::last_used_tools  ||  !bar->get_tool_selector()  ) continue;
+		for(  uint32 i=0;  i<bar->get_tool_selector()->get_tool_count();  i++  ) {
+			const tool_t *t = bar->get_tool_selector()->get_tool( i );
+			if(  t==tool_t::dummy  ) continue;
+			tools++;
+			uint32 card, version;
+			// an object in two toolbars has one card, found by its name
+			const char *par = t->get_default_param( W->get_active_player() );
+			if(  !build_catalog_t::find( t, NULL, card, version )  &&  !(par  &&  build_catalog_t::find_object( par, card, version ))  ) {
+				missing++;
+				logf("  no card: toolbar %s tool %d %s\n", title, t->get_id(), par ? par : "");
+			}
+		}
+	}
+	for(  std::map<const void *, int>::iterator i=objects.begin();  i!=objects.end();  ++i  ) twice += i->second > 1;
+	const bool ok = missing==0  &&  twice==0  &&  twins==0  &&  (int)objects.size() >= min_objects;
+	logf("%s expect_catalog %d: %d tools in the toolbars, %d objects and %d other tools on %d cards, %d borrowed, missing %d, twice %d, alike %d\n",
+		ok ? "ok  " : "FAIL", min_objects, tools, (int)objects.size(), versions - (int)objects.size(), (int)cards.get_count(), borrowed, missing, twice, twins);
+	if(  !ok  ) failures++;
+}
+
+// catalog: the sections with their numbers of cards and versions
+static void cmd_catalog()
+{
+	const vector_tpl<build_card_t *> &cards = build_catalog_t::get_cards();
+	for(  uint8 t=0;  t<build_catalog_t::MAX_TABS;  t++  ) for(  uint8 s=0;  s<build_catalog_t::MAX_SECTIONS;  s++  ) {
+		int n = 0, v = 0;
+		FOR(vector_tpl<build_card_t *>, const c, cards) if(  c->tab==t  &&  c->section==s  ) { n++; v += c->get_own_count(); }
+		if(  n  ) logf("catalog %-10s %-18s %3d cards %4d versions\n", build_catalog_t::get_tab_name( t ), build_catalog_t::get_section_name( s ), n, v);
+	}
+}
+
+// expect_buildcard OBJECT TAB/SECTION CARD NAME...: the object is on that card ("_" for a space in the section)
+static void cmd_expect_buildcard(const char *object, const char *where, const std::string &name)
+{
+	uint32 card, version;
+	std::string have = "no card", at = "-";
+	if(  build_catalog_t::find_object( object, card, version )  ) {
+		const build_card_t &c = *build_catalog_t::get_cards()[card];
+		have = c.key;
+		at = std::string( build_catalog_t::get_tab_name( c.tab ) ) + "/" + build_catalog_t::get_section_name( c.section );
+		for(  size_t i=0;  i<at.size();  i++  ) if(  at[i]==' '  ) at[i] = '_';
+	}
+	const bool ok = have==name  &&  at==where;
+	logf("%s expect_buildcard %s: %s on \"%s\"\n", ok ? "ok  " : "FAIL", object, at.c_str(), have.c_str());
+	if(  !ok  ) failures++;
+}
+
+// expect_hand OBJECT|-: the tool in hand builds that object
+static void cmd_expect_hand(const std::string &object)
+{
+	uint32 card, version;
+	const char *have = "-";
+	if(  build_window_t::get_in_hand( card, version )  ) have = build_catalog_t::get_cards()[card]->versions[version].name;
+	const bool ok = object==have;
+	logf("%s expect_hand %s: %s\n", ok ? "ok  " : "FAIL", object.c_str(), have);
+	if(  !ok  ) failures++;
+}
+
+static int count_found()
+{
+	int n = 0;
+	if(  build_window_t *w = build_window_t::get_window()  ) {
+		FOR(vector_tpl<build_item_t>, const &i, w->get_list_items()) n += i.type==build_item_t::CARD  ||  i.type==build_item_t::CELL;
+	}
+	return n;
+}
+
+// buildwindow TAB SECTION|- [SEARCH...]: the window at that tab and section, or with search results
+static void cmd_buildwindow(const char *tab, const char *section, const std::string &search)
+{
+	uint8 t = 0, s = 0xFF;
+	for(  uint8 i=0;  i<build_catalog_t::MAX_TABS;  i++  ) if(  !strcmp( build_catalog_t::get_tab_name( i ), tab )  ) t = i;
+	std::string wanted = section ? section : "-";
+	for(  size_t i=0;  i<wanted.size();  i++  ) if(  wanted[i]=='_'  ) wanted[i] = ' ';
+	for(  uint8 i=0;  i<build_catalog_t::MAX_SECTIONS;  i++  ) if(  wanted==build_catalog_t::get_section_name( i )  ) s = i;
+	if(  !build_counts_t::is_complete()  ) build_counts_t::count_all();
+	build_window_t::open( t );
+	build_window_t::get_window()->show( s, search.c_str() );
+	logf("buildwindow %s %s '%s': %d cards\n", tab, wanted.c_str(), search.c_str(), count_found());
+}
+
+static void cmd_expect_found(const char *op, int limit)
+{
+	const int n = count_found();
+	const bool ok = compare( n, op, limit );
+	logf("%s expect_found %s %d (%d)\n", ok ? "ok  " : "FAIL", op, limit, n);
+	if(  !ok  ) failures++;
+}
+
+// sidebymouse X Y above|below: the mouse on that half of the tile while a stop follows it
+static void cmd_sidebymouse(int x, int y, const char *half)
+{
+	const koord3d p = ground( x, y )->get_pos();
+	W->get_viewport()->change_world_position( p );
+	const scr_coord t = W->get_viewport()->get_screen_coord( p );
+	const scr_coord_val r = get_tile_raster_width();
+	build_window_t::set_side_by_mouse( true );
+	build_window_t::follow_mouse( scr_coord( t.x + r / 2, t.y + r * 3 / 4 + (half  &&  !strcmp( half, "above" ) ? -r / 8 : r / 8) ), p );
+	build_window_t::set_side_by_mouse( false );
+}
+
+
+// key CHAR|CODE|TAB|F1..F12 [X Y]: a key pressed as the player does it, through the top window and then the map; the cursor on X,Y
+static void cmd_key(const char *key, bool on_tile, int x, int y)
+{
+	int code = key[1]==0 ? key[0] : key[0]=='F' ? SIM_KEY_F1 + atoi( key + 1 ) - 1 : !strcmp( key, "TAB" ) ? SIM_KEY_TAB : atoi( key );
+	if(  on_tile  ) {
+		W->get_zeiger()->change_pos( ground( x, y )->get_pos() );
+	}
+	event_t *ev = new event_t( EVENT_KEYBOARD );
+	ev->ev_code = code;
+	queue_event( ev );
+	interaction_t().check_events();
+	logf("key %s (%d)\n", key, code);
+}
+
+// clickcard OBJECT...: a click on that object's card or cell in the open Build window, at its place on the screen
+static void cmd_clickcard(const std::string &object)
+{
+	build_window_t *w = build_window_t::get_window();
+	uint32 card, version;
+	if(  !w  ||  !build_catalog_t::find_object( object.c_str(), card, version )  ) { logf("ERROR clickcard %s\n", object.c_str()); failures++; return; }
+	W->get_view()->display( true );
+	win_display_flush( 0.0 );
+	FOR(vector_tpl<build_item_t>, const &i, w->get_list_items()) {
+		if(  (i.type==build_item_t::CARD  ||  i.type==build_item_t::CELL)  &&  i.card==card  ) {
+			const scr_coord p = win_get_pos( w ) + w->get_list_pos() + i.r.get_pos() + scr_coord( i.r.w / 2, i.r.h / 2 );
+			for(  int up=0;  up<2;  up++  ) {
+				event_t *ev = new event_t( up ? EVENT_RELEASE : EVENT_CLICK );
+				ev->ev_code = MOUSE_LEFTBUTTON;
+				ev->mx = ev->cx = p.x;
+				ev->my = ev->cy = p.y;
+				queue_event( ev );
+				interaction_t().check_events();
+			}
+			logf("clickcard %s at %d,%d\n", object.c_str(), p.x, p.y);
+			return;
+		}
+	}
+	logf("ERROR clickcard %s: not in the list\n", object.c_str());
+	failures++;
+}
+
 static void run_command(std::vector<char *> &a)
 {
 	const std::string c = a[0];
@@ -4709,6 +4893,40 @@ static void run_command(std::vector<char *> &a)
 	else if(  c=="openline"  ||  c=="openlist"  ) cmd_openline( S(1), c=="openlist" );
 	else if(  c=="winclick"  ) cmd_winclick( I(1), I(2) );
 	else if(  c=="winkey"  ) cmd_winkey( I(1) );
+	else if(  c=="expect_catalog"  ) cmd_expect_catalog( I(1) );
+	else if(  c=="catalog"  ) cmd_catalog();
+	else if(  c=="expect_buildcard"  ) cmd_expect_buildcard( S(1), S(2), rest_of( a, 3 ) );
+	else if(  c=="readcards"  ) {   // readcards FILE: only this card file, not the pakset's
+		build_catalog_t::clear_entries();
+		const bool ok = build_catalog_t::read_cards( S(1) );
+		logf("%s readcards %s\n", ok ? "ok  " : "FAIL", S(1));
+		if(  !ok  ) failures++;
+	}
+	else if(  c=="nocards"  ) build_catalog_t::clear_entries();   // nocards: as with a pakset without card files
+	else if(  c=="buildwindow"  ) cmd_buildwindow( S(1), S(2), rest_of( a, 3 ) );
+	else if(  c=="expect_found"  ) cmd_expect_found( S(1), I(2) );
+	else if(  c=="take"  ) {   // take OBJECT: its tool from the Build window
+		uint32 card, version;
+		if(  build_catalog_t::find_object( rest_of( a, 1 ).c_str(), card, version )  ) build_window_t::take( card, version, true );
+		else { logf("ERROR take: no %s\n", rest_of( a, 1 ).c_str()); failures++; }
+	}
+	else if(  c=="pick"  ) { const bool ok = build_window_t::pick( ground( I(1), I(2) )->get_pos() ); logf("pick %d,%d: %s\n", I(1), I(2), ok ? "found" : "nothing"); }
+	else if(  c=="nextversion"  ) build_window_t::next_version();
+	else if(  c=="switch"  ) {   // switch NAME VALUE...: another version of what is in hand
+		const std::string v = rest_of( a, 2 );
+		logf("switch %s = %s: %s\n", S(1), v.c_str(), build_window_t::set_switch( S(1), v.c_str() ) ? "ok" : "no such version");
+	}
+	else if(  c=="expect_hand"  ) cmd_expect_hand( rest_of( a, 1 ) );
+	else if(  c=="sidebymouse"  ) cmd_sidebymouse( I(1), I(2), S(3) );
+	else if(  c=="quickbar"  ) build_quickbar_t::open();
+	else if(  c=="key"  ) cmd_key( S(1), a.size()>3, I(2), I(3) );
+	else if(  c=="frames"  ) {   // frames N: draws N frames with the open windows and logs the time of one
+		const std::chrono::steady_clock::time_point t0 = std::chrono::steady_clock::now();
+		for(  int n=0;  n<I(1);  n++  ) { W->get_view()->display( true ); win_display_flush( 0.0 ); }
+		logf("frames %d: %.2f ms each, %d windows\n", I(1), std::chrono::duration<double, std::milli>( std::chrono::steady_clock::now() - t0 ).count() / max( 1, I(1) ), win_get_open_count());
+	}
+	else if(  c=="clickcard"  ) cmd_clickcard( rest_of( a, 1 ) );
+	else if(  c=="setslot"  ) build_catalog_t::set_slot( I(1) - 1, rest_of( a, 2 ).c_str() );   // setslot 1..8 OBJECT
 	else if(  c=="winsnap"  ) cmd_winsnap( S(1) );
 	else if(  c=="expect_windows"  ) {
 		if(  win_get_open_count() != I(1)  ) { logf("ERROR %d windows open, not %d\n", win_get_open_count(), I(1)); failures++; }

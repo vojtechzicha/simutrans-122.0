@@ -2136,3 +2136,183 @@ Stops list this schedule with the buses and trams, not with the trains (a metro)
 Stops list this schedule with the buses and trams, not with the trains (a metro): short stop names, no train number, minutes to go
 City transport
 City transport
+Build
+Build
+Quick bar
+Quick bar
+Build tab Here
+Here
+Build tab Rail
+Rail
+Build tab Road
+Road
+Build tab Tram
+Tram
+Build tab Water
+Water
+Build tab Air
+Air
+Build tab Buildings
+Buildings
+Build tab Land
+Land
+Build tab More
+More
+Build section Track
+Track
+Build section Roads
+Roads
+Build section Ways
+Ways
+Build section Platforms
+Platforms
+Build section Stops
+Stops
+Build section Bus stations
+Bus stations
+Build section Signals
+Signals
+Build section Signs and lights
+Signs and lights
+Build section Overhead wires
+Overhead wires
+Build section Street lights
+Street lights
+Build section Goods and post
+Goods and post
+Build section Station buildings
+Station buildings
+Build section Depots
+Depots
+Build section For passengers
+For passengers
+Build section For post
+For post
+Build section Halls and glass
+Halls and glass
+Build section For goods
+For goods
+Build section Slopes and water
+Slopes and water
+Build section Markers and stops
+Markers and stops
+Build section Map editor
+Map editor
+Build section Monorail
+Monorail
+Build section Maglev
+Maglev
+Build section Narrow gauge
+Narrow gauge
+Build section Power lines
+Power lines
+Build section Remove
+Remove
+Everything
+Everything
+Nearest first
+Nearest first
+Most used first
+Most used first
+By name
+By name
+Search all tools: smichov, tsk left, slope, 160
+Search all tools: smichov, tsk left, slope, 160
+What stands around the view
+What stands around the view
+Right click: the old toolbar
+Right click: the old toolbar
+%s near
+%s near
+%s built
+%s built
+not built yet
+not built yet
+counting ...
+counting ...
+, %u kinds
+, %u kinds
+All places
+All places
+Not tied to a place
+Not tied to a place
+Not built on this map yet
+Not built on this map yet
+Nothing found. Try fewer or shorter words.
+Nothing found. Try fewer or shorter words.
+Nothing is built around the view.
+Nothing is built around the view.
+Click a card to take its tool, or point at something on the map and press q.
+Click a card to take its tool, or point at something on the map and press q.
+Built %s times, %s near the view
+Built %s times, %s near the view
+The slowest one that is fast enough
+The slowest one that is fast enough
+To the quick bar
+To the quick bar
+Off the quick bar
+Off the quick bar
+Rename
+Rename
+Right click: empty this slot
+Right click: empty this slot
+By the mouse
+By the mouse
+Form
+Form
+On the ground
+On the ground
+Elevated
+Elevated
+Pick a tool from the map
+Pick a tool from the map
+Next version of the tool
+Next version of the tool
+South slope
+South slope
+North slope
+North slope
+West slope
+West slope
+East slope
+East slope
+Steep south slope
+Steep south slope
+Steep north slope
+Steep north slope
+Steep west slope
+Steep west slope
+Steep east slope
+Steep east slope
+Raise a whole tile
+Raise a whole tile
+Lower a whole tile
+Lower a whole tile
+Lets a train into the next block when that block is free.
+Lets a train into the next block when that block is free.
+Clear only when the next two blocks are free.
+Clear only when the next two blocks are free.
+Clear only when the way is free as far as the next signal, even past the next stops.
+Clear only when the way is free as far as the next signal, even past the next stops.
+A main signal whose lamps follow the trains in its block.
+A main signal whose lamps follow the trains in its block.
+Lets trains follow each other on a single-track line.
+Lets trains follow each other on a single-track line.
+Holds a train at the platform until the single track and a track at the next station are free.
+Holds a train at the platform until the single track and a track at the next station are free.
+Where a single track enters a station. The train gets its track here.
+Where a single track enters a station. The train gets its track here.
+Sends the train to any free platform at its next stop.
+Sends the train to any free platform at its next stop.
+The search for a free platform stops here.
+The search for a free platform stops here.
+Lets a train go up to the next signal, and shows a third light when that one is at stop.
+Lets a train go up to the next signal, and shows a third light when that one is at stop.
+Trains pass in one direction only.
+Trains pass in one direction only.
+Only trains at least this fast may pass.
+Only trains at least this fast may pass.
+Closed to other players.
+Closed to other players.
+Shows departures or the track number at a platform.
+Shows departures or the track number at a platform.

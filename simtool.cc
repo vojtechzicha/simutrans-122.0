@@ -12,6 +12,7 @@
 #include "simcity.h"
 #include "simmesg.h"
 #include "simconvoi.h"
+#include "gui/build_window.h"
 #include "gui/simwin.h"
 #include "display/viewport.h"
 
@@ -2620,6 +2621,48 @@ bool tool_platform_cards_t::init( player_t * )
 		env_t::platform_cards = (env_t::platform_cards + 1) % 3;
 	}
 	welt->set_dirty();
+	return false;
+}
+
+
+const char *tool_build_pick_t::get_tooltip( const player_t * ) const
+{
+	return translator::translate( "Pick a tool from the map" );
+}
+
+
+bool tool_build_pick_t::init( player_t * )
+{
+	build_window_t::pick( welt->get_zeiger()->get_pos() );
+	return false;
+}
+
+
+const char *tool_build_version_t::get_tooltip( const player_t * ) const
+{
+	return translator::translate( "Next version of the tool" );
+}
+
+
+bool tool_build_version_t::init( player_t * )
+{
+	build_window_t::next_version();
+	return false;
+}
+
+
+const char *tool_build_slot_t::get_tooltip( const player_t * ) const
+{
+	return translator::translate( "Quick bar" );
+}
+
+
+bool tool_build_slot_t::init( player_t * )
+{
+	const int slot = default_param ? atoi( default_param ) : 0;
+	if(  slot > 0  &&  slot <= build_catalog_t::MAX_SLOTS  ) {
+		build_quickbar_t::use( slot - 1 );
+	}
 	return false;
 }
 

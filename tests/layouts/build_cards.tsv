@@ -1,0 +1,11 @@
+# a card file as the pakset has them in its folder build (documentation/fork-features/build-window.md), for build_window.txt
+Zast._BUS_TSK_L	TSK stop	Praha	Side=Left side	Shelter=Post only
+Zast._BUS_TSK_P	TSK stop	Praha	Side=Right side	Shelter=Post only
+Zast._BUS_TSK	TSK stop	Praha	Side=Both sides	Shelter=Post only
+Zast._BUS_TSK_s_pristreskem_(1970)_L	TSK stop	Praha	Side=Left side	Shelter=Old shelter
+Zast._BUS_TSK_s_pristreskem_(1970)_P	TSK stop	Praha	Side=Right side	Shelter=Old shelter
+Zast._BUS_TSK_s_pristreskem_(1970)	TSK stop	Praha	Side=Both sides	Shelter=Old shelter
+CS_dlážděná	Paved road		later=ignored
+OldBusTerminal	Bus terminal hall		section=Bus stations
+VZ-Signals-D1-New-P	Platform exit		Style=AŽD 70
+VZ-Signals-D1-Old-P	Platform exit		Style=SSSR

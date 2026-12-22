@@ -219,6 +219,9 @@ Map and tools:
 - `reassign-city.md`: moving buildings to another town.
 - `jump-to-position.md`: a click on the status bar's coordinates opens Jump to, which takes "1234, 567" as pasted.
 - `landscaping.md`: level, raise, lower, ramp, smooth, gentle area tools (`bauer/landscaper.*`).
+- `build-window.md`: the Build window (`gui/build_catalog.*`, `build_picture.*`, `build_window.*`): the toolbars' tools as
+  picture cards with version switches, signal table, search, pick from the map (`q`), quick bar; card files from the pakset's
+  folder `build`; `build_window = 0` for the old toolbars.
 
 ## Windows: the fork is the Steam game
 

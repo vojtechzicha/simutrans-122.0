@@ -2347,3 +2347,187 @@ Zextern
 %s - Újezd
 Zsuburb
 %s - Za Humny
+Build
+Stavba
+Quick bar
+Rychlá li¹ta
+Build tab Here
+Zde
+Build tab Rail
+®eleznice
+Build tab Road
+Silnice
+Build tab Tram
+Tramvaj
+Build tab Water
+Voda
+Build tab Air
+Leti¹tì
+Build tab Buildings
+Budovy
+Build tab Land
+Terén
+Build tab More
+Dal¹í
+Build section Track
+Koleje
+Build section Roads
+Silnice
+Build section Ways
+Cesty
+Build section Platforms
+Nástupi¹tì
+Build section Stops
+Zastávky
+Build section Bus stations
+Autobusová nádra¾í
+Build section Signals
+Návìstidla
+Build section Signs and lights
+Znaèky a semafory
+Build section Overhead wires
+Trolej
+Build section Street lights
+Veøejné osvìtlení
+Build section Goods and post
+Náklad a po¹ta
+Build section Station buildings
+Stanièní budovy
+Build section Depots
+Depa
+Build section For passengers
+Pro cestující
+Build section For post
+Pro po¹tu
+Build section Halls and glass
+Haly a sklo
+Build section For goods
+Pro náklad
+Build section Slopes and water
+Svahy a voda
+Build section Markers and stops
+Znaèky a stanice
+Build section Map editor
+Editor mapy
+Build section Monorail
+Jednokolejka
+Build section Maglev
+Maglev
+Build section Narrow gauge
+Úzkokolejka
+Build section Power lines
+Elektrické vedení
+Build section Remove
+Odstranit
+Everything
+V¹echno
+Nearest first
+Nejbli¾¹í první
+Most used first
+Nejpou¾ívanìj¹í první
+By name
+Podle názvu
+Search all tools: smichov, tsk left, slope, 160
+Hledat ve v¹ech nástrojích: smichov, tsk vlevo, svah, 160
+What stands around the view
+Co stojí v okolí
+Right click: the old toolbar
+Pravé tlaèítko: pùvodní li¹ta
+%s near
+%s poblí¾
+%s built
+%s na mapì
+not built yet
+zatím nepostaveno
+counting ...
+poèítá se ...
+, %u kinds
+, druhù: %u
+All places
+V¹ude
+Not tied to a place
+Bez místa
+Not built on this map yet
+Na této mapì zatím nepostaveno
+Nothing found. Try fewer or shorter words.
+Nic nenalezeno. Zkuste ménì slov nebo krat¹í.
+Nothing is built around the view.
+V okolí není nic postaveno.
+Click a card to take its tool, or point at something on the map and press q.
+Kliknutím na kartu vezmete nástroj, nebo na mapì uka¾te na vìc a stisknìte q.
+Built %s times, %s near the view
+Na mapì %s, z toho poblí¾ %s
+The slowest one that is fast enough
+Nejpomalej¹í, který staèí
+To the quick bar
+Na rychlou li¹tu
+Off the quick bar
+Pryè z rychlé li¹ty
+Rename
+Pøejmenovat
+Right click: empty this slot
+Pravé tlaèítko: vyprázdnit
+By the mouse
+Podle my¹i
+Form
+Provedení
+On the ground
+Na zemi
+Elevated
+Nadzemní
+Bridge
+Most
+Tunnel
+Tunel
+Pick a tool from the map
+Vzít nástroj z mapy
+Next version of the tool
+Dal¹í provedení nástroje
+South slope
+Ji¾ní svah
+North slope
+Severní svah
+West slope
+Západní svah
+East slope
+Východní svah
+Steep south slope
+Strmý ji¾ní svah
+Steep north slope
+Strmý severní svah
+Steep west slope
+Strmý západní svah
+Steep east slope
+Strmý východní svah
+Raise a whole tile
+Zvý¹it celé pole
+Lower a whole tile
+Sní¾it celé pole
+Lets a train into the next block when that block is free.
+Pustí vlak do dal¹ího oddílu, kdy¾ je volný.
+Clear only when the next two blocks are free.
+Volno jen tehdy, kdy¾ jsou volné dva dal¹í oddíly.
+Clear only when the way is free as far as the next signal, even past the next stops.
+Volno jen tehdy, kdy¾ je volná cesta a¾ k dal¹ímu návìstidlu, i za dal¹ími zastávkami.
+A main signal whose lamps follow the trains in its block.
+Hlavní návìstidlo, jeho¾ svìtla sledují vlaky v oddílu.
+Lets trains follow each other on a single-track line.
+Umo¾ní jízdu vlakù za sebou na jednokolejné trati.
+Holds a train at the platform until the single track and a track at the next station are free.
+Dr¾í vlak u nástupi¹tì, dokud není volná jednokolejná tra» a kolej v dal¹í stanici.
+Where a single track enters a station. The train gets its track here.
+Kde jednokolejná tra» vstupuje do stanice. Vlak tu dostane kolej.
+Sends the train to any free platform at its next stop.
+Po¹le vlak k libovolnému volnému nástupi¹ti pøí¹tí zastávky.
+The search for a free platform stops here.
+Zde konèí hledání volného nástupi¹tì.
+Lets a train go up to the next signal, and shows a third light when that one is at stop.
+Pustí vlak k dal¹ímu návìstidlu a tøetím svìtlem uká¾e, ¾e na nìm je stùj.
+Trains pass in one direction only.
+Vlaky projedou jen jedním smìrem.
+Only trains at least this fast may pass.
+Projedou jen vlaky alespoò takto rychlé.
+Closed to other players.
+Uzavøeno pro ostatní hráèe.
+Shows departures or the track number at a platform.
+Ukazuje odjezdy nebo èíslo koleje u nástupi¹tì.

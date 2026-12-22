@@ -1024,6 +1024,7 @@ void settings_t::parse_simuconf( tabfile_t& simuconf, sint16& disp_width, sint16
 	env_t::visualize_schedule = contents.get_int( "visualize_schedule", env_t::visualize_schedule ) != 0;
 	env_t::show_vehicle_states = contents.get_int( "show_vehicle_states", env_t::show_vehicle_states );
 	env_t::platform_cards = (uint8)min( 2, max( 0, contents.get_int( "platform_cards", env_t::platform_cards ) ) );
+	env_t::build_window = contents.get_int( "build_window", env_t::build_window ) != 0;
 	env_t::region_borders = (uint8)min( 8, max( 0, contents.get_int( "region_borders", env_t::region_borders ) ) );
 	env_t::follow_convoi_underground = contents.get_int( "follow_convoi_underground", env_t::follow_convoi_underground );
 

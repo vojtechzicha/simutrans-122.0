@@ -42,6 +42,8 @@
 #include "obj/zeiger.h"
 
 #include "gui/tool_selector.h"
+#include "gui/build_catalog.h"
+#include "gui/build_window.h"
 
 #include "utils/simstring.h"
 #include "network/memory_rw.h"
@@ -182,6 +184,9 @@ tool_t *create_simple_tool(int toolnr)
 		case TOOL_HIDE_UNDER_CURSOR:    tool = new tool_hide_under_cursor_t();    break;
 		case TOOL_CHANGE_PLATFORMS:     tool = new tool_change_platforms_t();     break;
 		case TOOL_PLATFORM_CARDS:       tool = new tool_platform_cards_t();       break;
+		case TOOL_BUILD_PICK:           tool = new tool_build_pick_t();           break;
+		case TOOL_BUILD_VERSION:        tool = new tool_build_version_t();        break;
+		case TOOL_BUILD_SLOT:           tool = new tool_build_slot_t();           break;
 		case TOOL_REGION_BORDERS:       tool = new tool_region_borders_t();       break;
 		case UNUSED_WKZ_PWDHASH_TOOL:
 			dbg->warning("create_simple_tool()","deprecated tool [%i] requested", toolnr);
@@ -235,6 +240,7 @@ tool_t *create_dialog_tool(int toolnr)
 		case DIALOG_LIST_DEPOT:      tool = new dialog_list_depot_t();      break;
 		case DIALOG_LIST_VEHICLE:    tool = new dialog_list_vehicle_t();    break;
 		case DIALOG_SCRIPT_TOOL:     tool = new dialog_script_tool_t();     break;
+		case DIALOG_BUILD_WINDOW:    tool = new dialog_build_window_t();    break;
 		default:
 			dbg->error("create_dialog_tool()","cannot satisfy request for dialog_tool[%i]!",toolnr);
 			return NULL;
@@ -831,6 +837,38 @@ void tool_t::read_menu(const std::string &objfilename)
 			}
 		}
 	}
+	// fork, Build window: x opens it, q picks from the map, Tab is the next version, F2 to F9 the quick bar; keys that menuconf uses stay
+	{
+		struct { tool_t *tool; uint16 key; } keys[] = {
+			{ dialog_tool[DIALOG_BUILD_WINDOW], 'x' },
+			{ simple_tool[TOOL_BUILD_PICK & 0xFFF], 'q' },
+			{ simple_tool[TOOL_BUILD_VERSION & 0xFFF], SIM_KEY_TAB }
+		};
+		for(  uint i = 0;  i < lengthof(keys);  i++  ) {
+			bool taken = keys[i].tool->command_key != 0;
+			FOR( vector_tpl<tool_t *>, const t, char_to_tool ) {
+				taken |= t->command_key == keys[i].key;
+			}
+			if(  !taken  ) {
+				keys[i].tool->command_key = keys[i].key;
+				char_to_tool.append( keys[i].tool );
+			}
+		}
+		static const char *const slots[build_catalog_t::MAX_SLOTS] = { "1", "2", "3", "4", "5", "6", "7", "8" };
+		for(  uint8 i = 0;  i < build_catalog_t::MAX_SLOTS;  i++  ) {
+			bool taken = false;
+			FOR( vector_tpl<tool_t *>, const t, char_to_tool ) {
+				taken |= t->command_key == SIM_KEY_F2 + i;
+			}
+			if(  !taken  ) {
+				tool_t *slot = create_simple_tool( TOOL_BUILD_SLOT );
+				slot->set_default_param( slots[i] );
+				slot->command_key = SIM_KEY_F2 + i;
+				simple_tool.append( slot );
+				char_to_tool.append( slot );
+			}
+		}
+	}
 	toolbar_tool.append( toolbar_last_used_t::last_used_tools );
 
 	// sort characters
@@ -854,6 +892,8 @@ void tool_t::update_toolbars()
 			break;
 		}
 	}
+	// fork: the Build window sorts the same tools
+	build_catalog_t::set_dirty();
 }
 
 
@@ -924,6 +964,11 @@ image_id toolbar_t::get_icon(player_t *player) const
 // simply true, if visible
 bool toolbar_t::is_selected() const
 {
+	// fork: the button of the Build window's open tab
+	const uint8 tab = build_window_t::get_tab_of_toolbar( default_param );
+	if(  tab != build_catalog_t::TAB_HERE  &&  build_window_t::get_window()  &&  build_window_t::get_tab() == tab  ) {
+		return true;
+	}
 	return win_get_magic(magic_toolbar + toolbar_tool.index_of(const_cast<toolbar_t*>(this)));
 }
 
@@ -1040,6 +1085,19 @@ void toolbar_t::update(player_t *player)
 // fills and displays a toolbar
 bool toolbar_t::init(player_t *player)
 {
+	// fork: the Build window shows the same tools
+	const uint8 tab = build_window_t::get_tab_of_toolbar( default_param );
+	if(  tab != build_catalog_t::TAB_HERE  ) {
+		update( player );
+		build_window_t::open( tab );
+		return false;
+	}
+	return show_toolbar( player );
+}
+
+
+bool toolbar_t::show_toolbar(player_t *player)
+{
 	update( player );
 	bool close = (strcmp(this->default_param,"EDITTOOLS")==0  &&  player!=welt->get_public_player());
 
@@ -1060,6 +1118,9 @@ bool toolbar_t::init(player_t *player)
 
 bool toolbar_t::exit(player_t *)
 {
+	if(  build_window_t::get_tab_of_toolbar( default_param ) != build_catalog_t::TAB_HERE  &&  build_window_t::get_window()  ) {
+		build_window_t::close();
+	}
 	if(  win_get_magic(magic_toolbar+toolbar_tool.index_of(this))  ) {
 		destroy_win(tool_selector);
 	}

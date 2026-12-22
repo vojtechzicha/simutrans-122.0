@@ -142,6 +142,9 @@
     <ClCompile Include="$(MSBuildThisFileDirectory)gui\banner.cc" />
     <ClCompile Include="$(MSBuildThisFileDirectory)gui\base_info.cc" />
     <ClCompile Include="$(MSBuildThisFileDirectory)gui\baum_edit.cc" />
+    <ClCompile Include="$(MSBuildThisFileDirectory)gui\build_catalog.cc" />
+    <ClCompile Include="$(MSBuildThisFileDirectory)gui\build_picture.cc" />
+    <ClCompile Include="$(MSBuildThisFileDirectory)gui\build_window.cc" />
     <ClCompile Include="$(MSBuildThisFileDirectory)gui\city_info.cc" />
     <ClCompile Include="$(MSBuildThisFileDirectory)gui\citybuilding_edit.cc" />
     <ClCompile Include="$(MSBuildThisFileDirectory)gui\citylist_frame_t.cc" />
@@ -509,6 +512,9 @@
     <ClInclude Include="$(MSBuildThisFileDirectory)gui\banner.h" />
     <ClInclude Include="$(MSBuildThisFileDirectory)gui\base_info.h" />
     <ClInclude Include="$(MSBuildThisFileDirectory)gui\baum_edit.h" />
+    <ClInclude Include="$(MSBuildThisFileDirectory)gui\build_catalog.h" />
+    <ClInclude Include="$(MSBuildThisFileDirectory)gui\build_picture.h" />
+    <ClInclude Include="$(MSBuildThisFileDirectory)gui\build_window.h" />
     <ClInclude Include="$(MSBuildThisFileDirectory)gui\city_info.h" />
     <ClInclude Include="$(MSBuildThisFileDirectory)gui\citybuilding_edit.h" />
     <ClInclude Include="$(MSBuildThisFileDirectory)gui\citylist_frame_t.h" />

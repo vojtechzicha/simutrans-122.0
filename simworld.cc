@@ -35,6 +35,7 @@
 #include "simversion.h"
 #include "display/simview.h"
 #include "simtool-scripted.h"
+#include "gui/build_catalog.h"
 #include "gui/simwin.h"
 #include "simworld.h"
 #include "sys/simsys.h"
@@ -533,6 +534,7 @@ void karte_t::cleanup_karte( int xoff, int yoff )
 
 void karte_t::destroy()
 {
+	build_counts_t::reset();   // fork, Build window: the objects of another map
 	is_sound = false; // karte_t::play_sound_area_clipped needs valid zeiger (pointer/drawer)
 	destroying = true;
 	DBG_MESSAGE("karte_t::destroy()", "destroying world");

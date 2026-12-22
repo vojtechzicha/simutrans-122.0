@@ -1242,6 +1242,33 @@ public:
 	bool is_init_network_safe() const OVERRIDE { return true; }
 };
 
+// fork, Build window: takes the tool that builds what is under the mouse; again: what is under that (stop, wire, road ...)
+class tool_build_pick_t : public tool_t {
+public:
+	tool_build_pick_t() : tool_t(TOOL_BUILD_PICK | SIMPLE_TOOL) {}
+	char const* get_tooltip(player_t const*) const OVERRIDE;
+	bool init(player_t*) OVERRIDE;
+	bool is_init_network_safe() const OVERRIDE { return true; }
+};
+
+// fork, Build window: the next version of what is in hand, the other side of the road first
+class tool_build_version_t : public tool_t {
+public:
+	tool_build_version_t() : tool_t(TOOL_BUILD_VERSION | SIMPLE_TOOL) {}
+	char const* get_tooltip(player_t const*) const OVERRIDE;
+	bool init(player_t*) OVERRIDE;
+	bool is_init_network_safe() const OVERRIDE { return true; }
+};
+
+// fork, Build window: takes the tool of a quick bar slot; default_param: 1 to 8
+class tool_build_slot_t : public tool_t {
+public:
+	tool_build_slot_t() : tool_t(TOOL_BUILD_SLOT | SIMPLE_TOOL) {}
+	char const* get_tooltip(player_t const*) const OVERRIDE;
+	bool init(player_t*) OVERRIDE;
+	bool is_init_network_safe() const OVERRIDE { return true; }
+};
+
 // fork, regions: switches the region borders on the map (off, then each level); default_param: the depth
 class tool_region_borders_t : public tool_t {
 public:
