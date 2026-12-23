@@ -390,6 +390,115 @@ static void cmd_newworld(int w, int h)
 		(int)W->get_settings().get_minutes_per_month(), (int)W->get_settings().get_bits_per_month());
 }
 
+/// every road sign on the map with its tile, direction and owner, then the numbers per object
+static void cmd_countsigns()
+{
+	stringhashtable_tpl<uint32> n;
+	const koord size = W->get_size();
+	for(  sint16 y=0;  y<size.y;  y++  ) for(  sint16 x=0;  x<size.x;  x++  ) {
+		const planquadrat_t *pl = W->access( koord( x, y ) );
+		for(  uint8 b=0;  pl  &&  b<pl->get_boden_count();  b++  ) {
+			const grund_t *gr = pl->get_boden_bei( b );
+			for(  uint8 i=0;  i<gr->get_top();  i++  ) {
+				const obj_t *o = gr->obj_bei( i );
+				if(  o->get_typ()==obj_t::roadsign  ||  o->get_typ()==obj_t::signal  ) {
+					const roadsign_desc_t *d = static_cast<const roadsign_t *>( o )->get_desc();
+					if(  d->get_wtyp()!=road_wt  ) continue;
+					n.set( d->get_name(), n.get( d->get_name() ) + 1 );
+					logf( "SIGNAT %s %s dir %d own %d\n", d->get_name(), gr->get_pos().get_str(), (int)static_cast<const roadsign_t *>( o )->get_dir(), o->get_owner() ? (int)o->get_owner()->get_player_nr() : -1 );
+				}
+			}
+		}
+	}
+	FOR(stringhashtable_tpl<uint32>, const &i, n) logf( "SIGNCOUNT %s %d\n", i.key, (int)i.value );
+	logf( "timeline %d year %d\n", (int)W->use_timeline(), (int)W->get_last_year() );
+}
+
+
+/// one line per one-way street: from the junction where cars enter it to the one where they leave, with its signs
+static char street_letter(const grund_t *gr, ribi_t::ribi &d)
+{
+	for(  uint8 i=0;  i<gr->get_top();  i++  ) {
+		const obj_t *o = gr->obj_bei( i );
+		if(  o->get_typ()==obj_t::roadsign  &&  static_cast<const roadsign_t *>( o )->get_desc()->get_wtyp()==road_wt  ) {
+			const roadsign_t *r = static_cast<const roadsign_t *>( o );
+			const char *n = r->get_desc()->get_name();
+			d = r->get_dir();
+			if(  !strcmp( n, "NoEntry" )  ||  !strcmp( n, "VZ-Signs-OneWay-NoEntry" )  ) return 'C';
+			if(  !strcmp( n, "NoEntry_Zn" )  ||  !strcmp( n, "VZ-Signs-NoEntry" )  ) return 'N';
+			if(  !strncmp( n, "OneWay", 6 )  ||  !strcmp( n, "VZ-Signs-OneWay" )  ) return 'O';
+			if(  !strncmp( n, "RoundAbout", 10 )  ||  !strcmp( n, "VZ-Signs-RoundAbout" )  ) return 'R';
+			return r->get_desc()->is_single_way() ? 'm' : '+';
+		}
+	}
+	return '.';
+}
+
+static void cmd_streets()
+{
+	const koord size = W->get_size();
+	for(  sint16 y=0;  y<size.y;  y++  ) for(  sint16 x=0;  x<size.x;  x++  ) {
+		const planquadrat_t *pl = W->access( koord( x, y ) );
+		for(  uint8 b=0;  pl  &&  b<pl->get_boden_count();  b++  ) {
+			grund_t *gr = pl->get_boden_bei( b );
+			ribi_t::ribi d = 0;
+			const char l = street_letter( gr, d );
+			if(  (l!='C'  &&  l!='N'  &&  l!='O')  ||  !ribi_t::is_single( d )  ) continue;
+			// cars leave the tile everywhere but towards d; walk back towards where they come from, then forward
+			std::string text;
+			int own = 0;
+			char ends[2];
+			bool multi = ribi_t::is_threeway( gr->get_weg_ribi_unmasked( road_wt ) );
+			for(  int pass=0;  pass<2;  pass++  ) {
+				grund_t *at = gr;
+				ribi_t::ribi to = pass==0 ? d : (ribi_t::ribi)(gr->get_weg_ribi_unmasked( road_wt ) & ~d);
+				ends[pass] = '?';
+				for(  int k=0;  k<200;  k++  ) {
+					if(  !ribi_t::is_single( to )  ) { ends[pass] = to==0 ? 'X' : 'J'; break; }
+					grund_t *next = NULL;
+					if(  !at->get_neighbour( next, road_wt, to )  ) { ends[pass] = 'X'; break; }
+					const ribi_t::ribi all = next->get_weg_ribi_unmasked( road_wt );
+					ribi_t::ribi nd = 0;
+					const char nl = street_letter( next, nd );
+					if(  ribi_t::is_threeway( all )  ) { ends[pass] = nl=='R' ? 'R' : 'J'; break; }
+					if(  nl=='R'  ) { ends[pass] = 'R'; break; }
+					// the sign's direction against the direction of travel here
+					char c = nl;
+					const ribi_t::ribi from = pass==0 ? (ribi_t::ribi)(all & ~ribi_t::backward( to )) : ribi_t::backward( to );
+					if(  nl!='.'  &&  nl!='+'  &&  nd!=from  ) c = nl=='m' ? 'w' : (char)(nl + 32);
+					if(  pass==0  ) { text.insert( text.begin(), c ); own++; } else { text.push_back( c ); }
+					at = next;
+					to = all & ~ribi_t::backward( to );
+				}
+				if(  pass==0  ) text.push_back( l );
+			}
+			logf( "STREET %c %s own %d %c%s%c %d\n", l, gr->get_pos().get_str(), own, ends[0], text.c_str(), ends[1], (int)multi );
+		}
+	}
+}
+
+
+/// one-way, no-entry and combined signs on straight tiles, bends and junctions
+static void cmd_signbends()
+{
+	const koord size = W->get_size();
+	int n[3][4] = {};
+	for(  sint16 y=0;  y<size.y;  y++  ) for(  sint16 x=0;  x<size.x;  x++  ) {
+		const planquadrat_t *pl = W->access( koord( x, y ) );
+		for(  uint8 b=0;  pl  &&  b<pl->get_boden_count();  b++  ) {
+			const grund_t *gr = pl->get_boden_bei( b );
+			ribi_t::ribi d = 0;
+			const char l = street_letter( gr, d );
+			const int k = l=='O' ? 0 : l=='N' ? 1 : l=='C' ? 2 : -1;
+			if(  k<0  ) continue;
+			const ribi_t::ribi r = gr->get_weg_ribi_unmasked( road_wt );
+			n[k][ ribi_t::is_threeway( r ) ? 2 : ribi_t::is_straight( r ) ? 0 : ribi_t::is_bend( r ) ? 1 : 3 ]++;
+		}
+	}
+	for(  int k=0;  k<3;  k++  ) logf( "BENDS %c straight %d bend %d junction %d other %d\n", "ONC"[k], n[k][0], n[k][1], n[k][2], n[k][3] );
+}
+
+
 static void cmd_list(const char *what)
 {
 	if(  !strcmp(what, "signs")  ) {
@@ -4969,6 +5078,9 @@ static void run_command(std::vector<char *> &a)
 	else if(  c=="expect_listend"  ) cmd_expect_listend( S(1) );
 	else if(  c=="clickcard"  ) cmd_clickcard( rest_of( a, 1 ) );
 	else if(  c=="setslot"  ) build_catalog_t::set_slot( I(1) - 1, rest_of( a, 2 ).c_str() );   // setslot 1..8 OBJECT
+	else if(  c=="signbends"  ) cmd_signbends();
+	else if(  c=="streets"  ) cmd_streets();
+	else if(  c=="countsigns"  ) cmd_countsigns();
 	else if(  c=="winsnap"  ) cmd_winsnap( S(1) );
 	else if(  c=="expect_windows"  ) {
 		if(  win_get_open_count() != I(1)  ) { logf("ERROR %d windows open, not %d\n", win_get_open_count(), I(1)); failures++; }

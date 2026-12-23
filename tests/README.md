@@ -221,6 +221,9 @@ are described in documentation/fork-features/, feature by feature; rebuild them 
 - Windows, without touching the real screen: `openline NAME` (the line's schedule window), `openlist NAME` (Line
   Management at that line), `winclick X Y` (left click at a point of the display, 704x560), `winkey CODE` (13 Enter,
   27 Esc), `winsnap FILE`, `expect_windows N`, `expect_lineentries NAME N`.
+  Road signs on a loaded game: `countsigns` (`SIGNAT NAME X,Y,Z dir D own N` for every road sign, then `SIGNCOUNT NAME N`),
+  `streets` (each one-way street from junction to junction with its signs: O one way, N no entry, C both in one, R roundabout;
+  small letters stand against the traffic; about 3 minutes on the owner's map), `signbends` (these signs on straight tiles and bends).
 - Through trains and extra services: `paxr X Y DX DY N` (passengers routed by the planner, unlike `pax`), in a line
   `changepoint` (the last stop added), `passes X Y` (after the last stop added), `extra` (the line); `expect_route X Y
   DX DY yes|no`, `expect_via X Y DX DY VX VY OP N` (waiting for D with next stop V), `expect_aboard NAME VX VY OP N`,
