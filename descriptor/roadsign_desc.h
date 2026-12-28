@@ -117,7 +117,8 @@ public:
 	bool is_station_boundary() const { return (flags & STATION_BOUNDARY) != 0; }
 
 	// fork: a no entry sign: its picture goes by where the road leaves the tile, not by where the traffic comes from (they
-	// differ on a bend). Pictures 0-3 (N, S, W, E) are named by the traffic on a straight road
+	// differ on a bend). Pictures 0-3 (N, S, W, E) are named by the traffic on a straight road. Also for a choose sign: it is
+	// for vehicles that leave the tile towards dir, so its readers come from the other end too
 	bool faces_exit() const { return (flags & FACES_EXIT) != 0; }
 
 	// fork: one way and no entry on one tile: pictures 0-3 show both posts on a straight road, and each sign alone comes as

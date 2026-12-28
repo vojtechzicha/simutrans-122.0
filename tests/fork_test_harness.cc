@@ -5151,12 +5151,14 @@ static void run_command(std::vector<char *> &a)
 		if(  !ok  ) failures++;
 	}
 	else if(  c=="expect_signface"  ) cmd_expect_signface( I(1), I(2), S(3), S(4) );
-	else if(  c=="mksign"  ) {   // mksign NAME X Y DIR: a one-way road sign, the traffic comes from DIR
+	else if(  c=="mksign"  ) {   // mksign NAME X Y DIR: a road sign with that direction, NS for both ends
 		grund_t *g = W->lookup_kartenboden( koord( I(2), I(3) ) );
 		const roadsign_desc_t *d = roadsign_t::find_desc( S(1) );
 		if(  g  &&  d  &&  g->get_weg( road_wt )  ) {
 			if(  roadsign_t *old = g->find<roadsign_t>()  ) delete old;
-			roadsign_t *r = new roadsign_t( PL, g->get_pos(), dir_of( S(4) ), d );
+			ribi_t::ribi from = ribi_t::none;
+			for(  const char *q=S(4);  q  &&  *q;  q++  ) from |= dir_of( q );
+			roadsign_t *r = new roadsign_t( PL, g->get_pos(), from, d );
 			g->obj_add( r );
 			r->finish_rd();
 		}

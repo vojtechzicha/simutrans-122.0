@@ -34,6 +34,8 @@ def main():
         'OneWay': (one, [], ''),
         'NoEntry': (no, [], 'faces_exit=1\n'),
         'OneWay-NoEntry': ([a + b for a, b in zip(one, no)], one + no, 'faces_exit=1\n'),
+        'Minimum': ([[(k, (60, 60, 220))] for k in 'NSWE'], [], 'min_speed=50\n'),
+        'Choose': ([[(BACK[k], (30, 140, 90))] for k in 'NSWE'], [], 'free_route=1\nfaces_exit=1\n'),
         'RoundAbout': ([[(k, (20, 160, 200), ARM[k])] for k in 'NSWE'], [], ''),
     }
     with tempfile.TemporaryDirectory() as t:
@@ -47,7 +49,7 @@ def main():
             d.rectangle((128, 128, 159, 159), fill=signs[n][0][0][0][1])
             im.save(os.path.join(t, name + '.png'))
             with open(os.path.join(t, name + '.dat'), 'w') as f:
-                f.write(f'obj=roadsign\nname={name}\ncopyright=fork test\nwaytype=road\nsingle_way=1\n{extra}offset_left=0\ncost=1\n')
+                f.write(f'obj=roadsign\nname={name}\ncopyright=fork test\nwaytype=road\n{'' if n in ('Minimum', 'Choose') else 'single_way=1' + chr(10)}{extra}offset_left=0\ncost=1\n')
                 f.writelines(f'Image[{i}]={name}.0.{i}\n' for i in range(4))
                 f.writelines(f'part[{i}]={name}.0.{i + 4}\n' for i in range(len(parts)))
                 f.write(f'cursor={name}.1.0\nicon=> {name}.1.1\n')

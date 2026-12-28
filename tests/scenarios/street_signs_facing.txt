@@ -6,7 +6,7 @@
 # bends with each kind of sign: the picture and whether it is drawn behind (north and west end) or in front of the vehicles; the
 # combined sign shows its two signs apart; a road laid on from a dead end turns the sign; save and load, the map turned round.
 # Pictures: 0 N, 1 S, 2 W, 3 E = the traffic comes from there on a straight road; p0-p3 one way, p4-p7 no entry of a combined
-# sign. Expect: every picture as listed. Before: no entry by the traffic on bends, one picture for both signs.
+# sign. Choose a free stand (for buses leaving towards its direction) and minimum speed (both ways) the same. Expect: every picture as listed. Before: no entry by the traffic on bends, one picture for both signs.
 newworld 64 64
 waydesc Road_050
 track 8 8 8 6
@@ -108,6 +108,57 @@ expect_signface 8 24 i1 -
 expect_signface 16 24 - i0
 expect_signface 24 24 i1 -
 expect_signface 32 24 - i0
+# Choose a free stand: for buses that leave towards DIR, so its readers come from the other end
+# (dir, the other end)
+mksign ForkTest-Street-Choose 8 8 N
+mksign ForkTest-Street-Choose 16 8 S
+mksign ForkTest-Street-Choose 24 8 W
+mksign ForkTest-Street-Choose 32 8 E
+mksign ForkTest-Street-Choose 8 16 N
+mksign ForkTest-Street-Choose 16 16 N
+mksign ForkTest-Street-Choose 24 16 S
+mksign ForkTest-Street-Choose 32 16 S
+mksign ForkTest-Street-Choose 8 24 W
+mksign ForkTest-Street-Choose 16 24 W
+mksign ForkTest-Street-Choose 24 24 E
+mksign ForkTest-Street-Choose 32 24 E
+expect_signface 8 8 - i0
+expect_signface 16 8 i1 -
+expect_signface 24 8 - i2
+expect_signface 32 8 i3 -
+expect_signface 8 16 i3 -
+expect_signface 16 16 - i2
+expect_signface 24 16 i3 -
+expect_signface 32 16 - i2
+expect_signface 8 24 i1 -
+expect_signface 16 24 - i0
+expect_signface 24 24 i1 -
+expect_signface 32 24 - i0
+# Minimum speed: both directions, a sign at each end that faces whoever comes in there
+mksign ForkTest-Street-Minimum 8 8 NS
+mksign ForkTest-Street-Minimum 16 8 SN
+mksign ForkTest-Street-Minimum 24 8 WE
+mksign ForkTest-Street-Minimum 32 8 EW
+mksign ForkTest-Street-Minimum 8 16 NW
+mksign ForkTest-Street-Minimum 16 16 NE
+mksign ForkTest-Street-Minimum 24 16 SW
+mksign ForkTest-Street-Minimum 32 16 SE
+mksign ForkTest-Street-Minimum 8 24 WN
+mksign ForkTest-Street-Minimum 16 24 WS
+mksign ForkTest-Street-Minimum 24 24 EN
+mksign ForkTest-Street-Minimum 32 24 ES
+expect_signface 8 8 i0 i1
+expect_signface 16 8 i0 i1
+expect_signface 24 8 i2 i3
+expect_signface 32 8 i2 i3
+expect_signface 8 16 i0 i2
+expect_signface 16 16 i0 i3
+expect_signface 24 16 i2 i1
+expect_signface 32 16 i3 i1
+expect_signface 8 24 i0 i2
+expect_signface 16 24 i2 i1
+expect_signface 24 24 i0 i3
+expect_signface 32 24 i3 i1
 # OneWay-NoEntry: traffic from, to
 mksign ForkTest-Street-OneWay-NoEntry 8 8 N
 mksign ForkTest-Street-OneWay-NoEntry 16 8 S

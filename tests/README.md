@@ -229,7 +229,7 @@ are described in documentation/fork-features/, feature by feature; rebuild them 
   `streets` (each one-way street from junction to junction with its signs: O one way, N no entry, C both in one, R roundabout;
   small letters stand against the traffic; `wrong N`: arms at the far end that bring cars, who could enter against the traffic), `signbends` (these signs on straight tiles and bends),
   `swapsign X Y Z OLD NEW` (exchanges a sign in place for one that does the same, refuses anything else),
-  `mksign NAME X Y DIR` (a one-way sign, the traffic comes from DIR; replaces the sign there), `expect_signface X Y BACK FRONT` (its pictures behind
+  `mksign NAME X Y DIR` (a road sign, the traffic comes from DIR, `NS` for a sign for both directions; replaces the sign there), `expect_signface X Y BACK FRONT` (its pictures behind
   and in front of the vehicles: `i0`-`i3` for traffic from N, S, W, E, `p0`-`p7` the parts of a combined sign, `-` none).
 - Through trains and extra services: `paxr X Y DX DY N` (passengers routed by the planner, unlike `pax`), in a line
   `changepoint` (the last stop added), `passes X Y` (after the last stop added), `extra` (the line); `expect_route X Y

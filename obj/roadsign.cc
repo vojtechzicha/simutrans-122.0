@@ -223,7 +223,18 @@ void roadsign_t::calc_street_sign_image(const grund_t *gr)
 	struct { image_id img; ribi_t::ribi end; } part[2];
 	int n = 0;
 	const bool parts = desc->has_parts();
-	if(  !desc->faces_exit()  ||  parts  ) {
+	if(  !desc->is_single_way()  &&  !desc->faces_exit()  ) {
+		// for both directions (minimum speed, road closed, end of choosing): a sign at each end of the road
+		const ribi_t::ribi road = weg ? weg->get_ribi_unmasked() : (ribi_t::ribi)ribi_t::none;
+		const ribi_t::ribi ends = ribi_t::is_twoway( road ) ? road : dir;
+		for(  int i=0;  i<4  &&  n<2;  i++  ) {
+			if(  ends & ribi_t::nsew[i]  ) {
+				part[n].img = desc->get_image_id( get_image_dir( ribi_t::nsew[i] ) );
+				part[n++].end = ribi_t::nsew[i];
+			}
+		}
+	}
+	else if(  !desc->faces_exit()  ||  parts  ) {
 		part[n].img = parts ? desc->get_part_image_id( get_image_dir( dir ) ) : desc->get_image_id( get_image_dir( dir ) );
 		part[n++].end = dir;
 	}
@@ -264,8 +275,10 @@ void roadsign_t::calc_image()
 		return;
 	}
 
-	if(  desc->get_wtyp()==road_wt  &&  desc->is_single_way()  &&  desc->get_offset_left()==0  &&  !automatic  &&  !desc->is_private_way()  &&  ribi_t::is_single( dir )  &&  gr->get_typ()!=grund_t::tunnelboden  ) {
-		// fork: one way, no entry, roundabout
+	// fork: one way, no entry, roundabout and choose signs have one direction, minimum speed and the like both
+	const bool one_direction = desc->is_single_way()  ||  desc->faces_exit();
+	if(  desc->get_wtyp()==road_wt  &&  desc->get_offset_left()==0  &&  !automatic  &&  !desc->is_private_way()  &&  !desc->is_platform_object()  &&  gr->get_typ()!=grund_t::tunnelboden
+		&&  (one_direction ? ribi_t::is_single( dir ) : !desc->is_choose_sign()  &&  !desc->is_station_boundary()  &&  !desc->is_signal_type())  ) {
 		calc_street_sign_image( gr );
 		return;
 	}
