@@ -405,7 +405,10 @@ static void cmd_countsigns()
 					const roadsign_desc_t *d = static_cast<const roadsign_t *>( o )->get_desc();
 					if(  d->get_wtyp()!=road_wt  ) continue;
 					n.set( d->get_name(), n.get( d->get_name() ) + 1 );
-					logf( "SIGNAT %s %s dir %d own %d\n", d->get_name(), gr->get_pos().get_str(), (int)static_cast<const roadsign_t *>( o )->get_dir(), o->get_owner() ? (int)o->get_owner()->get_player_nr() : -1 );
+					const weg_t *w = gr->get_weg( road_wt );
+					// flags and minimum speed: what the sign does; ways: where cars may leave the tile
+					logf( "SIGNAT %s %s dir %d own %d flags %d min %d ways %d\n", d->get_name(), gr->get_pos().get_str(), (int)static_cast<const roadsign_t *>( o )->get_dir(), o->get_owner() ? (int)o->get_owner()->get_player_nr() : -1,
+						(int)d->get_flags(), (int)speed_to_kmh( d->get_min_speed() ), w ? (int)w->get_ribi() : -1 );
 				}
 			}
 		}
@@ -448,6 +451,7 @@ static void cmd_streets()
 			std::string text;
 			int own = 0;
 			char ends[2];
+			int wrong = 0;
 			bool multi = ribi_t::is_threeway( gr->get_weg_ribi_unmasked( road_wt ) );
 			for(  int pass=0;  pass<2;  pass++  ) {
 				grund_t *at = gr;
@@ -460,7 +464,16 @@ static void cmd_streets()
 					const ribi_t::ribi all = next->get_weg_ribi_unmasked( road_wt );
 					ribi_t::ribi nd = 0;
 					const char nl = street_letter( next, nd );
-					if(  ribi_t::is_threeway( all )  ) { ends[pass] = nl=='R' ? 'R' : 'J'; break; }
+					if(  ribi_t::is_threeway( all )  ) {
+						ends[pass] = nl=='R' ? 'R' : 'J';
+						// how many other arms bring cars to the far end, who could enter against the traffic
+						for(  uint8 a=0;  pass==1  &&  a<4;  a++  ) {
+							grund_t *arm = NULL;
+							const ribi_t::ribi ad = (ribi_t::ribi)(1 << a);
+							if(  ad!=ribi_t::backward( to )  &&  (all & ad)  &&  next->get_neighbour( arm, road_wt, ad )  &&  (arm->get_weg_ribi( road_wt ) & ribi_t::backward( ad ))  ) wrong++;
+						}
+						break;
+					}
 					if(  nl=='R'  ) { ends[pass] = 'R'; break; }
 					// the sign's direction against the direction of travel here
 					char c = nl;
@@ -472,8 +485,35 @@ static void cmd_streets()
 				}
 				if(  pass==0  ) text.push_back( l );
 			}
-			logf( "STREET %c %s own %d %c%s%c %d\n", l, gr->get_pos().get_str(), own, ends[0], text.c_str(), ends[1], (int)multi );
+			logf( "STREET %c %s own %d %c%s%c %d wrong %d\n", l, gr->get_pos().get_str(), own, ends[0], text.c_str(), ends[1], (int)multi, wrong );
 		}
+	}
+}
+
+
+/// exchanges a road sign in place for one that does the same: direction and owner stay, no money moves
+static void cmd_swapsign(const koord3d &pos, const char *from, const char *to)
+{
+	grund_t *gr = W->lookup( pos );
+	weg_t *w = gr ? gr->get_weg( road_wt ) : NULL;
+	roadsign_t *rs = gr ? gr->find<roadsign_t>() : NULL;
+	const roadsign_desc_t *d = roadsign_t::find_desc( to );
+	const char *why = !w  ||  !rs ? "no road sign there" : strcmp( rs->get_desc()->get_name(), from ) ? "another sign there" : !d ? "no such sign" :
+		d->get_wtyp()!=road_wt  ||  d->get_flags()!=rs->get_desc()->get_flags()  ||  d->get_min_speed()!=rs->get_desc()->get_min_speed()  ||  d->get_count()!=rs->get_desc()->get_count() ? "the new sign does something else" : NULL;
+	if(  why  ) {
+		logf( "ERROR swapsign %s %s -> %s: %s\n", pos.get_str(), from, to, why );
+		failures++;
+		return;
+	}
+	const ribi_t::ribi dir = rs->get_dir(), ways = w->get_ribi();
+	player_t *owner = rs->get_owner();
+	delete rs;
+	rs = new roadsign_t( owner, pos, dir, d );
+	gr->obj_add( rs );
+	rs->finish_rd();
+	if(  w->get_ribi()!=ways  ) {
+		logf( "ERROR swapsign %s: ways %d before, %d after\n", pos.get_str(), (int)ways, (int)w->get_ribi() );
+		failures++;
 	}
 }
 
@@ -5080,6 +5120,7 @@ static void run_command(std::vector<char *> &a)
 	else if(  c=="setslot"  ) build_catalog_t::set_slot( I(1) - 1, rest_of( a, 2 ).c_str() );   // setslot 1..8 OBJECT
 	else if(  c=="signbends"  ) cmd_signbends();
 	else if(  c=="streets"  ) cmd_streets();
+	else if(  c=="swapsign"  ) cmd_swapsign( koord3d( I(1), I(2), I(3) ), S(4), S(5) );
 	else if(  c=="countsigns"  ) cmd_countsigns();
 	else if(  c=="winsnap"  ) cmd_winsnap( S(1) );
 	else if(  c=="expect_windows"  ) {
