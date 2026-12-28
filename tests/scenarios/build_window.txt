@@ -67,16 +67,16 @@ expect_found == 0
 # card can be clicked there (before: the scroll pane cut the list to its own height, no scroll bar and nothing below)
 buildwindow Road Stops
 expect_listend no
-wheel down 80
+wheel down 200
 expect_listend yes
 clickcard -
-wheel up 80
+wheel up 200
 expect_listend no
-wheel down 80 left
+wheel down 200 left
 expect_listend yes
 buildwindow Rail Signals
 expect_listend no
-wheel down 80
+wheel down 200
 expect_listend yes
 # a pakset without card files
 nocards
