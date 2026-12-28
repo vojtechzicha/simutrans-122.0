@@ -5863,6 +5863,11 @@ void convoi_t::self_destruct()
 		destroy();
 	}
 	else {
+		// fork, coupling: a joined train parts from the leading one now. In the state SELF_DESTRUCT it would count as a
+		// leading one itself, and when both are removed in one step each would take the other's vehicles
+		if(  (state==COUPLED  ||  state==UNCOUPLING)  &&  coupled_convoi.is_bound()  &&  coupled_convoi->coupled_convoi==self  ) {
+			coupled_convoi->detach_coupled_vehicles();
+		}
 		state = SELF_DESTRUCT;
 		wait_lock = 0;
 	}

@@ -1,0 +1,80 @@
+# Both trains of a coupled pair are removed in the same step (a line withdrawn while two of its empty trains are coupled,
+# or every train of a player; found on 28 Dec 2026 while clearing a copy of the owner's save). The joined train, no longer
+# in the state COUPLED, counted as a leading one and "gave back" vehicles; one that had led a pair before kept some of
+# them after the other train had deleted them, and the game crashed. Pairs made in both orders, a pair whose joined train
+# led before (Q2: leads from W, joins Q1 at S on the way back; the crash), and one of which only the joined train goes.
+# Expect: the pairs are gone, the train left over and a new one run on and couple. Crashes before.
+include ../layouts/r18.inc
+line R2
+stop 12 40
+timetable 60 0 20
+stop 68 40 0 0 T
+timetable 60 40 20
+endline
+line R1
+stop 12 40
+couple R2 15
+timetable 60 0 20
+stop 68 40
+timetable 60 25 20
+stop 115 40 0 0 T
+timetable 60 5 20
+stop 68 40
+couple R2 15
+timetable 60 40 20
+endline
+vehicles 1Benst162t Passagierwagen Passagierwagen
+events on
+stops on
+convoy 6 41 R2
+convoy 6 41 R1
+run_until R1 COUPLED 120
+delcnv R1
+delcnv R2
+run 2 0
+expect_convoys == 0
+convoy 6 41 R1
+convoy 6 41 R2
+run_until R1 COUPLED 120
+delcnv R2
+delcnv R1
+run 2 0
+expect_convoys == 0
+# a train that led a pair and is behind in the next one: Q2 leads from W, joins Q1 at S on the way back
+line Q2
+stop 12 40
+timetable 60 0 20
+stop 68 40
+timetable 60 40 20
+endline
+line Q1
+stop 12 40
+couple Q2 15
+timetable 60 0 20
+stop 68 40
+timetable 60 25 20
+stop 115 40 0 0 T
+timetable 60 5 20
+stop 68 40
+timetable 60 40 20
+endline
+lineedit Q2 couple 1 15 0 Q1
+convoy 6 41 Q2
+convoy 6 41 Q1
+run_until Q1 COUPLED 120
+run_until Q2 COUPLED 300
+delcnv Q2
+delcnv Q1
+run 2 0
+expect_convoys == 0
+convoy 6 41 R2
+convoy 6 41 R1
+run_until R1 COUPLED 120
+delcnv R1
+run 2 0
+expect_convoys == 1
+convoy 6 41 R1
+run 240 0
+summary
+expect_each R1 couplings >= 1
+expect R2 stops >= 4

@@ -5120,6 +5120,12 @@ static void run_command(std::vector<char *> &a)
 	else if(  c=="setslot"  ) build_catalog_t::set_slot( I(1) - 1, rest_of( a, 2 ).c_str() );   // setslot 1..8 OBJECT
 	else if(  c=="signbends"  ) cmd_signbends();
 	else if(  c=="streets"  ) cmd_streets();
+	else if(  c=="expect_convoys"  ) {   // expect_convoys OP N: vehicles on the map or in a depot
+		const int n = (int)W->convoys().get_count();
+		const bool ok = compare( n, S(1), I(2) );
+		logf( "%s expect_convoys %s %d: %d\n", ok ? "ok  " : "FAIL", S(1), I(2), n );
+		if(  !ok  ) failures++;
+	}
 	else if(  c=="swapsign"  ) cmd_swapsign( koord3d( I(1), I(2), I(3) ), S(4), S(5) );
 	else if(  c=="countsigns"  ) cmd_countsigns();
 	else if(  c=="winsnap"  ) cmd_winsnap( S(1) );

@@ -60,6 +60,7 @@ line per scenario, PASS or FAIL, the `FAIL`/`ERROR` lines of the failed ones, an
 | `coupling_s4` | A unit coupled for part of the way only, left and taken back at the far station (S4 Kralupy). |
 | `coupling_meet` | The primary turns back where the joined train goes on, and the returning train comes in while the outgoing one still stands behind the primary (R10 at Hradec Králové, 2026-12-16): they couple there and leave on time. Fails before (never coupled there, 15 and 36 minutes late). |
 | `coupling_missed_loop` | A primary that left alone because no train was due does not make the next joining train leave at once in that old slot (2026-12-16). Fails before (46 minutes late). |
+| `coupling_remove_both` | Both trains of a coupled pair removed in one step (2026-12-28), also when the joined one led a pair before: both gone, no crash; only the joined one removed: the other runs on and couples again. Crashes before. |
 | `layover_cluster` | Timetabled buses in a cluster of dead-end layover bays: every bus parks, no bay errors. |
 | `layover_side` | Layover tiles beside the lane with through buses driving past both ways. |
 | `layover_gate` | A bus queued at the only way into a layover takes the bay of a bus behind it (Praha-Uhříněves, 2026-11-02): every bus parks. Fails before the fix. |
@@ -155,6 +156,7 @@ Checking (each failed one logs `FAIL ...` and makes the result FAIL):
   `offstation` (longest stand outside a station, minutes) or `sectionwait` (longest wait at a platform
   signal or station boundary), which take the largest. OP: `>=`, `<=`, `==`, `>`, `<`.
 - `expect_each PATTERN FIELD OP N`: every matching convoy.
+- `expect_convoys OP N`: the number of convoys in the game.
 - `expect_stuck OP N`: the count of the last `stuck` (call `stuck` before the run and after).
 - `expect_parkedat PATTERN X Y OP N`: how often the matching convoys parked in a layover bay with their front at
   X,Y (`baywatch on`). With `baywatch on`, `expect` also takes `stands` (parks in a stand bay), `waits` (in a waiting

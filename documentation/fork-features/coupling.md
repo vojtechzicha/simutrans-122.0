@@ -111,6 +111,9 @@ primary line carries no setting, it learns from the stop's `registered_lines`. A
   board lists the joined train's destination with the primary's time; JSON export `coupling`,
   `coupled_with`, `running_late` per convoy (each lists only its own vehicles) and `couple_line_id`,
   `couple_max_wait` per schedule entry.
+- Removing both trains of a pair in one step (28 Dec 2026): `self_destruct` parts a joined train from the leading one
+  at once. In the state SELF_DESTRUCT `is_coupled_primary` took it for a leading train; with a `coupled_first` left from
+  an earlier pair it kept vehicles the other one had deleted (crash). Scenario `coupling_remove_both`.
 - Convoy window of either train while coupled: a panel under the destination names the other
   train (in front/behind, button opens its window, names cut to 48 characters), its line, where
   the two part (`convoi_t::get_uncouple_halt`, the laden()/follow_to_stop() rules played forward
