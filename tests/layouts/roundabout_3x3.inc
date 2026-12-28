@@ -12,10 +12,10 @@ track 33 31 33 33
 track 33 33 31 33
 track 31 33 31 31
 # one-way corners, counterclockwise (the direction is the one a bus drives in when it enters the corner)
-sign RoundAbout_Zn 31 31 W
-sign RoundAbout_Zn 31 33 S
-sign RoundAbout_Zn 33 33 E
-sign RoundAbout_Zn 33 31 N
+sign VZ-Signs-RoundAbout 31 31 W
+sign VZ-Signs-RoundAbout 31 33 S
+sign VZ-Signs-RoundAbout 33 33 E
+sign VZ-Signs-RoundAbout 33 31 N
 track 24 30 24 32
 depot roaddepot_2000 24 30
 station CZR-Stops-ODIS_Bus-Empty-L 32 20
