@@ -210,7 +210,8 @@ int searchfolder_t::search_path(const std::string &filepath, const std::string &
 		WideCharToMultiByte( CP_UTF8, 0, entry.name, -1, entry_name, entry_name_size, NULL, NULL );
 
 		size_t entry_len = strlen(entry_name);
-		if(  lookfor.empty()  ||  stricmp( entry_name + entry_len - lookfor.length(), lookfor.c_str() ) == 0  ) {
+		// a name shorter than the ending can't match (and comparing would read before its start)
+		if(  lookfor.empty()  ||  (entry_len >= lookfor.length()  &&  stricmp( entry_name + entry_len - lookfor.length(), lookfor.c_str() ) == 0)  ) {
 			if(only_directories) {
 				if ((entry.attrib & _A_SUBDIR)==0) {
 					delete[] entry_name;
@@ -231,8 +232,9 @@ int searchfolder_t::search_path(const std::string &filepath, const std::string &
 		std::vector< std::pair<std::u16string, char *> > found;
 		while (dirent const* const entry = readdir(dir)) {
 			if(entry->d_name[0]!='.' || (entry->d_name[1]!='.' && entry->d_name[1]!=0)) {
-				int entry_len = strlen(entry->d_name);
-				if (strcasecmp(entry->d_name + entry_len - lookfor.size(), lookfor.c_str()) == 0) {
+				size_t const entry_len = strlen(entry->d_name);
+				// a name shorter than the ending can't match (and comparing would read before its start)
+				if (entry_len >= lookfor.size()  &&  strcasecmp(entry->d_name + entry_len - lookfor.size(), lookfor.c_str()) == 0) {
 					found.push_back( std::make_pair( ntfs_sort_key( entry->d_name ), strdup( entry->d_name ) ) );
 				}
 			}
