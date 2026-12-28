@@ -499,7 +499,7 @@ static void cmd_swapsign(const koord3d &pos, const char *from, const char *to)
 	roadsign_t *rs = gr ? gr->find<roadsign_t>() : NULL;
 	const roadsign_desc_t *d = roadsign_t::find_desc( to );
 	const char *why = !w  ||  !rs ? "no road sign there" : strcmp( rs->get_desc()->get_name(), from ) ? "another sign there" : !d ? "no such sign" :
-		d->get_wtyp()!=road_wt  ||  d->get_flags()!=rs->get_desc()->get_flags()  ||  d->get_min_speed()!=rs->get_desc()->get_min_speed()  ||  d->get_count()!=rs->get_desc()->get_count() ? "the new sign does something else" : NULL;
+		d->get_wtyp()!=road_wt  ||  ((d->get_flags() ^ rs->get_desc()->get_flags()) & ~roadsign_desc_t::FACES_EXIT)  ||  d->get_min_speed()!=rs->get_desc()->get_min_speed()  ||  d->get_count()!=rs->get_desc()->get_count() ? "the new sign does something else" : NULL;
 	if(  why  ) {
 		logf( "ERROR swapsign %s %s -> %s: %s\n", pos.get_str(), from, to, why );
 		failures++;
@@ -515,6 +515,30 @@ static void cmd_swapsign(const koord3d &pos, const char *from, const char *to)
 		logf( "ERROR swapsign %s: ways %d before, %d after\n", pos.get_str(), (int)ways, (int)w->get_ribi() );
 		failures++;
 	}
+}
+
+
+/// which picture of its object a road sign shows: i0-i3 (N, S, W, E), p0-p7 the parts of a combined sign, - none
+static std::string sign_picture(const roadsign_desc_t *d, image_id id)
+{
+	char buf[16] = "-";
+	if(  id!=IMG_EMPTY  ) {
+		strcpy( buf, "?" );
+		for(  int i=0;  i<4;  i++  ) if(  d->get_image_id( (ribi_t::dir)i )==id  ) sprintf( buf, "i%d", i );
+		for(  int i=0;  i<8  &&  d->has_parts();  i++  ) if(  d->get_part_image_id( i )==id  ) sprintf( buf, "p%d", i );
+	}
+	return buf;
+}
+
+/// expect_signface X Y BACK FRONT: the pictures of the road sign there, behind and in front of the vehicles
+static void cmd_expect_signface(int x, int y, const char *back, const char *front)
+{
+	const grund_t *gr = W->lookup_kartenboden( koord( x, y ) );
+	const roadsign_t *rs = gr ? gr->find<roadsign_t>() : NULL;
+	const std::string b = rs ? sign_picture( rs->get_desc(), rs->get_image() ) : "none", f = rs ? sign_picture( rs->get_desc(), rs->get_front_image() ) : "none";
+	const bool ok = back  &&  front  &&  b==back  &&  f==front;
+	logf( "%s expect_signface %d,%d %s %s: %s %s\n", ok ? "ok  " : "FAIL", x, y, back ? back : "", front ? front : "", b.c_str(), f.c_str() );
+	if(  !ok  ) failures++;
 }
 
 
@@ -5126,6 +5150,18 @@ static void run_command(std::vector<char *> &a)
 		logf( "%s expect_convoys %s %d: %d\n", ok ? "ok  " : "FAIL", S(1), I(2), n );
 		if(  !ok  ) failures++;
 	}
+	else if(  c=="expect_signface"  ) cmd_expect_signface( I(1), I(2), S(3), S(4) );
+	else if(  c=="mksign"  ) {   // mksign NAME X Y DIR: a one-way road sign, the traffic comes from DIR
+		grund_t *g = W->lookup_kartenboden( koord( I(2), I(3) ) );
+		const roadsign_desc_t *d = roadsign_t::find_desc( S(1) );
+		if(  g  &&  d  &&  g->get_weg( road_wt )  ) {
+			if(  roadsign_t *old = g->find<roadsign_t>()  ) delete old;
+			roadsign_t *r = new roadsign_t( PL, g->get_pos(), dir_of( S(4) ), d );
+			g->obj_add( r );
+			r->finish_rd();
+		}
+		else { logf( "ERROR mksign %s at %d,%d\n", S(1), I(2), I(3) ); failures++; }
+	}
 	else if(  c=="swapsign"  ) cmd_swapsign( koord3d( I(1), I(2), I(3) ), S(4), S(5) );
 	else if(  c=="countsigns"  ) cmd_countsigns();
 	else if(  c=="winsnap"  ) cmd_winsnap( S(1) );
@@ -5365,7 +5401,7 @@ static void run_command(std::vector<char *> &a)
 	else if(  c=="copyveh"  ) cmd_copyveh( I(1) );
 	else if(  c=="watchonly"  ) watch_filter = S(1) ? S(1) : "";
 	else if(  c=="roadjam"  ) cmd_roadjam( I(1), I(2), I(3), I(4) );
-	else if(  c=="rotate"  ) { W->rotate90(); logf("rotated the map\n"); }
+	else if(  c=="rotate"  ) { W->rotate90(); W->update_map(); logf("rotated the map\n"); }   // as the tool does
 	else if(  c=="delcnv"  ) { convoihandle_t cv = find_cnv( S(1) ); if(  cv.is_bound()  ) { cv->self_destruct(); logf("  [%lld] DELETE %s\n", (long long)W->get_calendar_minutes(), S(1)); } else { logf("ERROR no convoy %s\n", S(1)); failures++; } }
 	// killcnv NAME|id:N: the convoy destroys itself (to take a train out of a locked save)
 	else if(  c=="offroute"  ) {   // offroute NAME: its next route starts a tile ahead of it (the crash of 2026-12-04, convoi_t::can_go_alte_richtung)

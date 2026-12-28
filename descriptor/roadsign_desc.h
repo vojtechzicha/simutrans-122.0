@@ -50,7 +50,8 @@ public:
 		BLOCK_POST            = 1U << 11, // fork: block signal on a single-track line (with SIGN_SIGNAL)
 		AUTOBLOCK             = 1U << 12, // fork: automatic block signal, red, yellow or green by its block (with SIGN_SIGNAL)
 		PLATFORM_DISPLAY      = 1U << 13, // fork: platform display, the game draws the next departure (simplatform.h)
-		TRACK_SIGN            = 1U << 14  // fork: track or stand sign, the game draws the number and the lines
+		TRACK_SIGN            = 1U << 14, // fork: track or stand sign, the game draws the number and the lines
+		FACES_EXIT            = 1U << 15  // fork: no entry sign on a road, faces whoever comes in where the one-way traffic leaves
 	};
 
 	image_id get_image_id(ribi_t::dir dir) const
@@ -114,6 +115,16 @@ public:
 
 	// fork: where a single-track line enters a station (lichobeznikova tabulka)
 	bool is_station_boundary() const { return (flags & STATION_BOUNDARY) != 0; }
+
+	// fork: a no entry sign: its picture goes by where the road leaves the tile, not by where the traffic comes from (they
+	// differ on a bend). Pictures 0-3 (N, S, W, E) are named by the traffic on a straight road
+	bool faces_exit() const { return (flags & FACES_EXIT) != 0; }
+
+	// fork: one way and no entry on one tile: pictures 0-3 show both posts on a straight road, and each sign alone comes as
+	// a part, 0-3 one way, 4-7 no entry. The parts are kept behind cursor and icon, where older programs don't look: with
+	// more than four pictures they would take the sign for a traffic light and open the street both ways
+	bool has_parts() const { return faces_exit()  &&  get_cursor()!=NULL  &&  get_cursor()->get_count()>=10; }
+	image_id get_part_image_id(uint8 i) const { return get_cursor()->get_image_id( 2 + i ); }
 
 	// fork, platforms: a display or a track/stand sign at a stop; no effect on vehicles
 	bool is_platform_display() const { return (flags & PLATFORM_DISPLAY) != 0; }

@@ -202,6 +202,57 @@ void roadsign_t::info(cbuffer_t & buf) const
 }
 
 
+/// the picture of a sign for traffic from there: N, S, W, E
+static ribi_t::dir get_image_dir(ribi_t::ribi from)
+{
+	return (ribi_t::dir)( from==ribi_t::north ? 0 : from==ribi_t::south ? 1 : from==ribi_t::west ? 2 : 3 );
+}
+
+
+void roadsign_t::calc_street_sign_image(const grund_t *gr)
+{
+	const weg_t *weg = gr->get_weg( road_wt );
+	const ribi_t::ribi leave = weg ? (ribi_t::ribi)(weg->get_ribi_unmasked() & ~dir) : (ribi_t::ribi)ribi_t::none;
+	const ribi_t::ribi exit = ribi_t::is_single( leave ) ? leave : ribi_t::backward( dir );
+	const slope_t::type hang = gr->get_weg_hang();
+	const sint8 hang_diff = slope_t::max_diff( hang );
+	const ribi_t::ribi up = hang_diff ? ribi_type( hang ) : (ribi_t::ribi)ribi_t::none;
+
+	// each sign stands at the end of the tile where its readers come in, on their right: north is the top corner of the
+	// tile, west the left one (behind the vehicles), south the bottom one, east the right one (in front of them)
+	struct { image_id img; ribi_t::ribi end; } part[2];
+	int n = 0;
+	const bool parts = desc->has_parts();
+	if(  !desc->faces_exit()  ||  parts  ) {
+		part[n].img = parts ? desc->get_part_image_id( get_image_dir( dir ) ) : desc->get_image_id( get_image_dir( dir ) );
+		part[n++].end = dir;
+	}
+	if(  desc->faces_exit()  ) {
+		const ribi_t::dir i = get_image_dir( ribi_t::backward( exit ) );
+		part[n].img = parts ? desc->get_part_image_id( 4 + i ) : desc->get_image_id( i );
+		part[n++].end = exit;
+	}
+
+	image_id back = IMG_EMPTY;
+	sint8 back_yoff = 0;
+	foreground_image = IMG_EMPTY;
+	after_xoffset = after_yoffset = 0;
+	for(  int i=0;  i<n;  i++  ) {
+		const sint8 y = hang_diff ? (part[i].end==up ? -TILE_HEIGHT_STEP*hang_diff : 0) : -gr->get_weg_yoff();
+		bool front = (part[i].end & ribi_t::southeast) != 0;
+		if(  n==2  &&  front == ((part[1-i].end & ribi_t::southeast) != 0)  ) {
+			// both on the same side: the one at the left or right corner is as good on the other
+			front ^= (part[i].end & ribi_t::eastwest) != 0;
+		}
+		if(  front  ) { foreground_image = part[i].img; after_yoffset = y; }
+		else { back = part[i].img; back_yoff = y; }
+	}
+	set_image( back );
+	set_xoff( 0 );
+	set_yoff( back_yoff );
+}
+
+
 // could be still better aligned for drive_left settings ...
 void roadsign_t::calc_image()
 {
@@ -210,6 +261,12 @@ void roadsign_t::calc_image()
 	// vertical offset of the signal positions
 	const grund_t *gr=welt->lookup(get_pos());
 	if(gr==NULL) {
+		return;
+	}
+
+	if(  desc->get_wtyp()==road_wt  &&  desc->is_single_way()  &&  desc->get_offset_left()==0  &&  !automatic  &&  !desc->is_private_way()  &&  ribi_t::is_single( dir )  &&  gr->get_typ()!=grund_t::tunnelboden  ) {
+		// fork: one way, no entry, roundabout
+		calc_street_sign_image( gr );
 		return;
 	}
 

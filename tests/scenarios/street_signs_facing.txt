@@ -1,0 +1,170 @@
+# addons: fork-street-signs-placeholder
+# Which way road signs face (28 Dec 2026; the owner: "prove they are in proper orientation"). The game chose a one-way sign's
+# picture by where the traffic comes from. That is right for one way and for a roundabout sign, but a no entry sign has to face
+# whoever comes in at the other end, and on a bend that is another direction: 10,084 of the 15,392 no entry signs on the owner's
+# map stood a quarter turn off. A sign with faces_exit=1 now goes by where the road leaves the tile. All 4 straight pieces and 8
+# bends with each kind of sign: the picture and whether it is drawn behind (north and west end) or in front of the vehicles; the
+# combined sign shows its two signs apart; a road laid on from a dead end turns the sign; save and load, the map turned round.
+# Pictures: 0 N, 1 S, 2 W, 3 E = the traffic comes from there on a straight road; p0-p3 one way, p4-p7 no entry of a combined
+# sign. Expect: every picture as listed. Before: no entry by the traffic on bends, one picture for both signs.
+newworld 64 64
+waydesc Road_050
+track 8 8 8 6
+track 8 8 8 10
+track 16 8 16 10
+track 16 8 16 6
+track 24 8 22 8
+track 24 8 26 8
+track 32 8 34 8
+track 32 8 30 8
+track 8 16 8 14
+track 8 16 6 16
+track 16 16 16 14
+track 16 16 18 16
+track 24 16 24 18
+track 24 16 22 16
+track 32 16 32 18
+track 32 16 34 16
+track 8 24 6 24
+track 8 24 8 22
+track 16 24 14 24
+track 16 24 16 26
+track 24 24 26 24
+track 24 24 24 22
+track 32 24 34 24
+track 32 24 32 26
+# OneWay: traffic from, to
+mksign ForkTest-Street-OneWay 8 8 N
+mksign ForkTest-Street-OneWay 16 8 S
+mksign ForkTest-Street-OneWay 24 8 W
+mksign ForkTest-Street-OneWay 32 8 E
+mksign ForkTest-Street-OneWay 8 16 N
+mksign ForkTest-Street-OneWay 16 16 N
+mksign ForkTest-Street-OneWay 24 16 S
+mksign ForkTest-Street-OneWay 32 16 S
+mksign ForkTest-Street-OneWay 8 24 W
+mksign ForkTest-Street-OneWay 16 24 W
+mksign ForkTest-Street-OneWay 24 24 E
+mksign ForkTest-Street-OneWay 32 24 E
+expect_signface 8 8 i0 -
+expect_signface 16 8 - i1
+expect_signface 24 8 i2 -
+expect_signface 32 8 - i3
+expect_signface 8 16 i0 -
+expect_signface 16 16 i0 -
+expect_signface 24 16 - i1
+expect_signface 32 16 - i1
+expect_signface 8 24 i2 -
+expect_signface 16 24 i2 -
+expect_signface 24 24 - i3
+expect_signface 32 24 - i3
+# RoundAbout: traffic from, to
+mksign ForkTest-Street-RoundAbout 8 8 N
+mksign ForkTest-Street-RoundAbout 16 8 S
+mksign ForkTest-Street-RoundAbout 24 8 W
+mksign ForkTest-Street-RoundAbout 32 8 E
+mksign ForkTest-Street-RoundAbout 8 16 N
+mksign ForkTest-Street-RoundAbout 16 16 N
+mksign ForkTest-Street-RoundAbout 24 16 S
+mksign ForkTest-Street-RoundAbout 32 16 S
+mksign ForkTest-Street-RoundAbout 8 24 W
+mksign ForkTest-Street-RoundAbout 16 24 W
+mksign ForkTest-Street-RoundAbout 24 24 E
+mksign ForkTest-Street-RoundAbout 32 24 E
+expect_signface 8 8 i0 -
+expect_signface 16 8 - i1
+expect_signface 24 8 i2 -
+expect_signface 32 8 - i3
+expect_signface 8 16 i0 -
+expect_signface 16 16 i0 -
+expect_signface 24 16 - i1
+expect_signface 32 16 - i1
+expect_signface 8 24 i2 -
+expect_signface 16 24 i2 -
+expect_signface 24 24 - i3
+expect_signface 32 24 - i3
+# NoEntry: traffic from, to
+mksign ForkTest-Street-NoEntry 8 8 N
+mksign ForkTest-Street-NoEntry 16 8 S
+mksign ForkTest-Street-NoEntry 24 8 W
+mksign ForkTest-Street-NoEntry 32 8 E
+mksign ForkTest-Street-NoEntry 8 16 N
+mksign ForkTest-Street-NoEntry 16 16 N
+mksign ForkTest-Street-NoEntry 24 16 S
+mksign ForkTest-Street-NoEntry 32 16 S
+mksign ForkTest-Street-NoEntry 8 24 W
+mksign ForkTest-Street-NoEntry 16 24 W
+mksign ForkTest-Street-NoEntry 24 24 E
+mksign ForkTest-Street-NoEntry 32 24 E
+expect_signface 8 8 - i0
+expect_signface 16 8 i1 -
+expect_signface 24 8 - i2
+expect_signface 32 8 i3 -
+expect_signface 8 16 i3 -
+expect_signface 16 16 - i2
+expect_signface 24 16 i3 -
+expect_signface 32 16 - i2
+expect_signface 8 24 i1 -
+expect_signface 16 24 - i0
+expect_signface 24 24 i1 -
+expect_signface 32 24 - i0
+# OneWay-NoEntry: traffic from, to
+mksign ForkTest-Street-OneWay-NoEntry 8 8 N
+mksign ForkTest-Street-OneWay-NoEntry 16 8 S
+mksign ForkTest-Street-OneWay-NoEntry 24 8 W
+mksign ForkTest-Street-OneWay-NoEntry 32 8 E
+mksign ForkTest-Street-OneWay-NoEntry 8 16 N
+mksign ForkTest-Street-OneWay-NoEntry 16 16 N
+mksign ForkTest-Street-OneWay-NoEntry 24 16 S
+mksign ForkTest-Street-OneWay-NoEntry 32 16 S
+mksign ForkTest-Street-OneWay-NoEntry 8 24 W
+mksign ForkTest-Street-OneWay-NoEntry 16 24 W
+mksign ForkTest-Street-OneWay-NoEntry 24 24 E
+mksign ForkTest-Street-OneWay-NoEntry 32 24 E
+expect_signface 8 8 p0 p4
+expect_signface 16 8 p5 p1
+expect_signface 24 8 p2 p6
+expect_signface 32 8 p7 p3
+expect_signface 8 16 p0 p7
+expect_signface 16 16 p0 p6
+expect_signface 24 16 p7 p1
+expect_signface 32 16 p6 p1
+expect_signface 8 24 p5 p2
+expect_signface 16 24 p2 p4
+expect_signface 24 24 p5 p3
+expect_signface 32 24 p3 p4
+# a dead end counts as a straight road; laid on round a corner the no entry sign turns
+track 44 10 44 8
+mksign ForkTest-Street-NoEntry 44 10 N
+expect_signface 44 10 - i0
+track 44 10 46 10
+expect_signface 44 10 - i2
+# save and load, then a quarter turn of the map: north becomes east
+save street_signs_facing.sve
+load street_signs_facing.sve
+expect_signface 8 8 p0 p4
+expect_signface 16 8 p5 p1
+expect_signface 24 8 p2 p6
+expect_signface 32 8 p7 p3
+expect_signface 8 16 p0 p7
+expect_signface 16 16 p0 p6
+expect_signface 24 16 p7 p1
+expect_signface 32 16 p6 p1
+expect_signface 8 24 p5 p2
+expect_signface 16 24 p2 p4
+expect_signface 24 24 p5 p3
+expect_signface 32 24 p3 p4
+rotate
+expect_signface 55 8 p7 p3
+expect_signface 55 16 p2 p6
+expect_signface 55 24 p0 p4
+expect_signface 55 32 p5 p1
+expect_signface 47 8 p5 p3
+expect_signface 47 16 p3 p4
+expect_signface 47 24 p5 p2
+expect_signface 47 32 p2 p4
+expect_signface 39 8 p0 p6
+expect_signface 39 16 p0 p7
+expect_signface 39 24 p6 p1
+expect_signface 39 32 p7 p1
+expect_signface 53 44 - i0

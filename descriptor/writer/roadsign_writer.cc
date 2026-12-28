@@ -62,7 +62,8 @@ void roadsign_writer_t::write_obj(FILE* fp, obj_node_t& parent, tabfileobj_t& ob
 			(obj.get_int("end_of_choose",      0) > 0 ? roadsign_desc_t::END_OF_CHOOSE_AREA    : roadsign_desc_t::NONE) |
 			(obj.get_int("station_boundary",   0) > 0 ? roadsign_desc_t::STATION_BOUNDARY      : roadsign_desc_t::NONE) |
 			(obj.get_int("is_platformdisplay", 0) > 0 ? roadsign_desc_t::PLATFORM_DISPLAY      : roadsign_desc_t::NONE) |
-			(obj.get_int("is_tracksign",       0) > 0 ? roadsign_desc_t::TRACK_SIGN            : roadsign_desc_t::NONE);
+			(obj.get_int("is_tracksign",       0) > 0 ? roadsign_desc_t::TRACK_SIGN            : roadsign_desc_t::NONE) |
+			(obj.get_int("faces_exit",         0) > 0 ? roadsign_desc_t::FACES_EXIT            : roadsign_desc_t::NONE);
 	}
 	// this causes unused entries to give a warning that they are ignored
 
@@ -107,6 +108,16 @@ void roadsign_writer_t::write_obj(FILE* fp, obj_node_t& parent, tabfileobj_t& ob
 	string c = string(obj.get("cursor")), i=string(obj.get("icon"));
 	cursorkeys.append(c);
 	cursorkeys.append(i);
+	// fork: one way and no entry on one tile, each sign alone (roadsign_desc_t::has_parts)
+	for(  int k=0;  k<8  &&  (flags & roadsign_desc_t::FACES_EXIT);  k++  ) {
+		char buf[40];
+		sprintf(buf, "part[%i]", k);
+		str = obj.get(buf);
+		if(  str.empty()  ) {
+			break;
+		}
+		cursorkeys.append(str);
+	}
 	if (!c.empty() || !i.empty()) {
 		cursorskin_writer_t::instance()->write_obj(fp, node, obj, cursorkeys);
 	}

@@ -207,6 +207,8 @@ Road:
 - `passing-standing-buses.md`: passing a bus standing at a stop, reservations from behind at choose signs.
 - `bus-layover.md`: layover tiles and bays, queueing at the gate, long buses over several tiles.
 - `stand-bays.md`: loading stands off the lane (`standbay` flag), roles of bays, Pelhřimov layout lessons.
+- `street-signs.md`: one way, no entry, roundabout signs face the driver who reads them, no entry also on bends (`faces_exit`,
+  `calc_street_sign_image`); never more than four pictures (older programs take the sign for a traffic light).
 - `roundabouts.md`: buses waiting for each other in a closed circle (a 3x3 rondel with a bus on each corner) move up:
   one goes first onto the free junction (`road_vehicle_t::waits_in_circle`); the Jižní Město lock, layout tests.
 

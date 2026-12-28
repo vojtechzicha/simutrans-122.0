@@ -15,6 +15,7 @@
 
 template<class T> class vector_tpl;
 class tool_selector_t;
+class grund_t;
 
 /**
  * road sign for traffic (one way minimum speed, traffic lights)
@@ -22,6 +23,9 @@ class tool_selector_t;
 class roadsign_t : public obj_t, public sync_steppable
 {
 protected:
+	/// fork: one-way signs on roads: each at its own end of the tile, a no entry sign turned to the way out (faces_exit)
+	void calc_street_sign_image(const grund_t *gr);
+
 	image_id image;
 	image_id foreground_image;
 

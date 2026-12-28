@@ -61,6 +61,7 @@ line per scenario, PASS or FAIL, the `FAIL`/`ERROR` lines of the failed ones, an
 | `coupling_meet` | The primary turns back where the joined train goes on, and the returning train comes in while the outgoing one still stands behind the primary (R10 at Hradec Králové, 2026-12-16): they couple there and leave on time. Fails before (never coupled there, 15 and 36 minutes late). |
 | `coupling_missed_loop` | A primary that left alone because no train was due does not make the next joining train leave at once in that old slot (2026-12-16). Fails before (46 minutes late). |
 | `coupling_remove_both` | Both trains of a coupled pair removed in one step (2026-12-28), also when the joined one led a pair before: both gone, no crash; only the joined one removed: the other runs on and couples again. Crashes before. |
+| `street_signs_facing` | One way, no entry, both and roundabout signs on 4 straight pieces and 8 bends (2026-12-28): the picture that faces the driver who reads it, behind or in front of the vehicles; a road laid on round a corner, save/load, the map turned. Uses `addons/`. Fails before (no entry a quarter off on bends). |
 | `layover_cluster` | Timetabled buses in a cluster of dead-end layover bays: every bus parks, no bay errors. |
 | `layover_side` | Layover tiles beside the lane with through buses driving past both ways. |
 | `layover_gate` | A bus queued at the only way into a layover takes the bay of a bus behind it (Praha-Uhříněves, 2026-11-02): every bus parks. Fails before the fix. |
@@ -227,7 +228,9 @@ are described in documentation/fork-features/, feature by feature; rebuild them 
   cars may leave its tile; then `SIGNCOUNT NAME N`),
   `streets` (each one-way street from junction to junction with its signs: O one way, N no entry, C both in one, R roundabout;
   small letters stand against the traffic; `wrong N`: arms at the far end that bring cars, who could enter against the traffic), `signbends` (these signs on straight tiles and bends),
-  `swapsign X Y Z OLD NEW` (exchanges a sign in place for one that does the same, refuses anything else).
+  `swapsign X Y Z OLD NEW` (exchanges a sign in place for one that does the same, refuses anything else),
+  `mksign NAME X Y DIR` (a one-way sign, the traffic comes from DIR; replaces the sign there), `expect_signface X Y BACK FRONT` (its pictures behind
+  and in front of the vehicles: `i0`-`i3` for traffic from N, S, W, E, `p0`-`p7` the parts of a combined sign, `-` none).
 - Through trains and extra services: `paxr X Y DX DY N` (passengers routed by the planner, unlike `pax`), in a line
   `changepoint` (the last stop added), `passes X Y` (after the last stop added), `extra` (the line); `expect_route X Y
   DX DY yes|no`, `expect_via X Y DX DY VX VY OP N` (waiting for D with next stop V), `expect_aboard NAME VX VY OP N`,
