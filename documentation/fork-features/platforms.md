@@ -11,7 +11,9 @@ list lines at stops. All four phases of the plan are in (cards, numbers, boards,
   (the owner has bus stands on goods buildings, e.g. underground UAN Florenc); stop poles that enable nothing
   themselves stay stands. A number on such a tile stays with the tile and moves to no other platform. On the
   owner's save (2026-11-22) that left out 8,615 of 66,448 platforms, 239 of them layover tiles with All off arrivals. `platforms_t::build` works them out with the lines that board there (passenger
-  lines with convoys; a loading entry, with the next stop after any further stands or tracks of the same stop: a bus boarding on two bays of one stop shows at both, an All off arrival stand only as arrival), grouped by the next stop where
+  lines with convoys; a loading entry, with the next stop after any further stands or tracks of the same stop: a bus boarding on two bays of one stop shows at both, an All off arrival stand only as arrival, and since
+  2026-12-29 also a stand whose line stops next at an All off or Terminal stand of the same stop, as nobody rides from it to
+  another stop: Praha, Kobylisy, 162/169 at L, then All off at D; 8 entries at 4 stops of the owner's map), grouped by the next stop where
   passengers may get off, with the departure board's line number and destination
   (`gui_departure_board_view_t::get_departure_texts`), arrivals ("arr.": lines that only let people off there, and since
   2026-11-29 every line whose trip ends there, also where it boards again: `trip_ends_at`, the departure from the stop

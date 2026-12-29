@@ -1222,7 +1222,8 @@ void platforms_t::add_lines(haltestelle_t *halt, vector_tpl<platform_t *> &list)
 			// a departure: it loads here and goes on to another stop where passengers may get off. Further stands or
 			// tracks of this stop on the way are skipped: a bus that boards at two bays of one stop (both loading)
 			// shows in full at both, with the next stop after them. An All off arrival stand does not load, so it
-			// stays an arrival.
+			// stays an arrival. So does a stand before one where everybody gets off (Praha, Kobylisy: the 162 stops
+			// at L, then All off at D): nobody rides from it to another stop.
 			uint8 next = n;
 			if(  e.loads()  ) {
 				uint8 at = i;
@@ -1233,6 +1234,9 @@ void platforms_t::add_lines(haltestelle_t *halt, vector_tpl<platform_t *> &list)
 					}
 					if(  haltestelle_t::get_halt( schedule->entries[j].pos, owner ) != self  ) {
 						next = j;
+						break;
+					}
+					if(  !schedule->entries[j].rides_through()  ) {
 						break;
 					}
 					at = j;
