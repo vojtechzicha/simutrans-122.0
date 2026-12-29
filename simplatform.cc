@@ -917,7 +917,7 @@ static void stops_ahead(const schedule_t *schedule, uint8 entry, const player_t 
  */
 static halthandle_t find_heading(const platform_t *p, const platform_group_t *g, halthandle_t self, vector_tpl<halthandle_t> &cache_halt, vector_tpl<double> &cache_weight)
 {
-	if(  !g->next.is_bound()  ||  g->members.empty()  ) {
+	if(  !g->next.is_bound()  ||  g->next == self  ||  g->members.empty()  ) {
 		return g->next;
 	}
 	const bool train = p->kind == platform_t::TRACK;
@@ -1185,6 +1185,19 @@ static void build_rows(haltestelle_t *halt, vector_tpl<platform_t *> &list)
 }
 
 
+// the number the vehicle shows on its way in to an entry: a board text set at the arrival entry is for the trips that
+// leave from there (Praha, Skalka: the 329 from Škvorec ends at the All off stand where 111 is set)
+static void get_arrival_number(cbuffer_t &number, cbuffer_t &category, const schedule_t *schedule, uint8 entry, linehandle_t line)
+{
+	board_names_t::get_line_number( number, line->get_name() );
+	if(  const char *t = schedule->get_board_text( entry, schedule_entry_t::BOARD_LINE, NULL, true )  ) {
+		number.clear();
+		number.append( t );
+	}
+	board_names_t::get_line_category( category, line->get_name() );
+}
+
+
 // the lines that board at each platform, grouped by next stop (plan 3)
 void platforms_t::add_lines(haltestelle_t *halt, vector_tpl<platform_t *> &list)
 {
@@ -1222,9 +1235,13 @@ void platforms_t::add_lines(haltestelle_t *halt, vector_tpl<platform_t *> &list)
 			// a departure: it loads here and goes on to another stop where passengers may get off. Further stands or
 			// tracks of this stop on the way are skipped: a bus that boards at two bays of one stop (both loading)
 			// shows in full at both, with the next stop after them. An All off arrival stand does not load, so it
-			// stays an arrival. So does a stand before one where everybody gets off (Praha, Kobylisy: the 162 stops
-			// at L, then All off at D): nobody rides from it to another stop.
+			// stays an arrival.
+			// A stand before one where everybody gets off leads to no other stop (Praha, Kobylisy: the 162 stops at L,
+			// then All off at D). The trip ends at D, so L shows the line with this stop as its destination ("162 >
+			// Kobylisy"; the owner, 2026-12-29), D the arrival; when D is the same platform or none (a layover) this
+			// one stays an arrival.
 			uint8 next = n;
+			bool to_last_stand = false;
 			if(  e.loads()  ) {
 				uint8 at = i;
 				for(  uint8 k = 1;  k < n;  k++  ) {
@@ -1237,6 +1254,11 @@ void platforms_t::add_lines(haltestelle_t *halt, vector_tpl<platform_t *> &list)
 						break;
 					}
 					if(  !schedule->entries[j].rides_through()  ) {
+						const sint32 last_stand = find_schedule_platform( list, schedule, j, line );
+						if(  last_stand >= 0  &&  last_stand != pi  ) {
+							to_last_stand = true;
+							next = j;
+						}
 						break;
 					}
 					at = j;
@@ -1246,7 +1268,7 @@ void platforms_t::add_lines(haltestelle_t *halt, vector_tpl<platform_t *> &list)
 			// arriving here: everybody aboard gets off when the trip ends here (a terminus where the line also boards
 			// again shows both), others only when it does not board here
 			if(  e.unloads()  &&  e.plans_arrival()  ) {
-				const bool trip_ends = trip_ends_at( schedule, i, owner, line, self );
+				const bool trip_ends = !to_last_stand  &&  trip_ends_at( schedule, i, owner, line, self );
 				if(  trip_ends  ||  !departure  ) {
 					arrives_t a;
 					a.line = line;
@@ -1259,7 +1281,13 @@ void platforms_t::add_lines(haltestelle_t *halt, vector_tpl<platform_t *> &list)
 			if(  departure  ) {
 				cbuffer_t number, category, destination;
 				halthandle_t dest;
-				if(  !gui_departure_board_view_t::get_departure_texts( schedule, i, owner, line, self, number, category, destination, dest )  ) {
+				if(  to_last_stand  ) {
+					// the number on the way in, as an arrival
+					get_arrival_number( number, category, schedule, i, line );
+					board_names_t::get_stop_name( destination, self->get_name(), train, train ? train_town : town );
+					dest = self;
+				}
+				else if(  !gui_departure_board_view_t::get_departure_texts( schedule, i, owner, line, self, number, category, destination, dest )  ) {
 					continue;
 				}
 				platform_member_t m;
@@ -1278,7 +1306,7 @@ void platforms_t::add_lines(haltestelle_t *halt, vector_tpl<platform_t *> &list)
 				}
 				tstrncpy( m.destination, destination, lengthof(m.destination) );
 				m.dest_halt = dest;
-				m.starts = trip_starts_at( schedule, i, owner, line, self );
+				m.starts = !to_last_stand  &&  trip_starts_at( schedule, i, owner, line, self );
 				const halthandle_t next_halt = haltestelle_t::get_halt( schedule->entries[next].pos, owner );
 				cbuffer_t next_name;
 				board_names_t::get_stop_name( next_name, next_halt->get_name(), train, train ? train_town : town );
@@ -1287,6 +1315,9 @@ void platforms_t::add_lines(haltestelle_t *halt, vector_tpl<platform_t *> &list)
 				split_member( m, parts );
 				FOR( vector_tpl<platform_member_t>, const &part, parts ) {
 					add_member( list[pi], next_halt, next_name, out, part );
+				}
+				if(  to_last_stand  ) {
+					continue;
 				}
 				departs_t d;
 				d.line = line;
@@ -1308,15 +1339,8 @@ void platforms_t::add_lines(haltestelle_t *halt, vector_tpl<platform_t *> &list)
 			continue;
 		}
 		const schedule_t *schedule = a.line->get_schedule();
-		cbuffer_t number, category, destination;
-		board_names_t::get_line_number( number, a.line->get_name() );
-		// the number the vehicle shows on its way in: a board text set at the arrival entry is for the trips that
-		// leave from there (Praha, Skalka: the 329 from Škvorec ends at the All off stand where 111 is set)
-		if(  const char *t = schedule->get_board_text( a.entry, schedule_entry_t::BOARD_LINE, NULL, true )  ) {
-			number.clear();
-			number.append( t );
-		}
-		board_names_t::get_line_category( category, a.line->get_name() );
+		cbuffer_t number, category;
+		get_arrival_number( number, category, schedule, a.entry, a.line );
 		platform_member_t m;
 		m.line = a.line;
 		m.entry = a.entry;
@@ -1361,7 +1385,8 @@ void platforms_t::add_lines(haltestelle_t *halt, vector_tpl<platform_t *> &list)
 			p->groups[b] = g;
 		}
 		FOR( vector_tpl<platform_group_t *>, g, p->groups ) {
-			g->name_shown = p->groups.get_count() > 1;
+			// lines that only go on to their last stand here: always named, else they would seem to leave for another stop
+			g->name_shown = p->groups.get_count() > 1  ||  g->next == self;
 			for(  uint32 k = 0;  k < g->members.get_count()  &&  !g->name_shown;  k++  ) {
 				FOR( vector_tpl<departs_t>, const &d, departs ) {
 					if(  d.line == g->members[k].line  &&  (uint32)d.platform != pi  &&  d.next != g->next  ) {

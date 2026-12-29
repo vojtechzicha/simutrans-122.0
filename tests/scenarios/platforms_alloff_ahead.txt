@@ -1,14 +1,16 @@
-# Platforms: a stand after which the next stop of the line is an All off (or Terminal) stand of the same stop is only
-# an arrival: whoever boarded there would be put off at the next stand. The owner's report 2026-12-29, Praha,
-# Kobylisy: the 162/169 stops at stand L (Regular), then All off at D, waits aside and starts again from F; the card of
-# L showed it as a departure with the number of the trip that ends and the destination of the next one
-# ("162 Sídliště Čimice", "169 Dolní Chabry", both wrong). 8 such entries at 4 stops of the owner's map.
+# Platforms: a stand after which the next stop of the line is an All off (or Terminal) stand of the same stop leads to
+# no other stop: its card gives the line with this stop as the destination, the last stand has the arrival. The owner's
+# report 2026-12-29, Praha, Kobylisy: the 162/169 stops at stand L (Regular), then All off at D, waits aside and starts
+# again from F; the card of L gave the number of the trip that ends with the destination of the next one ("162 Sídliště
+# Čimice", "169 Dolní Chabry", both wrong). He wants "162 169 > Kobylisy" there. 8 such entries at 4 stops of his map.
 # Layout tests/layouts/platforms.inc; Street gets a second tile at 21,40.
 # Lines: AO West > Street 20,40 > Street 21,40 (All off) > Bay (Hold, the waiting place) > Street 21,40 (boards) >
 # South, the shape at Kobylisy; TE with one Terminal entry at Street 21,40 instead of the three; RR West > Street 20,40 >
 # Street 21,40 > South, both Regular: this one boards at both stands and shows at both, as before.
-# Expect: at Street 20,40 eastbound only RR leaves, AO and TE are arrivals; at Street 21,40 RR and TE leave eastbound
-# and AO westbound (it comes back from the bay). The build before the fix shows AO and TE as departures from 20,40 too.
+# Expect: at Street 20,40 eastbound RR leaves for South, AO and TE go to Street (always named) and are no arrivals there;
+# at Street 21,40 RR and TE leave eastbound and AO westbound (it comes back from the bay), AO arrives. ONE stops at the one
+# stand South twice, Regular then All off: only an arrival, no "South > South". The build before 6802cea shows AO and TE
+# as departures from 20,40 to South, 6802cea itself as arrivals.
 include ../layouts/platforms.inc
 station CZR-Stops-ODIS_Bus-Empty-L 21 40
 vehicles CZ-ODIS-SOR_BN95-Green
@@ -32,17 +34,25 @@ stop 20 40 0 0 R
 stop 21 40 0 0 R
 stop 25 46 0 0 R
 endline
+busline [ONE]
+stop 10 43 0 0 R
+stop 25 46 0 0 R
+stop 25 46 0 0 A
+endline
 convoy 11 38 [AO] 1
 convoy 11 38 [TE] 1
 convoy 11 38 [RR] 1
+convoy 11 38 [ONE] 1
 
 run 90 0
 platforms 20 40
 platforms 21 40
-expect_card 20 40 E dest RR (West)|arr:AO TE
+expect_card 20 40 E dest AO TE (Street)>Street|RR (West)>South
 expect_card 21 40 E dest RR TE (West)|arr:AO
-expect_card 20 40 E RR|arr:AO TE
+expect_card 20 40 E AO TE>Street|RR>South
 expect_card 21 40 E TE (West) RR|arr:AO
-expect_lines 20 40 E RR>South|arr:AO,TE
+expect_lines 20 40 E AO,TE>Street|RR>South
 expect_lines 21 40 E RR,TE>South|arr:AO
 expect_lines 21 40 W AO>South
+platforms 25 46
+expect_card 25 46 E AO RR TE|arr:ONE
