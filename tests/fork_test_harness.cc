@@ -902,6 +902,20 @@ static void cmd_lineedit(const char *linename, const char *op, int idx, int a1, 
 		// a timetable on an entry of a loaded line (0: none)
 		s->entries[idx].departure_interval = a1;
 		s->entries[idx].departure_offset = a2;
+		s->entries[idx].set_extra_offsets( NULL, 0 );
+	}
+	else if(  !strcmp(op, "type")  &&  z  ) {
+		// type IDX 0 0 TYPE: the stop type (R, T, A, L, U, H), also within linebegin / linecommit
+		s->entries[idx].stop_type = stop_type_of( z );
+	}
+	else if(  !strcmp(op, "offsets")  &&  z  ) {
+		// offsets IDX INTERVAL OFFSET ALSO[,ALSO...]: a timetable with "Also at" times
+		uint16 also[schedule_entry_t::MAX_EXTRA_OFFSETS];
+		uint8 n = 0;
+		for(  const char *t = z;  t  &&  *t  &&  n<schedule_entry_t::MAX_EXTRA_OFFSETS;  t = strchr( t, ',' ) ? strchr( t, ',' )+1 : NULL  ) also[n++] = atoi( t );
+		s->entries[idx].departure_interval = a1;
+		s->entries[idx].departure_offset = a2;
+		s->entries[idx].set_extra_offsets( also, n );
 	}
 	else if(  !strcmp(op, "window")  ) {
 		// "Leave up to": a slot stays open that many minutes
@@ -918,6 +932,25 @@ static void cmd_lineedit(const char *linename, const char *op, int idx, int a1, 
 		line->set_schedule( s );
 		line->get_owner()->simlinemgmt.update_line( line );
 	}
+}
+
+// copyline LINE NEW: a new line with a copy of that line's schedule, no trains (as "Copy" in the line window)
+static void cmd_copyline(const char *from, const char *to)
+{
+	if(  lines.find(from)==lines.end()  ) {
+		logf("ERROR no line %s\n", from);
+		failures++;
+		return;
+	}
+	const linehandle_t src = lines[from];
+	schedule_t *s = src->get_schedule()->copy();
+	s->set_current_stop( 0 );
+	s->finish_editing();
+	linehandle_t l = src->get_owner()->simlinemgmt.create_line( src->get_linetype(), src->get_owner(), s );
+	l->set_name( to );
+	lines[to] = l;
+	delete s;
+	logf("copyline %s -> %s id %d, %d entries\n", from, to, (int)l.get_id(), (int)l->get_schedule()->get_count());
 }
 
 // linebegin LINE / linecommit LINE: several lineedits applied as one change
@@ -1030,6 +1063,7 @@ struct watch_t {
 static bool log_wait = false;
 static bool log_events = true;
 static bool log_stops = false;
+static bool log_traffic = false;   // traffic on: a line per arrival (ARR), departure (DEP), coupling (CPL) and parting (PRT) of every convoy, with its id and line
 static std::vector<int> stop_lines; // only these lines in the STOP log (empty: all)
 static std::string watch_filter;
 static bool watched(convoihandle_t c) { return watch_filter.empty()  ||  strstr(c->get_name(), watch_filter.c_str())!=NULL; }
@@ -1151,6 +1185,19 @@ static void check(bool verbose)
 		if(  (st==convoi_t::COUPLED  ||  st==convoi_t::UNCOUPLING)  !=  (w.last_state==convoi_t::COUPLED  ||  w.last_state==convoi_t::UNCOUPLING)  ||  (st!=w.last_state  &&  (st==convoi_t::COUPLED  ||  st==convoi_t::UNCOUPLING))  ) {
 			if(  st==convoi_t::COUPLED  ) w.couplings++;
 			if(  log_events  ) logf("  [%lld] STATE %s %s -> %s at %s\n", (long long)now, cnv->get_name(), state_name(w.last_state), state_name(st), cnv->get_vehicle_count() ? cnv->front()->get_pos().get_str() : "-");
+		}
+		if(  log_traffic  &&  cnv->get_schedule()  &&  cnv->get_schedule()->get_count()>0  ) {
+			static std::map<uint16, std::pair<int, koord3d> > was;   // entry, last station tile
+			const bool joined = st==convoi_t::COUPLED;
+			const convoihandle_t head = joined ? cnv->get_coupled_convoi() : cnv;
+			const koord3d at = head.is_bound()  &&  head->get_vehicle_count() ? head->front()->get_pos() : cnv->front()->get_pos();
+			const int entry = cnv->get_schedule()->get_current_stop();
+			const int line = cnv->get_line().is_bound() ? (int)cnv->get_line().get_id() : -1;
+			const bool before = was.count( cnv.get_id() )!=0;
+			if(  joined  !=  (w.last_state==convoi_t::COUPLED)  ) logf("%s %lld id %d line %d entry %d at %s with %d\n", joined ? "CPL" : "PRT", (long long)now, (int)cnv.get_id(), line, entry, at.get_str(), joined  &&  head.is_bound() ? (int)head.get_id() : -1);
+			if(  !joined  &&  st==convoi_t::LOADING  &&  w.last_state!=convoi_t::LOADING  &&  w.last_state!=convoi_t::COUPLED  ) logf("ARR %lld id %d line %d entry %d at %s\n", (long long)now, (int)cnv.get_id(), line, entry, at.get_str());
+			if(  before  &&  was[cnv.get_id()].first!=entry  ) logf("DEP %lld id %d line %d entry %d at %s delay %d%s\n", (long long)now, (int)cnv.get_id(), line, was[cnv.get_id()].first, was[cnv.get_id()].second.get_str(), (int)cnv->get_departure_delay(), joined ? " joined" : "");
+			was[cnv.get_id()] = std::make_pair( entry, at );
 		}
 		w.last_state = st;
 		if(  st==convoi_t::COUPLED  ||  st==convoi_t::UNCOUPLING  ) {
@@ -5373,6 +5420,8 @@ static void run_command(std::vector<char *> &a)
 	}
 	else if(  c=="loads"  ) cmd_loads( S(1) );
 	else if(  c=="lineedit"  ) cmd_lineedit( S(1), S(2), I(3), I(4), I(5), a.size()>6 ? S(6) : NULL );
+	else if(  c=="copyline"  ) cmd_copyline( S(1), S(2) );
+	else if(  c=="traffic"  ) log_traffic = S(1) && !strcmp(S(1), "on");
 	else if(  c=="linebegin"  ) cmd_linebegin( S(1) );
 	else if(  c=="linecommit"  ) cmd_linecommit( S(1) );
 	else if(  c=="desync"  ) cmd_desync( S(1), I(2) );

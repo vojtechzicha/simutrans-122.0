@@ -128,6 +128,9 @@ Running and looking:
 - `events on|off`, `stops on`, `waits on` (log every wait text change), `baywatch on` (bus bays: a line per
   change with the bay's tiles and, parked, where the vehicles stand; two buses in one bay, or a long bus with a
   section off its bay, is an error)
+- `traffic on` logs every convoy's arrivals (`ARR`), departures (`DEP`, with the delay, `joined` for the rear train of a pair), couplings (`CPL`) and
+  partings (`PRT`) as `KIND minute id N line N entry N at x,y,z`, to compare two runs on a real save. The minute is the one of the check after it, so
+  up to 1 more than the slot; two games writing to one work dir mix their logs.
 - `view X Y` centres the view on a tile; a `save` keeps it, so the save opens there in the game window
 - `layovers X0 Y0 X1 Y1` lists the bus layover tiles in the box (kind, layout, road directions, stop, a bus parked)
 - `diag NAME|ID` state, section, claim, schedule and route with reservations; `tiles X0 Y0 X1 Y1`,
@@ -135,7 +138,7 @@ Running and looking:
 - `save NAME`, `load NAME`, `lineedit`, `stoptype`, `retarget`, `delcnv`, `todepot`, `gotoentry NAME IDX` (the convoy goes to that schedule entry now), `intodepot NAME [start]` (into its home depot from wherever it stands, e.g. a train left on a road tile; `start` starts it again on its schedule), `rotate`, `remove`,
   `pax`, `loads`, `snap` (screenshot), `hoverscan` (platform cards under the mouse must not blink) and more: see `run_command` in `fork_test_harness.cc`. On a loaded game,
   `useline ID NAME` names a line for them, `freshline NAME` makes a line count as just made (as the line tool does: first trains wait for whole slots), and `lineedit NAME interval IDX MINUTES OFFSET` sets an entry's
-  timetable (0: none) and `lineedit NAME couple IDX WAIT 0 LINE` its "Couple with" (WAIT 0: none), `window IDX MINUTES` its "Leave up to"; `lineedit NAME insert IDX X Y [Z]` takes Z for a stop above or below the ground (an elevated station). A convoy is named
+  timetable (0: none) and `lineedit NAME couple IDX WAIT 0 LINE` its "Couple with" (WAIT 0: none), `window IDX MINUTES` its "Leave up to", `offsets IDX INTERVAL OFFSET ALSO[,ALSO...]` a timetable with "Also at" times, `type IDX 0 0 R|T|A|L|U|H` its stop type; `copyline NAME NEW` makes a new line without trains from its schedule; `lineedit NAME insert IDX X Y [Z]` takes Z for a stop above or below the ground (an elevated station). A convoy is named
   by part of its name (one word: arguments split at spaces) or as `id:ID`; `#` starts a comment anywhere
 - Walking links (`documentation/fork-features/walking-links.md`): `walklink X1 Y1 X2 Y2 COST|block|remove`, `walkdist N`,
   `split X Y [X Y]...` (Split off), `paxroute`/`expect_paxroute SX SY DX DY [ok BOARD>NEXT|walk|none]` (a new passenger
