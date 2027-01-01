@@ -1,0 +1,14 @@
+# The closest zoom, 3/1 (1 January 2027): hills of several heights drawn from normal zoom to 3/1 leave no holes
+# between the tiles, although the enlarged pictures have their corners rounded.
+newworld 128 128
+freeplay
+raise 50 50 70 70
+raise 54 54 66 66
+raise 58 58 62 62
+raise 64 74 64 74
+raise 74 64 74 64
+raise 76 64 76 66
+heights 48 48 78 78
+expect_nozoomgaps 60 60
+expect_nozoomgaps 64 68
+expect_nozoomgaps 68 64

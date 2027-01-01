@@ -2008,6 +2008,14 @@ static void cmd_run_until_aspect(int x, int y, int state, int maxmin)
 	failures++;
 }
 
+// zoom levels as the scenarios number them: 0 is 2/1, 3 normal, 9 is 1/8, and -1 is 3/1, which was added later
+static void set_zoom(int z)
+{
+	extern void set_zoom_factor(int z);
+	set_zoom_factor( z + 1 );
+	W->get_viewport()->metrics_updated();
+}
+
 // double_picture: two images registered as from a pak, a green 8x8 square at 60,60 with and without a picture at double size
 // (16x16, left half red, right half blue, with a see-through row on top), drawn at every zoom. Zoomed in the one that has it
 // must show red and blue and no green at the same place and size, at normal zoom and zoomed out green alone as the other.
@@ -2034,9 +2042,8 @@ static image_t *square_image(int x, int y, int size, PIXVAL left, PIXVAL right, 
 
 static void cmd_double_picture()
 {
-	extern void set_zoom_factor(int z);
-	static const char *const zoom_name[] = { "2/1", "3/2", "4/3", "1/1", "3/4", "5/8", "1/2", "3/8", "1/4", "1/8" };
-	static const int num[] = { 2, 3, 4, 1, 3, 5, 1, 3, 1, 1 }, den[] = { 1, 2, 3, 1, 4, 8, 2, 8, 4, 8 };
+	static const char *const zoom_name[] = { "3/1", "2/1", "3/2", "4/3", "1/1", "3/4", "5/8", "1/2", "3/8", "1/4", "1/8" };
+	static const int num[] = { 3, 2, 3, 4, 1, 3, 5, 1, 3, 1, 1 }, den[] = { 1, 1, 2, 3, 1, 4, 8, 2, 8, 4, 8 };
 	const PIXVAL green = 0x1F << 5, red = 0x1F << 10, blue = 0x1F;
 	image_t *plain = square_image( 60, 60, 8, green, green, false );
 	image_t *sharp = square_image( 60, 60, 8, green, green, false );
@@ -2046,8 +2053,8 @@ static void cmd_double_picture()
 	register_image_double( sharp->get_id(), twice );
 	const int n = 288;
 	PIXVAL *buffer = (PIXVAL *)malloc( n * n * sizeof(PIXVAL) );
-	for(  int z = 0;  z < 10;  z++  ) {
-		set_zoom_factor( z );
+	for(  int z = 0;  z < 11;  z++  ) {
+		set_zoom( z - 1 );
 		const int zoomed_in = num[z] > den[z];
 		for(  int k = 0;  k < 2;  k++  ) {
 			memset( buffer, 0, n * n * sizeof(PIXVAL) );
@@ -2067,7 +2074,8 @@ static void cmd_double_picture()
 			}
 			const int at = 60 * num[z] / den[z], size = 8 * num[z] / den[z];
 			// inside the outermost pixels the black ground must not shine through
-			for(  int y = y0 + 1;  y < y1;  y++  ) {
+			// (at 3/1 the see-through row of the picture at double size is one and a half pixels high)
+			for(  int y = y0 + (z == 0 ? 2 : 1);  y < y1;  y++  ) {
 				for(  int x = x0 + 1;  x < x1;  x++  ) {
 					const PIXVAL p = buffer[y * n + x];
 					if(  (p >> 11) + ((p >> 6) & 0x1F) + (p & 0x1F) < 29  ) {
@@ -2086,13 +2094,48 @@ static void cmd_double_picture()
 		}
 	}
 	free( buffer );
-	set_zoom_factor( 3 );
+	set_zoom( 3 );
+}
+
+// expect_nozoomgaps X Y: the view on that tile at each zoom from normal to 3/1, drawn over a screen filled with a colour
+// that no picture has; none of it may be left between the tiles
+static void cmd_expect_nozoomgaps(int x, int y)
+{
+	const int w = display_get_width(), h = display_get_height();
+	const PIXVAL mark = 0xF81F;
+	PIXVAL *buffer = (PIXVAL *)malloc( w * h * sizeof(PIXVAL) );
+	grund_t *gr = W->lookup_kartenboden(koord(x, y));
+	for(  int z = 3;  z >= -1;  z--  ) {
+		set_zoom( z );
+		W->get_viewport()->change_world_position( gr->get_pos() );
+		W->get_view()->display( true );
+		for(  int i = 0;  i < w * h;  i++  ) {
+			buffer[i] = mark;
+		}
+		display_begin_offscreen( buffer, w, h );
+		W->get_view()->display( true );
+		display_end_offscreen();
+		// without the menu above and the status bar below
+		int left = 0, first = -1;
+		for(  int i = w * 100;  i < w * (h - 60);  i++  ) {
+			if(  buffer[i] == mark  ) {
+				left++;
+				if(  first < 0  ) first = i;
+			}
+		}
+		logf( "  zoom %d, tiles %d wide: %d pixels not drawn\n", z, get_tile_raster_width(), left );
+		if(  left  ) {
+			logf( "FAIL expect_nozoomgaps %d,%d zoom %d: %d pixels not drawn, the first at %d,%d\n", x, y, z, left, first % w, first / w );
+			failures++;
+		}
+	}
+	free( buffer );
+	set_zoom( 3 );
 }
 
 static void cmd_snap(int x, int y, int z, const char *file)
 {
-	extern void set_zoom_factor(int z);
-	set_zoom_factor( z );
+	set_zoom( z );
 	grund_t *gr = W->lookup_kartenboden(koord(x, y));
 	W->get_viewport()->change_world_position( gr ? gr->get_pos() : koord3d(x, y, 0) );
 	W->get_view()->display( true );
@@ -2107,8 +2150,7 @@ static void cmd_snap(int x, int y, int z, const char *file)
 // between frames with the mouse still.
 static void cmd_hoverscan(int x, int y, int z)
 {
-	extern void set_zoom_factor(int z);
-	set_zoom_factor( z );
+	set_zoom( z );
 	grund_t *gr = W->lookup_kartenboden( koord(x, y) );
 	W->get_viewport()->change_world_position( gr ? gr->get_pos() : koord3d(x, y, 0) );
 	sys_event.mx = sys_event.my = -100;
@@ -3713,9 +3755,8 @@ static uint16 region_arg(const char *name);
 // region with that tool selected, the mouse on HX,HY; screenshot of the whole display
 static void cmd_regionsnap(int x, int y, int z, const char *region, const char *mode, int hx, int hy, const char *file)
 {
-	extern void set_zoom_factor(int z);
 	destroy_all_win( true );
-	set_zoom_factor( z );
+	set_zoom( z );
 	grund_t *gr = W->lookup_kartenboden( koord(x, y) );
 	W->get_viewport()->change_world_position( gr ? gr->get_pos() : koord3d(x, y, 0) );
 	regions_frame_t *f = new regions_frame_t();
@@ -5330,6 +5371,8 @@ static void run_command(std::vector<char *> &a)
 		for(  int y=I(2);  y<=I(4);  y++  ) { for(  int x=I(1);  x<=I(3);  x++  ) { grund_t *gr = W->lookup_kartenboden(koord(x, y)); logf("%c", gr->get_grund_hang() ? '/' : '0'+gr->get_hoehe()%10); } logf("\n"); }
 	}
 	else if(  c=="double_picture"  ) cmd_double_picture();
+	else if(  c=="freeplay"  ) W->get_settings().set_freeplay( true );   // building costs need no money
+	else if(  c=="expect_nozoomgaps"  ) cmd_expect_nozoomgaps( I(1), I(2) );
 	else if(  c=="night"  ) { env_t::night_shift = false; env_t::daynight_level = I(1); }   // night 0..8: how dark the pictures are
 	else if(  c=="snap"  ) cmd_snap( I(1), I(2), I(3), S(4) );
 	else if(  c=="hoverscan"  ) cmd_hoverscan( I(1), I(2), I(3) );

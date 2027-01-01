@@ -706,11 +706,12 @@ signed short current_tile_raster_width = 0;
 /*
  * Zoom factor
  */
-#define MAX_ZOOM_FACTOR (9)
-#define ZOOM_NEUTRAL (3)
+#define MAX_ZOOM_FACTOR (10)
+#define ZOOM_NEUTRAL (4)
+#define ZOOM_DOUBLE (1) // fork: 3/1 was added in front of it
 static uint32 zoom_factor = ZOOM_NEUTRAL;
-static sint32 zoom_num[MAX_ZOOM_FACTOR+1] = { 2, 3, 4, 1, 3, 5, 1, 3, 1, 1 };
-static sint32 zoom_den[MAX_ZOOM_FACTOR+1] = { 1, 2, 3, 1, 4, 8, 2, 8, 4, 8 };
+static sint32 zoom_num[MAX_ZOOM_FACTOR+1] = { 3, 2, 3, 4, 1, 3, 5, 1, 3, 1, 1 };
+static sint32 zoom_den[MAX_ZOOM_FACTOR+1] = { 1, 1, 2, 3, 1, 4, 8, 2, 8, 4, 8 };
 
 /*
  * Gets a colour index and returns RGB888
@@ -1650,6 +1651,25 @@ static void rezoom_img(const image_id n)
 			dest = rezoom_baseimage2[n % env_t::num_threads];
 			switch(  zoom_den[zoom_factor]  ) {
 				case 1: {
+					if(  zoom_num[zoom_factor] == 3  ) {
+						// fork: every pixel becomes 3x3, the corners of outlines are rounded by the rule used at 2/1
+						uint8 *const base = rezoom_baseimage[n % env_t::num_threads] + baseoff;
+						for(  sint32 y = 0;  y < newzoomheight;  y++  ) {
+							const sint32 yn = y/3 + y%3 - 1; // row of the neighbour next to this third of the pixel
+							for(  sint32 x = 0;  x < newzoomwidth;  x++  ) {
+								const sint32 xn = x/3 + x%3 - 1;
+								uint8 *p = base + ((y/3) * basewidth + x/3) * 4;
+								if(  x%3 == 1  ||  y%3 == 1  ||  xn < 0  ||  xn >= orgzoomwidth  ||  yn < 0  ||  yn >= orgzoomheight  ) {
+									*dest++ = compress_pixel_transparent( p );
+								}
+								else {
+									const sint32 dx = (xn - x/3) * 4, dy = (yn - y/3) * basewidth * 4;
+									*dest++ = zoomin_pixel( p, p + dy, p + dx, p + dy + dx );
+								}
+							}
+						}
+						break;
+					}
 					assert(zoom_num[zoom_factor]==2);
 
 					// first half row - just copy values, do not fiddle with neighbor colors
@@ -1992,7 +2012,7 @@ void display_fit_img_to_width( const image_id n, sint16 new_w )
 {
 	if(  n < anz_images  &&  images[n].base_h > 0  &&  images[n].w != new_w  ) {
 		int old_zoom_factor = zoom_factor;
-		for(  int i=0;  i<=MAX_ZOOM_FACTOR;  i++  ) {
+		for(  int i=ZOOM_DOUBLE;  i<=MAX_ZOOM_FACTOR;  i++  ) {
 			int zoom_w = (images[n].base_w * zoom_num[i]) / zoom_den[i];
 			if(  zoom_w <= new_w  ) {
 				uint8 old_zoom_flag = images[n].recode_flags & FLAG_ZOOMABLE;
