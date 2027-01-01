@@ -209,6 +209,16 @@ is the blocked one), so an `LT` that looks right is right; its art keeps the sig
   and `throat_stop_claim` (each fails with its rule taken out). On a copy of the owner's save of 21 Dec (lock undone first):
   in 2.5 game hours both northbound S31 calls took their section and a Luštěnice track at the `P` 2966,1749 and left
   Čachovice in the same minutes as on the old build; 6 game hours ran no slower (319 s against 324 s).
+- Track ahead rebuilt (no save change, 2027-01-01): a `P` (and a signal acting as one) first checks that the train's route
+  still has track on every tile, each joined to the next (`is_route_connected`). If not, the train gets a new route there
+  (`suche_neue_route`; still driving, it comes to the signal first). Before, a tile without track counted as a line that is
+  not free (`SECTION_WAIT_LINE`), so the train waited for good, and the trains that let the longest waiter go first waited
+  for it. At other signals a train drives up to the gap and is routed again there. Němčice nad Hanou: the throat east of it
+  was rebuilt (`LT` 5132,3114 moved to 5133,3113) while R 1121 was on its way; R 1122 beside it and Os 23822 at Kojetín
+  showed "Letting a train from Vyškov na Moravě through" with the line empty. Scenario `rebuilt_track`.
+- An `LT` is needed at both ends of a single track. A `P` from which the way meets no `LT` of its own station is an ordinary
+  exit signal: the train claims no track at the far station and can stand outside it while every track there holds a train
+  waiting for the line (Brno to Chrlice, 2027-01-01: no `LT` at the Brno end).
 - Lock warning: a train waiting 30 minutes for a track (`check_section_lock`) checks the same way
   whether the stations are really locked and posts one message naming them ("Trains are locked
   up at ..."). What still locks: more trains than a group of stations can hold, e.g. trains coming

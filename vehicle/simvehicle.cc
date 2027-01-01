@@ -5005,10 +5005,49 @@ koord3d rail_vehicle_t::get_leave_boundary_after_stop(const route_t *route)
 }
 
 
+bool rail_vehicle_t::is_route_connected(const route_t *route, uint16 from) const
+{
+	for(  uint32 i=from;  i<route->get_count();  i++  ) {
+		grund_t const* const gr = welt->lookup( route->at(i) );
+		weg_t const* const way = gr ? gr->get_weg( get_waytype() ) : NULL;
+		if(  way==NULL  ) {
+			return false;
+		}
+		const ribi_t::ribi ribi = way->get_ribi_unmasked();
+		if(  i>from  &&  (ribi & ribi_type( route->at(i), route->at(i-1) ))!=ribi_type( route->at(i), route->at(i-1) )  ) {
+			return false;
+		}
+		if(  i+1<route->get_count()  &&  (ribi & ribi_type( route->at(i), route->at(i+1) ))!=ribi_type( route->at(i), route->at(i+1) )  ) {
+			return false;
+		}
+	}
+	return true;
+}
+
+
 bool rail_vehicle_t::is_platform_signal_clear(signal_t *sig, uint16 next_block, sint32 &restart_speed)
 {
 	route_t *route = cnv->access_route();
 	uint16 next_signal, next_crossing;
+
+	// fork: the track ahead was rebuilt since the route was made (Němčice nad Hanou, 2027-01-01): a new route.
+	// The checks below count a tile without track as a line that is not free, so the train waited here for
+	// good and the trains that let the longest waiter go first waited for it. At other signals a train drives
+	// up to the gap and gets its new route there.
+	if(  !is_route_connected( route, next_block )  ) {
+		if(  !cnv->is_waiting()  ) {
+			// a route search needs a step: come to the signal first
+			restart_speed = -1;
+			return false;
+		}
+		dbg->message( "rail_vehicle_t::is_platform_signal_clear()", "%s at %s: the track ahead was rebuilt, new route", cnv->get_name(), get_pos().get_str() );
+		cnv->release_claim( true );
+		cnv->clear_section();
+		sig->set_state( roadsign_t::rot );
+		cnv->suche_neue_route();
+		restart_speed = 0;
+		return false;
+	}
 
 	// a train at a platform signal is in no single-track section (set again below when it enters one)
 	cnv->clear_section();

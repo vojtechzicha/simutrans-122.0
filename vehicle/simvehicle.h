@@ -839,6 +839,8 @@ private:
 	// if it is the first stop point from here on (no switch, crossing, depot or other halt before it);
 	// else INVALID_INDEX. The train waits for it at its stop position (convoi_t::platform_hold)
 	uint32 get_platform_exit_signal(uint32 here) const;
+	// fork: track on every tile of the route from index from on, each joined to the next (false: rebuilt since)
+	bool is_route_connected(const route_t *route, uint16 from) const;
 	bool is_station_boundary_clear(uint16 next_block, sint32 &restart_speed);
 	bool is_block_post_clear(signal_t *sig, uint16 next_block, sint32 &restart_speed);
 

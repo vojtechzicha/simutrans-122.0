@@ -1,0 +1,54 @@
+# The track ahead rebuilt under a train's route (Němčice nad Hanou, R 1121, 2027-01-01): the single track between two
+# stations gets a new piece and the old one is removed while a train is on its way to the platform signal before it.
+# Its route still ran over the removed tiles; the signal took a tile without track for a line that is not free, so the
+# train waited there for good ("Waiting for the single track"), and the trains that let the longest waiter go first
+# ("Letting a train from Vyškov through") with it. Now it gets a new route at the signal.
+# R passes C (tests/layouts/throat_stop.inc) and comes to its P after the change; then the same with a second train, S,
+# on that line, the old track put back and removed again at other moments of the hour.
+# Expect: both keep running (before: R stands at C for good from minute 73).
+include ../layouts/throat_stop.inc
+waits on
+stops on
+line R
+stop 16 21 0 0 R
+timetable 60 4
+stop 80 21 0 0 R
+timetable 60 30
+endline
+line S
+stop 80 20 0 0 R
+timetable 60 10
+stop 50 21 0 0 R
+endline
+convoy 6 20 R 1
+run 65 0
+# R has just left W, its way through C and on to E is laid
+track 60 20 60 21
+track 60 21 64 21
+track 64 21 64 20
+remove 61 20
+remove 62 20
+remove 63 20
+run 55 0
+expect R stops >= 4
+convoy 90 20 S 1
+run 120 0
+expect R stops >= 8
+expect S stops >= 3
+# and back to the straight track, twice, at other moments of the hour
+track 60 20 64 20
+remove 61 21
+remove 62 21
+remove 63 21
+run 97 0
+track 60 20 60 21
+track 60 21 64 21
+track 64 21 64 20
+remove 61 20
+remove 62 20
+remove 63 20
+run 180 0
+summary
+expect R stops >= 16
+expect S stops >= 10
+expect * sectionwait <= 60
