@@ -835,7 +835,16 @@ DBG_MESSAGE("convoi_t::finish_rd()","state=%s, next_stop_index=%d", state_names[
 							// with long vehicles on diagonals, vehicles need not to be on consecutive tiles
 							// do some guessing here
 							uint32 dist = koord_distance(drive_pos, v->get_pos());
-							if (dist>1) {
+							const uint32 front_index = fahr[i-1]->get_route_index(), index = v->get_route_index();
+							if(  index>0  &&  front_index>index  &&  front_index<=route.get_count()  &&  route.at(front_index-1)==drive_pos  &&  route.at(index-1)==v->get_pos()  ) {
+								// fork: the route knows the tiles in between (a vehicle longer than a tile skips one on
+								// straight track too, and the train was moved at every load)
+								for(  uint32 k=index;  k+1<front_index;  k++  ) {
+									const koord3d from = route.at(k-1), to = route.at(k+1);
+									step_pos += from.x!=to.x  &&  from.y!=to.y ? diagonal_vehicle_steps_per_tile : VEHICLE_STEPS_PER_TILE;
+								}
+							}
+							else if (dist>1) {
 								step_pos += (dist-1) * diagonal_vehicle_steps_per_tile;
 							}
 							step_pos += ribi_t::is_bend(v->get_direction()) ? diagonal_vehicle_steps_per_tile : VEHICLE_STEPS_PER_TILE;
@@ -934,6 +943,10 @@ DBG_MESSAGE("convoi_t::finish_rd()","next_stop_index=%d", next_stop_index );
 				state = WAITING_FOR_CLEARANCE;
 			}
 		}
+	}
+	if(  state!=INITIAL  ) {
+		// fork: the tiles a long vehicle reaches over, the vehicles reserved only their own
+		reserve_train_tiles();
 	}
 	if(  state==LOADING  ) {
 		// the fully the shorter => register again as older convoi
@@ -3192,6 +3205,51 @@ schedule_t *convoi_t::create_schedule()
 }
 
 
+// the way from a tile to another over at most steps tiles in between, which are added to out
+static bool find_tiles_between(const grund_t *from, const koord3d &to, waytype_t wt, ribi_t::ribi dirs, uint8 steps, vector_tpl<koord3d> &out)
+{
+	for(  uint8 i=0;  i<4;  i++  ) {
+		const ribi_t::ribi dir = ribi_t::nsew[i];
+		grund_t *gr;
+		if(  (dirs & dir)==0  ||  !from->get_neighbour( gr, wt, dir )  ) {
+			continue;
+		}
+		if(  gr->get_pos()==to  ) {
+			return true;
+		}
+		if(  steps>0  ) {
+			const uint32 count = out.get_count();
+			out.append( gr->get_pos() );
+			if(  find_tiles_between( gr, to, wt, gr->get_weg_ribi_unmasked( wt ) & ~ribi_t::backward( dir ), steps-1, out )  ) {
+				return true;
+			}
+			while(  out.get_count()>count  ) {
+				out.pop_back();
+			}
+		}
+	}
+	return false;
+}
+
+
+bool convoi_t::get_tiles_between(const vehicle_t *rear, const vehicle_t *front, vector_tpl<koord3d> &between)
+{
+	between.clear();
+	const grund_t *from = welt->lookup( rear->get_pos() );
+	if(  from==NULL  ||  koord_distance( rear->get_pos(), front->get_pos() )<=1  ) {
+		return true;
+	}
+	// the fewest tiles; a diagonal one is about 11 carunits long
+	const uint8 max_steps = 1 + front->get_desc()->get_length()/CARUNITS_PER_TILE;
+	for(  uint8 steps=1;  steps<=max_steps;  steps++  ) {
+		if(  find_tiles_between( from, front->get_pos(), rear->get_waytype(), rear->get_direction(), steps, between )  ) {
+			return true;
+		}
+	}
+	return false;
+}
+
+
 /* checks, if we go in the same direction;
  * true: convoy prepared
  * false: must recalculate position
@@ -3227,7 +3285,10 @@ bool convoi_t::can_go_alte_richtung()
 			convoi_length += v->get_desc()->get_length();
 		}
 
-		if(gr==NULL  ||  (pred!=NULL  &&  (abs(v->get_pos().x-pred->get_pos().x)>=2  ||  abs(v->get_pos().y-pred->get_pos().y)>=2))  ) {
+		// fork: a vehicle longer than a tile may leave a whole tile between itself and the next one (stock allowed none and
+		// laid the train out anew from the front's tile on: it jumped forward by its own length, out of the station)
+		const sint16 max_apart = pred ? max( 1, (pred->get_desc()->get_length()+CARUNITS_PER_TILE-1)/CARUNITS_PER_TILE ) : 0;
+		if(gr==NULL  ||  (pred!=NULL  &&  (abs(v->get_pos().x-pred->get_pos().x)>max_apart  ||  abs(v->get_pos().y-pred->get_pos().y)>max_apart))  ) {
 			// ending here is an error!
 			// this is an already broken train => restart
 			dbg->warning("convoi_t::go_alte_richtung()","broken convoy (id %i) found => fixing!",self.get_id());
@@ -3295,6 +3356,15 @@ bool convoi_t::can_go_alte_richtung()
 			vehicle_t* v = fahr[i];
 			// eventually add current position to the route
 			if (route.front() != v->get_pos() && route.at(1) != v->get_pos()) {
+				if(  i>0  &&  route.front()==fahr[i-1]->get_pos()  ) {
+					// fork: no hole in the route where a long vehicle reaches over a whole tile
+					vector_tpl<koord3d> between;
+					if(  get_tiles_between( v, fahr[i-1], between )  ) {
+						for(  uint32 j=between.get_count();  j-- > 0;  ) {
+							route.insert( between[j] );
+						}
+					}
+				}
 				route.insert(v->get_pos());
 			}
 		}
@@ -3318,6 +3388,12 @@ bool convoi_t::can_go_alte_richtung()
 				// check direction
 				uint8 richtung = v->get_direction();
 				uint8 neu_richtung = v->calc_direction( route.at(max(idx-1,0)), v->get_pos_next());
+				if(  idx==0  &&  i!=0  &&  ribi_t::is_bend(richtung)  &&  ribi_t::is_single(neu_richtung)  &&  (richtung&neu_richtung)!=0
+					&&  v->get_steps()<vehicle_base_t::get_diagonal_vehicle_steps_per_tile()  ) {
+					// fork: the rear stands in a curve and the route does not know the tile behind it, so the new direction
+					// is only the way out of the curve: it stands right (stock pulled the train back by up to a tile)
+					break;
+				}
 				// we need to move to this place ...
 				if(neu_richtung!=richtung  &&  (i!=0  ||  anz_vehikel==1  ||  ribi_t::is_bend(neu_richtung)) ) {
 					// 90 deg bend!
@@ -3523,6 +3599,8 @@ void convoi_t::vorfahren()
 				break;
 			}
 		}
+		// fork: also the tiles a long vehicle reaches over (drive_to() has freed them)
+		reserve_train_tiles();
 	}
 
 	wait_lock = 0;
@@ -6875,7 +6953,26 @@ void convoi_t::get_train_tiles(vector_tpl<koord3d> &tiles) const
 	for(  uint8 i=anz_vehikel;  i-- > 0;  ) {
 		const koord3d pos = fahr[i]->get_pos();
 		if(  tiles.empty()  ||  tiles.back()!=pos  ) {
+			if(  !tiles.empty()  ) {
+				vector_tpl<koord3d> between;
+				get_tiles_between( fahr[i+1], fahr[i], between );
+				FOR( vector_tpl<koord3d>, const k, between ) { tiles.append( k ); }
+			}
 			tiles.append( pos );
+		}
+	}
+}
+
+
+void convoi_t::reserve_train_tiles()
+{
+	vector_tpl<koord3d> tiles;
+	get_train_tiles( tiles );
+	FOR( vector_tpl<koord3d>, const k, tiles ) {
+		if(  grund_t *gr = welt->lookup( k )  ) {
+			if(  schiene_t *sch = obj_cast<schiene_t>( gr->get_weg( fahr[0]->get_waytype() ) )  ) {
+				sch->reserve( self, ribi_t::none );
+			}
 		}
 	}
 }
@@ -7708,6 +7805,7 @@ bool convoi_t::pass_standing_partner()
 				}
 			}
 		}
+		c->reserve_train_tiles();
 		c->alte_richtung = c->fahr[0]->get_direction();
 		c->recalc_traction( false );
 		c->next_reservation_index = 0;
@@ -7833,6 +7931,7 @@ void convoi_t::step_uncoupling()
 	}
 	coupled_convoi = convoihandle_t();
 	uncouple_span.clear();
+	reserve_train_tiles();
 	alte_richtung = fahr[0]->get_direction();
 	recalc_traction( false );
 	calc_loading();

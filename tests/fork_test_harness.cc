@@ -1496,6 +1496,74 @@ static void cmd_bays()
 	logf("  bay errors so far: %d\n", bay_errors);
 }
 
+// jumpwatch on: rail trains that move other than by driving while they keep their direction (turning back they are
+// laid out anew). Ahead: the front three tiles or more on in one step. Back: behind where it was.
+// Hole: a tile between two vehicles that the train has not reserved (another train could take it).
+struct jump_watch_t { koord3d pos; uint8 steps; ribi_t::ribi dir; bool in_depot; };
+static bool jump_watch = false;
+static std::map<uint16, jump_watch_t> jump_last;
+static std::map<uint16, int> jump_hole;
+static int jumps_ahead = 0, jumps_back = 0, jumps_hole = 0;
+
+static void jump_poll()
+{
+	FOR(vector_tpl<convoihandle_t>, const cnv, W->convoys()) {
+		if(  cnv->get_vehicle_count()==0  ||  cnv->is_coupled()  ||  cnv->front()->get_waytype()!=track_wt  ) {
+			continue;
+		}
+		const vehicle_t *v = cnv->front();
+		const jump_watch_t now = { v->get_pos(), v->get_steps(), v->get_direction(), cnv->in_depot()  ||  cnv->get_state()==convoi_t::LEAVING_DEPOT };
+		std::map<uint16, jump_watch_t>::iterator i = jump_last.find( cnv.get_id() );
+		if(  i!=jump_last.end()  &&  !now.in_depot  &&  !i->second.in_depot  &&  (ribi_t::backward( i->second.dir ) & now.dir)==0  ) {
+			const jump_watch_t &old = i->second;
+			const int dx = now.pos.x-old.pos.x, dy = now.pos.y-old.pos.y;
+			int ahead = 0;
+			if(  old.dir & ribi_t::east  ) ahead += dx;
+			if(  old.dir & ribi_t::west  ) ahead -= dx;
+			if(  old.dir & ribi_t::south  ) ahead += dy;
+			if(  old.dir & ribi_t::north  ) ahead -= dy;
+			const bool back = ahead < 0  ||  (now.pos==old.pos  &&  now.dir==old.dir  &&  now.steps<old.steps);
+			if(  back  ||  abs( dx )+abs( dy ) >= 3  ) {
+				(back ? jumps_back : jumps_ahead)++;
+				const std::string from = old.pos.get_str();
+				logf( "  [%lld] JUMP %s %s: %s step %d -> %s step %d (%s)\n", (long long)W->get_calendar_minutes(), back ? "back" : "ahead", cnv->get_name(),
+					from.c_str(), (int)old.steps, now.pos.get_str(), (int)now.steps, state_name( cnv->get_state() ) );
+			}
+		}
+		jump_last[cnv.get_id()] = now;
+		// the tiles the route has between the vehicles
+		bool hole = false;
+		const route_t *r = cnv->get_route();
+		for(  uint8 k=0;  !now.in_depot  &&  !hole  &&  k+1<cnv->get_vehicle_count();  k++  ) {
+			const uint32 a = cnv->get_vehikel( k )->get_route_index(), b = cnv->get_vehikel( k+1 )->get_route_index();
+			if(  b>0  &&  a>b  &&  a<=r->get_count()  &&  r->at(a-1)==cnv->get_vehikel( k )->get_pos()  &&  r->at(b-1)==cnv->get_vehikel( k+1 )->get_pos()  ) {
+				for(  uint32 t=b;  t+1<a  &&  !hole;  t++  ) {
+					const grund_t *gr = W->lookup( r->at(t) );
+					const schiene_t *sch = gr ? (const schiene_t *)gr->get_weg( track_wt ) : NULL;
+					hole = sch  &&  sch->get_reserved_convoi()!=cnv;
+				}
+			}
+		}
+		if(  hole  &&  !jump_hole[cnv.get_id()]  ) {
+			jumps_hole++;
+			logf( "  [%lld] JUMP hole %s at %s (%s)\n", (long long)W->get_calendar_minutes(), cnv->get_name(), now.pos.get_str(), state_name( cnv->get_state() ) );
+		}
+		jump_hole[cnv.get_id()] = hole;
+	}
+}
+
+static bool compare(sint64 value, const char *op, sint64 limit);
+
+static void cmd_expect_jumps(const char *kind, const char *op, int want)
+{
+	const int got = !strcmp( kind, "ahead" ) ? jumps_ahead : !strcmp( kind, "back" ) ? jumps_back : jumps_hole;
+	const bool ok = compare( got, op, want );
+	logf( "%s expect_jumps %s %s %d: %d\n", ok ? "ok" : "FAIL", kind, op, want, got );
+	if(  !ok  ) {
+		failures++;
+	}
+}
+
 static void cmd_run(int minutes, int verbose_every)
 {
 	const sint64 start = W->get_calendar_minutes();
@@ -1508,6 +1576,7 @@ static void cmd_run(int minutes, int verbose_every)
 		clear_random_mode( STEP_RANDOM );
 		poll_aspects();
 		if(  bay_watch  ) bay_poll();
+		if(  jump_watch  ) jump_poll();
 		const sint64 now = W->get_calendar_minutes();
 		if(  now != last  ) {
 			last = now;
@@ -5408,7 +5477,7 @@ static void run_command(std::vector<char *> &a)
 	else if(  c=="towncapture"  ) { std::string n; for(  size_t i=2;  i<a.size();  i++  ) n += std::string(i>2 ? " " : "") + a[i]; if(  !town_capture( S(1), n.c_str(), logf )  ) failures++; }
 	else if(  c=="townrestore"  ) { if(  !town_restore( S(1), S(2)  &&  !strcmp( S(2), "apply" ), logf )  ) failures++; }
 	else if(  c=="townverify"  ) { if(  !town_verify( S(1), logf )  ) failures++; }
-	else if(  c=="load"  ) { if(  W->load( S(1) )  ) { PL = W->get_active_player(); watch.clear(); logf("loaded %s\n", S(1)); } else { logf("ERROR load %s\n", S(1)); failures++; } }
+	else if(  c=="load"  ) { if(  W->load( S(1) )  ) { PL = W->get_active_player(); watch.clear(); logf("loaded %s\n", S(1));  if(  jump_watch  ) jump_poll(); } else { logf("ERROR load %s\n", S(1)); failures++; } }
 	else if(  c=="raise"  ) {   // raise x0 y0 x1 y1: raise every grid point in the box once
 		for(  int y=I(2);  y<=I(4);  y++  ) for(  int x=I(1);  x<=I(3);  x++  ) {
 			grund_t *gr = W->lookup_kartenboden(koord(x, y));
@@ -5740,6 +5809,8 @@ static void run_command(std::vector<char *> &a)
 		if(  g  ) { W->get_viewport()->change_world_position( g->get_pos() ); logf("view %d,%d\n", I(1), I(2)); }
 		else { logf("ERROR view: no ground at %d,%d\n", I(1), I(2)); failures++; }
 	}
+	else if(  c=="jumpwatch"  ) { jump_watch = S(1) && !strcmp(S(1), "on"); jump_last.clear(); }
+	else if(  c=="expect_jumps"  ) cmd_expect_jumps( S(1), S(2), I(3) );
 	else if(  c=="baywatch"  ) bay_watch = S(1) && !strcmp(S(1), "on");
 	else if(  c=="bays"  ) cmd_bays();
 	else if(  c=="echo"  ) { for(  size_t i=1;  i<a.size();  i++  ) logf("%s ", a[i]); logf("\n"); }

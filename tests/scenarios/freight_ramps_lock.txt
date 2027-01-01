@@ -36,7 +36,8 @@ stop 77 20 0 0 R
 stop 46 20 0 0 R
 stop 12 20 0 0 R
 endline
-vehicles VZ-CeskeDrahy-843-najbrt2-843 VZ-CeskeDrahy-843-najbrt2-043 VZ-CeskeDrahy-843-najbrt2-843
+# (two cars: three are too long for these platforms since the pakset's longer vehicles of 1 Jan 2027)
+vehicles VZ-CeskeDrahy-843-najbrt2-843 VZ-CeskeDrahy-843-najbrt2-043
 expect_tracks 77 20 == 5
 convoy 21 23 W 2
 convoy 21 23 V 1

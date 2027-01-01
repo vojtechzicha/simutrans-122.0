@@ -707,6 +707,13 @@ private:
 	/// fork, coupling: the tiles under the vehicles, rear to front
 	void get_train_tiles(vector_tpl<koord3d> &tiles) const;
 
+	/// fork: the tiles between two neighbouring vehicles, rear to front (a vehicle longer than a tile reaches over a
+	/// whole one); false if there is no way between them
+	static bool get_tiles_between(const vehicle_t *rear, const vehicle_t *front, vector_tpl<koord3d> &between);
+
+	/// fork: reserves every tile the train covers (rail only), also those no vehicle has its front on
+	void reserve_train_tiles();
+
 	/// fork, coupling: joins the train C to the primary P standing at the same stop
 	static bool couple(convoihandle_t P, convoihandle_t C);
 

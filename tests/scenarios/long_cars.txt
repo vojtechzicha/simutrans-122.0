@@ -1,0 +1,51 @@
+# Trains with cars longer than a tile (18 carunits, a tile has 16; the pakset since 1 Jan 2027) leave a stop without
+# jumping (the owner, 1 Jan 2027: "waits on the platform on schedule, then jumps forward"). Where a car reaches over a
+# whole tile, the start check took the train for broken and laid it out anew from the front's tile on: 4 to 11 tiles
+# forward, out of the station past its signal. The trains stop on straight track in all four directions, and with the
+# rear in a curve (there the train was pulled back). Saved and loaded at a stop and on the way they stay where they are,
+# and no tile under a car is ever free for another train. Fails before: jumps ahead and back.
+newworld 130 100
+waydesc Rail_120_Tracks
+track 6 40 60 40
+track 60 40 60 90
+track 6 41 12 41
+track 12 41 12 40
+depot TrainDepot 6 41
+stations ConcretePlatformTrainStop 20 31 40
+stations ConcretePlatformTrainStop 42 53 40
+vstations ConcretePlatformTrainStop 60 42 46
+vstations ConcretePlatformTrainStop 60 60 72
+line A
+stop 24 40
+stop 50 40
+stop 60 45
+stop 60 70
+stop 60 62
+stop 60 42
+stop 44 40
+endline
+# six cars: heading north and west, where the front stops halfway through its tile, one reaches over a tile; at 60,45 the
+# last one stands in the curve
+vehicles VZ-Arriva-832-arrivamodra-832 VZ-Arriva-832-arrivamodra-832 VZ-Arriva-832-arrivamodra-832 VZ-Arriva-832-arrivamodra-832 VZ-Arriva-832-arrivamodra-832 VZ-Arriva-832-arrivamodra-832
+convoy 6 41 A
+stops on
+jumpwatch on
+run 110 0
+expect A stops >= 10
+save long_cars_a
+load long_cars_a
+run 40 0
+delcnv A
+run 2 0
+# nine cars: also heading south and east, where it stops at the end of its tile
+vehicles VZ-Arriva-832-arrivamodra-832 VZ-Arriva-832-arrivamodra-832 VZ-Arriva-832-arrivamodra-832 VZ-Arriva-832-arrivamodra-832 VZ-Arriva-832-arrivamodra-832 VZ-Arriva-832-arrivamodra-832 VZ-Arriva-832-arrivamodra-832 VZ-Arriva-832-arrivamodra-832 VZ-Arriva-832-arrivamodra-832
+convoy 6 41 A
+run 110 0
+expect A stops >= 10
+save long_cars_b
+load long_cars_b
+run 40 0
+summary
+expect_jumps ahead == 0
+expect_jumps back == 0
+expect_jumps hole == 0

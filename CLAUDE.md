@@ -200,6 +200,8 @@ Rail:
 - `throat-turn.md`: leaving a stop without turning back through its throat (`avoid_throat_turn`).
 - `coupling.md`: two lines' trains coupling and parting at a stop, missed couplings, late running.
 - `autoblock.md`: autoblock signal aspects; a train let past the last autoblock asks the main signal behind it at once, so it can show green.
+- `long-cars.md`: cars longer than a tile (17, 18 carunits since 1 Jan 2027): no jump when leaving a stop or loading, the tile
+  a car reaches over stays in the route and reserved (`get_tiles_between`, `reserve_train_tiles`).
 - `mixed-traction.md`: electric plus other engines, only the ones that can pull.
 - `deadlock-warning.md`: wait-for graph of rail and road vehicles, circle warnings (`check_deadlocks`).
 

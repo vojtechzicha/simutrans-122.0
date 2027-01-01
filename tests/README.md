@@ -66,6 +66,7 @@ line per scenario, PASS or FAIL, the `FAIL`/`ERROR` lines of the failed ones, an
 | `double_picture` | An image with a picture at double size shows it at the four zooms above 1/1, at the same place and size, and its normal one at the others; an image without one is unchanged (2027-01-01). Fails with the picture left out. |
 | `zoom_in` | The closest zoom, 3/1 (2027-01-01): hills drawn from normal zoom to 3/1 over a marked screen leave no holes between the tiles. Fails when the corners of outlines are cut without filling the neighbour's. |
 | `autoblock_green` | The last autoblock before a main signal (2027-01-01) is green for a train whose way on is free: before a plain signal with a level crossing in between and before a choose signal; yellow when the station is taken. Fails before (always yellow). |
+| `long_cars` | Trains with cars longer than a tile (2027-01-01) leave stops in all four directions, and with the rear in a curve, without jumping ahead or back; saved and loaded; no free tile under a train. Fails before (33 jumps ahead, 3 back). |
 | `layover_cluster` | Timetabled buses in a cluster of dead-end layover bays: every bus parks, no bay errors. |
 | `layover_side` | Layover tiles beside the lane with through buses driving past both ways. |
 | `layover_gate` | A bus queued at the only way into a layover takes the bay of a bus behind it (Praha-Uhříněves, 2026-11-02): every bus parks. Fails before the fix. |
@@ -130,6 +131,9 @@ Running and looking:
 - `run MINUTES [VERBOSE_EVERY]` calendar minutes; `run_until NAME STATE MAXMIN`
 - `watchpassed X Y`, then `expect_passed X Y green|yellow OP N`: how often a train's head went past that autoblock while it showed
   this (it turns red then); `seed N` other random numbers, to see how much two runs of a real save differ by chance
+- `jumpwatch on`, then `expect_jumps ahead|back|hole OP N`: how often a rail train moved other than by driving while it kept its
+  direction (three tiles or more ahead in one step, or back), or had a tile between two cars that it had not reserved. A save or load of a
+  big game takes real time in which trains drive on, which counts as jumps too: judge such a run without it.
 - `stuck` rail convoys that did not move since the last `stuck`; `summary` per convoy counters
 - `events on|off`, `stops on`, `waits on` (log every wait text change), `baywatch on` (bus bays: a line per
   change with the bay's tiles and, parked, where the vehicles stand; two buses in one bay, or a long bus with a
