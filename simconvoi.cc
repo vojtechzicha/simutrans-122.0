@@ -257,6 +257,7 @@ void convoi_t::init(player_t *player)
 	sp_soll = 0;
 
 	next_stop_index = 65535;
+	asks_ahead = false;
 
 	line_update_pending = linehandle_t();
 

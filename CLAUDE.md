@@ -199,7 +199,7 @@ Rail:
 - `single-track-overtaking.md`: overtaking at `LT`/`P` stations (`holds_for_overtaker`, `get_station_overtaker_ways`).
 - `throat-turn.md`: leaving a stop without turning back through its throat (`avoid_throat_turn`).
 - `coupling.md`: two lines' trains coupling and parting at a stop, missed couplings, late running.
-- `autoblock.md`: autoblock signal aspects (display only).
+- `autoblock.md`: autoblock signal aspects; a train let past the last autoblock asks the main signal behind it at once, so it can show green.
 - `mixed-traction.md`: electric plus other engines, only the ones that can pull.
 - `deadlock-warning.md`: wait-for graph of rail and road vehicles, circle warnings (`check_deadlocks`).
 

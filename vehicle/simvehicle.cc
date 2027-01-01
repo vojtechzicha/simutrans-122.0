@@ -7676,6 +7676,96 @@ bool rail_vehicle_t::is_signal_clear(uint16 next_block, sint32 &restart_speed)
 }
 
 
+// fork: a main signal a train may ask early, from the last autoblock before it: plain, choose or pre-signal. Not
+// those of single-track sections (their checks count on the train standing in the station), not one on a level
+// crossing, and not a long block or priority signal (they may reserve without letting the train past)
+static signal_t *get_signal_asked_early(const grund_t *gr, waytype_t wt)
+{
+	weg_t const* const way = gr ? gr->get_weg( wt ) : NULL;
+	if(  way==NULL  ||  !way->has_signal()  ||  way->is_crossing()  ) {
+		return NULL;
+	}
+	signal_t *const sig = gr->find<signal_t>();
+	if(  sig==NULL  ) {
+		return NULL;
+	}
+	const roadsign_desc_t *const d = sig->get_desc();
+	if(  d->is_autoblock()  ||  d->is_platform_signal()  ||  d->is_block_post()  ||  !(d->is_simple_signal()  ||  d->is_choose_sign()  ||  d->is_pre_signal())  ) {
+		return NULL;
+	}
+	return sig;
+}
+
+
+void rail_vehicle_t::ask_signal_after_autoblock(uint16 autoblock)
+{
+	if(  cnv->in_section()  ||  cnv->has_claim()  ||  cnv->get_section_wait()!=convoi_t::SECTION_WAIT_NONE  ) {
+		return;
+	}
+	// the way up to the next stop point was just reserved
+	route_t const* const route = cnv->get_route();
+	uint32 next = autoblock+1u;
+	const uint32 reserved_to = min( (uint32)cnv->get_next_reservation_index(), route->get_count()-1u );
+	while(  next<reserved_to  &&  !is_stop_point( route, next )  ) {
+		next++;
+	}
+	signal_t *const sig = next<reserved_to ? get_signal_asked_early( welt->lookup( route->at(next) ), get_waytype() ) : NULL;
+	if(  sig==NULL  ) {
+		return;
+	}
+	const uint16 stop_before = cnv->get_next_stop_index()-1u;
+	sint32 restart_speed = -1; // the train is not at that signal: it drives on either way
+	cnv->set_asks_ahead( true );
+	const bool clear = is_signal_clear( next, restart_speed );
+	cnv->set_asks_ahead( false );
+	if(  !clear  ) {
+		// not waiting there yet; a pre-signal shows yellow while it stops trains
+		cnv->set_section_wait( convoi_t::SECTION_WAIT_NONE, halthandle_t() );
+		if(  sig->get_state()!=roadsign_t::rot  ) {
+			sig->set_state( roadsign_t::rot );
+		}
+	}
+	else if(  stop_before<next  ) {
+		// a level crossing comes first, then see get_stop_after_crossing
+		cnv->set_next_stop_index( stop_before );
+	}
+}
+
+
+bool rail_vehicle_t::get_stop_after_crossing(uint16 from, uint16 &next_stop) const
+{
+	route_t const* const route = cnv->get_route();
+	const uint32 reserved_to = min( (uint32)cnv->get_next_reservation_index(), route->get_count() );
+	uint32 first_signal = INVALID_INDEX, last_signal = INVALID_INDEX, crossing = INVALID_INDEX;
+	for(  uint32 i=from;  i<reserved_to;  i++  ) {
+		grund_t const* const gr = welt->lookup( route->at(i) );
+		schiene_t const* const sch = gr ? (schiene_t const*)gr->get_weg( get_waytype() ) : NULL;
+		if(  sch==NULL  ||  sch->get_reserved_convoi()!=cnv->self  ) {
+			return false;
+		}
+		if(  i+1<route->get_count()  &&  is_stop_point( route, i )  ) {
+			if(  first_signal==INVALID_INDEX  ) {
+				if(  i+1>=reserved_to  ||  get_signal_asked_early( gr, get_waytype() )==NULL  ) {
+					return false;
+				}
+				first_signal = i;
+			}
+			else {
+				last_signal = i;
+			}
+		}
+		if(  crossing==INVALID_INDEX  &&  sch->is_crossing()  ) {
+			crossing = i;
+		}
+	}
+	if(  first_signal==INVALID_INDEX  ) {
+		return false;
+	}
+	next_stop = min( crossing, last_signal );
+	return true;
+}
+
+
 bool rail_vehicle_t::can_enter_tile(const grund_t *gr, sint32 &restart_speed, uint8)
 {
 	assert(leading);
@@ -7807,6 +7897,10 @@ bool rail_vehicle_t::can_enter_tile(const grund_t *gr, sint32 &restart_speed, ui
 						cnv->set_next_stop_index( INVALID_INDEX );
 						return true;
 					}
+					else if(  signal_t::any_autoblock  &&  get_stop_after_crossing( cnv->get_next_stop_index(), next_signal )  ) {
+						// fork: the signal after the crossing let us past already, from the last autoblock
+						next_crossing = next_signal;
+					}
 					else if(  !block_reserver( cnv->get_route(), cnv->get_next_stop_index(), next_signal, next_crossing, 0, true, false )  ) {
 						dbg->error( "rail_vehicle_t::can_enter_tile()", "block not free but was reserved!" );
 						return false;
@@ -7821,6 +7915,12 @@ bool rail_vehicle_t::can_enter_tile(const grund_t *gr, sint32 &restart_speed, ui
 			if(  !is_signal_clear( next_block, restart_speed )  ) {
 				// only return false, if we are directly in front of the signal
 				return cnv->get_next_stop_index()>route_index;
+			}
+			if(  signal_t::any_autoblock  &&  sch1->has_signal()  ) {
+				signal_t const* const sig = gr_next_block->find<signal_t>();
+				if(  sig  &&  sig->get_desc()->is_autoblock()  &&  sig->get_desc()->has_yellow_aspect()  ) {
+					ask_signal_after_autoblock( next_block );
+				}
 			}
 		}
 	}

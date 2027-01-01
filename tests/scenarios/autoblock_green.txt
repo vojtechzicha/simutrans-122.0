@@ -1,0 +1,112 @@
+# The last autoblock before a main signal (1 January 2027): it was always yellow, as the train asks the main signal
+# only four tiles before it, when it is long past the autoblock. Now a train let past the autoblock asks that signal
+# at once, and if its way on is free the autoblock shows green. A one-way loop, clockwise:
+#   top (east): A1 32, A2 44, a level crossing at 50, main signal 56, station E 64..69, main signal 74
+#   bottom (west): A3 80, A4 62, choose signal 46, station W 26..31 on two tracks (y 34, 35), main signals 22
+# T alone: every one of them green, with the crossing in between too. Then B stands in E for long: A2 yellow for T,
+# which waits at 56. Fails before (A2 and A4 always yellow).
+newworld 120 50
+waydesc Rail_120_Tracks
+track 10 20 100 20
+track 100 20 100 34
+track 100 34 10 34
+track 10 34 10 20
+track 40 34 40 35
+track 40 35 18 35
+track 18 35 18 34
+track 90 34 90 37
+depot TrainDepot 90 37
+waydesc Road_050
+track 50 14 50 26
+stations ConcretePlatformTrainStop 64 69 20
+stations ConcretePlatformTrainStop 26 31 34
+stations ConcretePlatformTrainStop 26 31 35
+sign VZ-Signals-D1-New-Block 32 20 E
+sign VZ-Signals-D1-New-Block 44 20 E
+sign VZ-Signals-D1-New-Main 56 20 E
+sign VZ-Signals-D1-New-Main 74 20 E
+sign VZ-Signals-D1-New-Block 80 34 W
+sign VZ-Signals-D1-New-Block 62 34 W
+sign VZ-Signals-D1-New-Choose 46 34 W
+sign VZ-Signals-D1-New-Main 22 34 W
+sign VZ-Signals-D1-New-Main 22 35 W
+vehicles VZ-CeskeDrahy-843-najbrt2-843 VZ-CeskeDrahy-843-najbrt2-043 VZ-CeskeDrahy-843-najbrt2-843
+line T
+stop 66 20 0 0 R
+stop 28 34 0 0 R
+endline
+convoy 90 37 T 1
+run 30
+watchpassed 32 20
+watchpassed 44 20
+watchpassed 80 34
+watchpassed 62 34
+run 240
+expect T stops >= 4
+expect_passed 44 20 green >= 2
+expect_passed 44 20 yellow == 0
+expect_passed 62 34 green >= 2
+expect_passed 62 34 yellow == 0
+expect_passed 32 20 green >= 2
+expect_passed 80 34 green >= 2
+# saved and loaded all round the loop, also between the autoblock and the signal that is clear already
+run 3
+save autoblock_green
+load autoblock_green
+run 3
+save autoblock_green
+load autoblock_green
+run 3
+save autoblock_green
+load autoblock_green
+run 3
+save autoblock_green
+load autoblock_green
+run 3
+save autoblock_green
+load autoblock_green
+run 3
+save autoblock_green
+load autoblock_green
+run 3
+save autoblock_green
+load autoblock_green
+run 3
+save autoblock_green
+load autoblock_green
+run 3
+save autoblock_green
+load autoblock_green
+run 3
+save autoblock_green
+load autoblock_green
+run 3
+save autoblock_green
+load autoblock_green
+run 3
+save autoblock_green
+load autoblock_green
+run 3
+save autoblock_green
+load autoblock_green
+run 3
+save autoblock_green
+load autoblock_green
+run 3
+save autoblock_green
+load autoblock_green
+run 3
+save autoblock_green
+load autoblock_green
+run 120
+expect T stops >= 4
+expect_passed 44 20 green >= 7
+# the station taken: nothing is promised
+line B
+stop 66 20 100 0 R
+stop 28 34 0 0 R
+endline
+watchpassed 44 20
+convoy 90 37 B 1
+run 200
+expect_passed 44 20 yellow >= 1

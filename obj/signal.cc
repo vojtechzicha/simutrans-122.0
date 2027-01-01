@@ -218,7 +218,8 @@ void signal_t::calc_image()
 	set_image(image);
 }
 
-/* fork: automatic block signals (autoblok). Display only: nothing reads a signal's state for driving,
+/* fork: automatic block signals (autoblok). Display only: nothing reads a signal's state for driving
+ * (but a train let past one asks the next signal early, rail_vehicle_t::ask_signal_after_autoblock),
  * trains stop because their reservation fails. A block runs from the signal to the next signal or
  * station boundary that applies to a train going on; at a switch every branch counts (red if any is
  * taken), except that the train holding its way through the block is followed along that way. A block

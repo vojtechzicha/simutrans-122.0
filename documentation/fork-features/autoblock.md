@@ -42,3 +42,26 @@ step): chains, following trains, a branch joining, sidings, depot, deletion, sav
 identical to plain signals, 0 stale aspects in 187000 changes; with 112 autoblocks and 15 trains on
 one line about 1% slower than the layout-only rule, plain signals with autoblocks on the map within
 noise.
+
+## Green before a main signal (1 January 2027)
+
+The owner: "the autoblock now never shows green on an autoblock before a main signal ... if trains comes closer it should have a
+potential to show green - by asking about that signal". A train asks a signal only four tiles before it, when it is long past the last
+autoblock, so that autoblock saw the main signal red and was always yellow. Now a train let past an autoblock (with yellow images;
+four tiles before it, `rail_vehicle_t::can_enter_tile`) asks the signal at the end of its block at once
+(`ask_signal_after_autoblock`). Clear: the way behind the main signal is reserved as if the train stood there, the main signal shows its
+own aspect, and that turns the autoblock green; so green is a promise, no guess. Not clear: the autoblock stays yellow, the main signal
+red, and the train asks again in front of it as ever. Without a train near, yellow as before. This is the one thing about autoblocks that
+is not display only: the way into the station is taken one block earlier.
+
+- Asked early (`get_signal_asked_early`): plain, choose and pre-signals. Not platform signals, `LT` and block posts (their checks
+  count on the train standing there, and an `LT` shows the claim already), not long block and priority signals (they may reserve without
+  letting the train past), not a signal on a level crossing; nor for a train in a single-track section or with a claim.
+- No route search so far ahead: `convoi_t::is_waiting` is false during the call (`asks_ahead`), also for a train that starts from a red
+  autoblock. So a choose signal clears early only for the planned platform; if that is taken the autoblock is yellow and the
+  train chooses another at the signal as before.
+- A level crossing between the autoblock and the main signal is still asked when the train gets there; behind it
+  `get_stop_after_crossing` finds the next stop from the reservations, without asking the main signal a second time.
+- Asked once per autoblock, no list and nothing per step. No save change (the reservation and the next stop were saved already).
+- The owner's map has about 480 autoblocks that end at a main signal, some 400 of them at a choose signal, and a third have a level crossing between.
+- Test: scenario `autoblock_green` (`watchpassed`, `expect_passed`).

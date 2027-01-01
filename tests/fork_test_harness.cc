@@ -1103,8 +1103,57 @@ static void cmd_res(int x0, int y0, int x1, int y1)
 	}
 }
 
+// watchpassed X Y: the autoblock there; expect_passed X Y green|yellow OP N: how often it turned red from that
+// aspect since (the head of a train went past it)
+struct passed_watch_t { koord3d pos; int last; int count[3]; };
+static vector_tpl<passed_watch_t> passed_watch;
+
+static void cmd_watchpassed(int x, int y)
+{
+	grund_t *gr = ground( x, y );
+	roadsign_t *rs = gr ? find_sign( gr ) : NULL;
+	if(  !rs  ) {
+		logf( "ERROR watchpassed %d,%d: no signal\n", x, y );
+		failures++;
+		return;
+	}
+	passed_watch_t w = { gr->get_pos(), rs->get_state(), { 0, 0, 0 } };
+	FOR( vector_tpl<passed_watch_t>, &p, passed_watch ) {
+		if(  p.pos==w.pos  ) {
+			p = w;
+			return;
+		}
+	}
+	passed_watch.append( w );
+}
+
+static void cmd_expect_passed(int x, int y, const char *aspect, const char *op, int want)
+{
+	FOR( vector_tpl<passed_watch_t>, const &p, passed_watch ) {
+		if(  p.pos.x==x  &&  p.pos.y==y  ) {
+			const int got = p.count[ strcmp( aspect, "yellow" )==0 ? roadsign_t::naechste_rot : roadsign_t::gruen ];
+			const bool ok = !strcmp( op, "==" ) ? got==want : !strcmp( op, ">=" ) ? got>=want : !strcmp( op, "<=" ) ? got<=want : false;
+			logf( "%s expect_passed %d,%d %s %s %d: %d (green %d, yellow %d)\n", ok ? "ok" : "FAIL", x, y, aspect, op, want, got, p.count[roadsign_t::gruen], p.count[roadsign_t::naechste_rot] );
+			failures += !ok;
+			return;
+		}
+	}
+	logf( "ERROR expect_passed %d,%d is not watched\n", x, y );
+	failures++;
+}
+
 static void poll_aspects()
 {
+	FOR( vector_tpl<passed_watch_t>, &p, passed_watch ) {
+		grund_t *gr = W->lookup( p.pos );
+		roadsign_t *rs = gr ? find_sign( gr ) : NULL;
+		if(  rs  &&  rs->get_state()!=p.last  ) {
+			if(  rs->get_state()==roadsign_t::rot  ) {
+				p.count[p.last]++;
+			}
+			p.last = rs->get_state();
+		}
+	}
 	const sint64 now = W->get_calendar_minutes();
 	FOR(vector_tpl<aspect_watch_t>, &a, aspect_watch) {
 		grund_t *gr = W->lookup( a.pos );
@@ -5374,6 +5423,9 @@ static void run_command(std::vector<char *> &a)
 	else if(  c=="freeplay"  ) W->get_settings().set_freeplay( true );   // building costs need no money
 	else if(  c=="expect_nozoomgaps"  ) cmd_expect_nozoomgaps( I(1), I(2) );
 	else if(  c=="night"  ) { env_t::night_shift = false; env_t::daynight_level = I(1); }   // night 0..8: how dark the pictures are
+	else if(  c=="watchpassed"  ) cmd_watchpassed( I(1), I(2) );
+	else if(  c=="expect_passed"  ) cmd_expect_passed( I(1), I(2), S(3), S(4), I(5) );
+	else if(  c=="seed"  ) setsimrand( I(1), 0xFFFFFFFFu );
 	else if(  c=="snap"  ) cmd_snap( I(1), I(2), I(3), S(4) );
 	else if(  c=="hoverscan"  ) cmd_hoverscan( I(1), I(2), I(3) );
 	else if(  c=="haltname"  ) {   /* haltname X Y NAME...: rename the stop on that tile */ std::string n; for(size_t i=3;i<a.size();i++) n += std::string(i>3?" ":"")+a[i]; halthandle_t h = haltestelle_t::get_halt( ground(I(1),I(2))->get_pos(), PL ); if(h.is_bound()) h->set_name(n.c_str()); logf("haltname %s\n", n.c_str()); }

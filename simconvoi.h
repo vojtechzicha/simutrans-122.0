@@ -138,6 +138,10 @@ private:
 	 */
 	uint16 next_stop_index;
 
+	/// fork: the signal after the last autoblock is asked now, tiles ahead of the train (not saved, only set during
+	/// the call): not waiting there, so no route search from it (rail_vehicle_t::ask_signal_after_autoblock)
+	bool asks_ahead;
+
 	sint32 speed_limit;
 	// needed for speed control/calculation
 	sint32 brake_speed_soll;    // brake target speed
@@ -914,7 +918,7 @@ public:
 	/**
 	* true if in waiting state (maybe also due to starting)
 	*/
-	bool is_waiting() { return (state>=WAITING_FOR_CLEARANCE  &&  state<=CAN_START_TWO_MONTHS)  &&  state!=SELF_DESTRUCT; }
+	bool is_waiting() { return !asks_ahead  &&  (state>=WAITING_FOR_CLEARANCE  &&  state<=CAN_START_TWO_MONTHS)  &&  state!=SELF_DESTRUCT; }
 
 	/**
 	* reset state to no error message
@@ -1300,6 +1304,8 @@ public:
 	 * The slowdown is done by the vehicle routines
 	 */
 	uint16 get_next_stop_index() const {return next_stop_index;}
+
+	void set_asks_ahead(bool yesno) { asks_ahead = yesno; }
 	void set_next_stop_index(uint16 n);
 
 	/* including this route_index, the route was reserved the last time

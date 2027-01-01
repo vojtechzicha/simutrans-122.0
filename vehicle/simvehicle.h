@@ -911,6 +911,14 @@ protected:
 	void enter_tile(grund_t*) OVERRIDE;
 
 	bool is_signal_clear(uint16 start_index, sint32 &restart_speed);
+
+	// fork: a train let past the last autoblock before a main signal asks that signal at once, so the autoblock
+	// can show green (see documentation/fork-features/autoblock.md)
+	void ask_signal_after_autoblock(uint16 autoblock);
+
+	// fork: the next stop from route index from (behind a level crossing) when the signal there let us past already
+	// (ask_signal_after_autoblock), all of it reserved; else false
+	bool get_stop_after_crossing(uint16 from, uint16 &next_stop) const;
 	bool is_pre_signal_clear(signal_t *sig, uint16 start_index, sint32 &restart_speed);
 	bool is_priority_signal_clear(signal_t *sig, uint16 start_index, sint32 &restart_speed);
 	bool is_longblock_signal_clear(signal_t *sig, uint16 start_index, sint32 &restart_speed);
