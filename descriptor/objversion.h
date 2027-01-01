@@ -42,6 +42,7 @@ enum obj_type
 	obj_ground      = C4ID('G','R','N','D'),
 	obj_groundobj   = C4ID('G','O','B','J'),
 	obj_image       = C4ID('I','M','G', 0 ),
+	obj_image2x     = C4ID('I','M','2','X'), // fork: child of an image, the same picture at double size
 	obj_imagelist   = C4ID('I','M','G','1'),
 	obj_imagelist2d = C4ID('I','M','G','2'),
 	obj_menu        = C4ID('M','E','N','U'),

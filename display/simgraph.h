@@ -146,6 +146,9 @@ bool display_load_font(const char *fname, bool reload = false);
 image_id get_image_count();
 void register_image(class image_t *);
 
+/// fork: the same picture at double size for image n (already registered), shown when zoomed in
+void register_image_double(image_id n, const class image_t *twice);
+
 // delete all images above a certain number ...
 void display_free_all_images_above( image_id above );
 

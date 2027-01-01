@@ -1,0 +1,4 @@
+# Pictures at double size (1 January 2027): a vehicle image that has one shows it when zoomed in, at the same
+# place and size, and its normal picture at normal zoom and zoomed out; an image without one is drawn as ever.
+newworld 16 16
+double_picture

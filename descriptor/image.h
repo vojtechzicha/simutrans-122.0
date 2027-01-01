@@ -23,7 +23,7 @@
  * Data of one image
  *
  * Child nodes:
- *  (none)
+ *  0   the same picture drawn at double size, IM2X (fork, optional)
  */
 class image_t : public obj_desc_t
 {
@@ -82,6 +82,7 @@ public:
 
 private:
 	friend class image_reader_t;
+	friend class image2x_reader_t;
 };
 
 #endif

@@ -110,6 +110,10 @@ void register_image(struct image_t* image)
 	image->imageid = 1;
 }
 
+void register_image_double(image_id, const image_t *)
+{
+}
+
 void display_snapshot(int, int, int, int)
 {
 }

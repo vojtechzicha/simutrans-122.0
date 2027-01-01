@@ -268,6 +268,7 @@ void image_writer_t::write_obj(FILE* outfp, obj_node_t& parent, std::string an_i
 	image_t image;
 	dimension dim;
 	uint16 *pixdata = NULL;
+	int double_col = -1, double_row = -1, double_xoff = 0, double_yoff = 0;
 
 	MEMZERO(image);
 
@@ -339,6 +340,10 @@ void image_writer_t::write_obj(FILE* outfp, obj_node_t& parent, std::string an_i
 			sprintf(reason, "invalid image number in %s.%s", imagekey.c_str(), numkey.c_str());
 			throw obj_pak_exception_t("image_writer_t", reason);
 		}
+		double_col = col;
+		double_row = row;
+		double_xoff = image.x;
+		double_yoff = image.y;
 		row *= img_size;
 		col *= img_size;
 
@@ -425,7 +430,87 @@ void image_writer_t::write_obj(FILE* outfp, obj_node_t& parent, std::string an_i
 		node.write_data_at(outfp, pixdata, 10, image.len * sizeof(uint16));
 		delete [] pixdata;
 	}
+
+	if(  image.len  &&  image.zoomable  ) {
+		write_double( outfp, node, imagekey, double_col, double_row, double_xoff, double_yoff );
+	}
 #endif
 
 	node.write(outfp);
+}
+
+
+void image_writer_t::write_double(FILE* outfp, obj_node_t& parent, const std::string& filename, int col, int row, int xoff, int yoff)
+{
+	// the last sheet at double size has its own cache, the normal one is still needed
+	static std::string cached_file;
+	static unsigned char *cached_block = NULL;
+	static unsigned cached_width, cached_height;
+	// most sheets have none: remember the last answer
+	static std::string asked_file;
+	static bool asked_exists = false;
+
+	const std::string name = filename.substr( 0, filename.size()-4 ) + "@2x.png";
+	if(  name != asked_file  ) {
+		asked_file = name;
+		FILE *f = fopen( name.c_str(), "rb" );
+		asked_exists = f != NULL;
+		if(  f  ) {
+			fclose( f );
+		}
+	}
+	if(  !asked_exists  ) {
+		return;
+	}
+
+	const unsigned normal_width = width, normal_height = height;
+	std::swap( last_img_file, cached_file );
+	std::swap( block, cached_block );
+	std::swap( width, cached_width );
+	std::swap( height, cached_height );
+	img_size *= 2;
+
+	char reason[1024] = "";
+	if(  !block_load( name.c_str() )  ) {
+		sprintf( reason, "cannot open %.900s", name.c_str() );
+	}
+	else if(  width != 2*normal_width  ||  height != 2*normal_height  ) {
+		sprintf( reason, "%.800s must be twice as wide and high as the normal picture (%ux%u, not %ux%u)", name.c_str(), 2*normal_width, 2*normal_height, width, height );
+	}
+	else {
+		dimension dim;
+		uint32 *image_data = new uint32[img_size * img_size];
+		for(  int x = 0;  x < img_size;  x++  ) {
+			for(  int y = 0;  y < img_size;  y++  ) {
+				image_data[x + y * img_size] = block_getpix( x + col*img_size, y + row*img_size );
+			}
+		}
+		init_dim( image_data, &dim, img_size );
+		delete [] image_data;
+
+		const int h = dim.ymax - dim.ymin + 1;
+		if(  h > 0  ) {
+			int len;
+			uint16 *pixdata = encode_image( col*img_size, row*img_size, &dim, &len );
+			obj_node_t node( image2x_writer_t::instance(), 10 + (len * sizeof(uint16)), &parent );
+			node.write_uint16( outfp, 2*xoff + dim.xmin, 0 );
+			node.write_uint16( outfp, 2*yoff + dim.ymin, 2 );
+			node.write_uint16( outfp, dim.xmax - dim.xmin + 1, 4 );
+			node.write_uint8 ( outfp, 3, 6 ); // as an image of version 3
+			node.write_uint16( outfp, h, 7 );
+			node.write_uint8 ( outfp, 1, 9 );
+			node.write_data_at( outfp, pixdata, 10, len * sizeof(uint16) );
+			delete [] pixdata;
+			node.write( outfp );
+		}
+	}
+
+	img_size /= 2;
+	std::swap( last_img_file, cached_file );
+	std::swap( block, cached_block );
+	std::swap( width, cached_width );
+	std::swap( height, cached_height );
+	if(  reason[0]  ) {
+		throw obj_pak_exception_t( "image_writer_t", reason );
+	}
 }

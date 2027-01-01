@@ -52,6 +52,7 @@ private:
 
 	friend class factory_field_group_reader_t;
 	friend class obj_reader_t;
+	friend class image_reader_t;
 };
 
 #endif

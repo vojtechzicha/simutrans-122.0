@@ -199,3 +199,43 @@ adjust_image:
 
 	return desc;
 }
+
+
+// called when the children are read as well
+void image_reader_t::register_obj(obj_desc_t *&data)
+{
+	image_t *desc = static_cast<image_t *>(data);
+	if(  desc->children  &&  desc->children[0]  &&  desc->imageid != IMG_EMPTY  ) {
+		register_image_double( desc->imageid, static_cast<const image_t *>(desc->children[0]) );
+	}
+}
+
+
+obj_desc_t *image2x_reader_t::read_node(FILE *fp, obj_node_info_t &node)
+{
+	ALLOCA(char, desc_buf, node.size);
+	fread( desc_buf, node.size, 1, fp );
+	char *p = desc_buf;
+
+	// as an image of version 3, in pixels of the double size
+	image_t *desc = new image_t();
+	desc->imageid = IMG_EMPTY;
+	desc->x = decode_sint16(p);
+	desc->y = decode_sint16(p);
+	desc->w = decode_sint16(p);
+	const uint8 version = decode_uint8(p);
+	desc->h = decode_sint16(p);
+	desc->zoomable = decode_uint8(p);
+	if(  version != 3  ) {
+		dbg->fatal( "image2x_reader_t::read_node()", "Cannot handle too new node version %i", version );
+	}
+#if COLOUR_DEPTH != 0
+	desc->alloc( (node.size-10)/2 );
+	for(  size_t i = 0;  i < desc->len;  i++  ) {
+		desc->data[i] = decode_uint16(p);
+	}
+#else
+	desc->len = 0;
+#endif
+	return desc;
+}

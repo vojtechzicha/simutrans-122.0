@@ -39,6 +39,7 @@ inthashtable_tpl<obj_type, obj_writer_t*>* obj_writer_t::writer_by_type = NULL;
 
 text_writer_t text_writer_t::the_instance;
 image_writer_t image_writer_t::the_instance;
+image2x_writer_t image2x_writer_t::the_instance;
 imagelist_writer_t imagelist_writer_t::the_instance;
 imagelist2d_writer_t imagelist2d_writer_t::the_instance;
 root_writer_t root_writer_t::the_instance;

@@ -2008,6 +2008,87 @@ static void cmd_run_until_aspect(int x, int y, int state, int maxmin)
 	failures++;
 }
 
+// double_picture: two images registered as from a pak, a green 8x8 square at 60,60 with and without a picture at double size
+// (16x16, left half red, right half blue, with a see-through row on top), drawn at every zoom. Zoomed in the one that has it
+// must show red and blue and no green at the same place and size, at normal zoom and zoomed out green alone as the other.
+static image_t *square_image(int x, int y, int size, PIXVAL left, PIXVAL right, bool soft_top)
+{
+	image_t *img = new image_t( (size + 3) * size );
+	img->x = x;
+	img->y = y;
+	img->w = img->h = size;
+	img->zoomable = 1;
+	img->imageid = IMG_EMPTY;
+	PIXVAL *d = img->get_data();
+	for(  int j = 0;  j < size;  j++  ) {
+		const bool soft = soft_top  &&  j == 0;
+		*d++ = 0;
+		*d++ = size | (soft ? 0x8000 : 0);
+		for(  int i = 0;  i < size;  i++  ) {
+			*d++ = soft ? 0x8020 + 31*31 + 0x380*31 + 15 : i < size/2 ? left : right;
+		}
+		*d++ = 0;
+	}
+	return img;
+}
+
+static void cmd_double_picture()
+{
+	extern void set_zoom_factor(int z);
+	static const char *const zoom_name[] = { "2/1", "3/2", "4/3", "1/1", "3/4", "5/8", "1/2", "3/8", "1/4", "1/8" };
+	static const int num[] = { 2, 3, 4, 1, 3, 5, 1, 3, 1, 1 }, den[] = { 1, 2, 3, 1, 4, 8, 2, 8, 4, 8 };
+	const PIXVAL green = 0x1F << 5, red = 0x1F << 10, blue = 0x1F;
+	image_t *plain = square_image( 60, 60, 8, green, green, false );
+	image_t *sharp = square_image( 60, 60, 8, green, green, false );
+	image_t *twice = square_image( 120, 120, 16, red, blue, true );
+	register_image( plain );
+	register_image( sharp );
+	register_image_double( sharp->get_id(), twice );
+	const int n = 288;
+	PIXVAL *buffer = (PIXVAL *)malloc( n * n * sizeof(PIXVAL) );
+	for(  int z = 0;  z < 10;  z++  ) {
+		set_zoom_factor( z );
+		const int zoomed_in = num[z] > den[z];
+		for(  int k = 0;  k < 2;  k++  ) {
+			memset( buffer, 0, n * n * sizeof(PIXVAL) );
+			display_begin_offscreen( buffer, n, n );
+			display_color_img( k ? sharp->get_id() : plain->get_id(), 0, 0, 0, false, false );
+			display_end_offscreen();
+			int count[3] = { 0, 0, 0 }, faint = 0, x0 = n, x1 = -1, y0 = n, y1 = -1;
+			for(  int i = 0;  i < n * n;  i++  ) {
+				if(  buffer[i]  ) {
+					const int r = buffer[i] >> 11, g = (buffer[i] >> 6) & 0x1F, b = buffer[i] & 0x1F;
+					count[ r > g  &&  r >= b ? 0 : b > g ? 2 : 1 ]++;
+					x0 = min( x0, i % n );
+					x1 = max( x1, i % n );
+					y0 = min( y0, i / n );
+					y1 = max( y1, i / n );
+				}
+			}
+			const int at = 60 * num[z] / den[z], size = 8 * num[z] / den[z];
+			// inside the outermost pixels the black ground must not shine through
+			for(  int y = y0 + 1;  y < y1;  y++  ) {
+				for(  int x = x0 + 1;  x < x1;  x++  ) {
+					const PIXVAL p = buffer[y * n + x];
+					if(  (p >> 11) + ((p >> 6) & 0x1F) + (p & 0x1F) < 29  ) {
+						faint++;
+					}
+				}
+			}
+			const bool solid = faint == 0;
+			const bool place = abs( x0 - at ) <= 1  &&  abs( y0 - at ) <= 1  &&  abs( x1 + 1 - x0 - size ) <= 1  &&  abs( y1 + 1 - y0 - size ) <= 1;
+			const bool colour = k  &&  zoomed_in ? count[0] > 0  &&  count[2] > 0  &&  count[1] == 0 : count[0] == 0  &&  count[2] == 0  &&  count[1] > 0;
+			logf( "  zoom %s %s: red %d green %d blue %d faint %d at %d,%d..%d,%d\n", zoom_name[z], k ? "with picture at double size" : "plain", count[0], count[1], count[2], faint, x0, y0, x1, y1 );
+			if(  !place  ||  !colour  ||  !solid  ) {
+				logf( "FAIL double_picture zoom %s %s: %s\n", zoom_name[z], k ? "sharp" : "plain", !colour ? "wrong picture" : !solid ? "see-through where it should be solid" : "wrong place or size" );
+				failures++;
+			}
+		}
+	}
+	free( buffer );
+	set_zoom_factor( 3 );
+}
+
 static void cmd_snap(int x, int y, int z, const char *file)
 {
 	extern void set_zoom_factor(int z);
@@ -5248,6 +5329,8 @@ static void run_command(std::vector<char *> &a)
 	else if(  c=="heights"  ) {
 		for(  int y=I(2);  y<=I(4);  y++  ) { for(  int x=I(1);  x<=I(3);  x++  ) { grund_t *gr = W->lookup_kartenboden(koord(x, y)); logf("%c", gr->get_grund_hang() ? '/' : '0'+gr->get_hoehe()%10); } logf("\n"); }
 	}
+	else if(  c=="double_picture"  ) cmd_double_picture();
+	else if(  c=="night"  ) { env_t::night_shift = false; env_t::daynight_level = I(1); }   // night 0..8: how dark the pictures are
 	else if(  c=="snap"  ) cmd_snap( I(1), I(2), I(3), S(4) );
 	else if(  c=="hoverscan"  ) cmd_hoverscan( I(1), I(2), I(3) );
 	else if(  c=="haltname"  ) {   /* haltname X Y NAME...: rename the stop on that tile */ std::string n; for(size_t i=3;i<a.size();i++) n += std::string(i>3?" ":"")+a[i]; halthandle_t h = haltestelle_t::get_halt( ground(I(1),I(2))->get_pos(), PL ); if(h.is_bound()) h->set_name(n.c_str()); logf("haltname %s\n", n.c_str()); }

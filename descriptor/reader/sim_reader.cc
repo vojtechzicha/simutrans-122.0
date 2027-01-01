@@ -39,6 +39,7 @@
 
 text_reader_t text_reader_t::the_instance;
 image_reader_t image_reader_t::the_instance;
+image2x_reader_t image2x_reader_t::the_instance;
 imagelist_reader_t imagelist_reader_t::the_instance;
 imagelist2d_reader_t imagelist2d_reader_t::the_instance;
 root_reader_t root_reader_t::the_instance;

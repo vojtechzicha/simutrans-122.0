@@ -51,6 +51,26 @@ class image_writer_t : public obj_writer_t {
 		 * special colors.
 		 */
 		static uint16* encode_image(int x, int y, dimension* dim, int* len);
+
+		/**
+		 * fork: if there is NAME@2x.png beside NAME.png, the picture at double size
+		 * from the same cell becomes a child (IM2X) of the image; offsets as in the dat.
+		 */
+		void write_double(FILE* fp, obj_node_t& parent, const std::string& filename, int col, int row, int xoff, int yoff);
+};
+
+
+class image2x_writer_t : public obj_writer_t {
+	private:
+		static image2x_writer_t the_instance;
+
+		image2x_writer_t() { register_writer(false); }
+
+	public:
+		static image2x_writer_t* instance() { return &the_instance; }
+
+		virtual obj_type get_type() const { return obj_image2x; }
+		virtual const char* get_type_name() const { return "image2x"; }
 };
 
 #endif

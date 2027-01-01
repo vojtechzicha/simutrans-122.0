@@ -63,6 +63,7 @@ line per scenario, PASS or FAIL, the `FAIL`/`ERROR` lines of the failed ones, an
 | `coupling_missed_loop` | A primary that left alone because no train was due does not make the next joining train leave at once in that old slot (2026-12-16). Fails before (46 minutes late). |
 | `coupling_remove_both` | Both trains of a coupled pair removed in one step (2026-12-28), also when the joined one led a pair before: both gone, no crash; only the joined one removed: the other runs on and couples again. Crashes before. |
 | `street_signs_facing` | One way, no entry, both and roundabout signs on 4 straight pieces and 8 bends (2026-12-28): the picture that faces the driver who reads it, behind or in front of the vehicles; a road laid on round a corner, save/load, the map turned. Uses `addons/`. Fails before (no entry a quarter off on bends). |
+| `double_picture` | An image with a picture at double size shows it at the three zooms above 1/1, at the same place and size, and its normal one at the others; an image without one is unchanged (2027-01-01). Fails with the picture left out. |
 | `layover_cluster` | Timetabled buses in a cluster of dead-end layover bays: every bus parks, no bay errors. |
 | `layover_side` | Layover tiles beside the lane with through buses driving past both ways. |
 | `layover_gate` | A bus queued at the only way into a layover takes the bay of a bus behind it (Praha-Uhříněves, 2026-11-02): every bus parks. Fails before the fix. |
@@ -137,7 +138,7 @@ Running and looking:
 - `diag NAME|ID` state, section, claim, schedule and route with reservations; `tiles X0 Y0 X1 Y1`,
   `dump X0 Y0 X1 Y1` an ASCII map, `res`, `signs`, `bays`, `roadjam`, `linelayout`, `stationmaps`
 - `save NAME`, `load NAME`, `lineedit`, `stoptype`, `retarget`, `delcnv`, `todepot`, `gotoentry NAME IDX` (the convoy goes to that schedule entry now), `intodepot NAME [start]` (into its home depot from wherever it stands, e.g. a train left on a road tile; `start` starts it again on its schedule), `rotate`, `remove`,
-  `pax`, `loads`, `snap` (screenshot), `hoverscan` (platform cards under the mouse must not blink) and more: see `run_command` in `fork_test_harness.cc`. On a loaded game,
+  `pax`, `loads`, `snap` (screenshot), `night 0..8` (how dark it is drawn), `hoverscan` (platform cards under the mouse must not blink) and more: see `run_command` in `fork_test_harness.cc`. On a loaded game,
   `useline ID NAME` names a line for them, `freshline NAME` makes a line count as just made (as the line tool does: first trains wait for whole slots), and `lineedit NAME interval IDX MINUTES OFFSET` sets an entry's
   timetable (0: none) and `lineedit NAME couple IDX WAIT 0 LINE` its "Couple with" (WAIT 0: none), `window IDX MINUTES` its "Leave up to", `offsets IDX INTERVAL OFFSET ALSO[,ALSO...]` a timetable with "Also at" times, `type IDX 0 0 R|T|A|L|U|H` its stop type; `copyline NAME NEW` makes a new line without trains from its schedule; `lineedit NAME insert IDX X Y [Z]` takes Z for a stop above or below the ground (an elevated station). A convoy is named
   by part of its name (one word: arguments split at spaces) or as `id:ID`; `#` starts a comment anywhere

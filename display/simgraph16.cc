@@ -337,6 +337,10 @@ struct imd {
 	sint16 base_h; // height
 
 	PIXVAL* base_data; // original image data
+
+	// fork: the picture at double size (not ours to free), used when zoomed in; NULL if it has none
+	const PIXVAL* double_data;
+	sint16 double_x, double_y, double_w, double_h;
 };
 
 // Flags for recoding
@@ -1388,6 +1392,106 @@ PIXVAL inline zoomin_pixel(uint8 *p, uint8* pab, uint8 *prl, uint8* pdia)
 
 
 /**
+ * fork: area average of a picture drawn at double size, on the (absolute) pixels of num/den of that
+ * size. Keeps soft edges, and lamps, lit windows and player colours where they fill half a pixel.
+ * Returns malloc'ed run-length data.
+ */
+static PIXVAL *scale_double(const PIXVAL *src, int sx, int sy, int sw, int sh, int num, int den, sint16 &ox, sint16 &oy, sint16 &ow, sint16 &oh, uint32 &olen)
+{
+	struct px { float r, g, b, a; sint16 special; };
+	px *in = (px *)calloc( sw*sh, sizeof(px) );
+	for(  int y=0;  y<sh;  y++  ) {
+		px *p = in + y*sw;
+		uint16 run = *src++;
+		do {
+			p += run & ~TRANSPARENT_RUN;
+			run = (*src++) & ~TRANSPARENT_RUN;
+			while(  run--  ) {
+				PIXVAL v = *src++;
+				p->special = -1;
+				p->a = 1.0f;
+				if(  v < 0x8000  ) {
+					p->r = v>>10; p->g = (v>>5)&31; p->b = v&31;
+				}
+				else if(  v < 0x8020  ) {
+					p->special = v;
+				}
+				else {
+					const int c = (v-0x8020)/31 - 31;
+					p->a = ((v-0x8020)%31 + 1) / 32.0f;
+					if(  c < 0  ) {
+						p->special = 0x8000 + c + 31;
+					}
+					else {
+						p->r = ((c>>7)&7)*31/7.0f; p->g = ((c>>3)&15)*31/15.0f; p->b = (c&7)*31/7.0f;
+					}
+				}
+				p++;
+			}
+			run = *src++;
+		} while(  run  );
+	}
+	const float f = (float)den/num;
+	const int x0 = (int)floorf( sx/f ), y0 = (int)floorf( sy/f );
+	const int w = (int)ceilf( (sx+sw)/f ) - x0, h = (int)ceilf( (sy+sh)/f ) - y0;
+	PIXVAL *out = MALLOCN( PIXVAL, (w*3+4)*h ), *d = out;
+	PIXVAL *line = MALLOCN( PIXVAL, w );
+	for(  int y=0;  y<h;  y++  ) {
+		for(  int x=0;  x<w;  x++  ) {
+			const float l = (x+x0)*f-sx, r = l+f, t = (y+y0)*f-sy, b = t+f;
+			float R=0, G=0, B=0, A=0, S=0;
+			sint16 sp = -1;
+			for(  int j=max(0,(int)floorf(t));  j<sh  &&  j<b;  j++  ) {
+				const float wy = fminf( b, j+1.0f ) - fmaxf( t, (float)j );   // not min and max, they are for integers
+				for(  int i=max(0,(int)floorf(l));  i<sw  &&  i<r;  i++  ) {
+					const px &q = in[j*sw+i];
+					const float wt = wy * (fminf( r, i+1.0f ) - fmaxf( l, (float)i ));
+					if(  q.a > 0  &&  q.special != -1  ) { S += wt*q.a; sp = q.special; A += wt*q.a; }
+					else { const float m = wt*q.a; R += q.r*m; G += q.g*m; B += q.b*m; A += m; }
+				}
+			}
+			const float area = f*f, solid = A-S;
+			A /= area;
+			if(  A < 0.05f  ) { line[x] = 0x73FE; continue; }
+			if(  sp != -1  &&  S >= area*0.5f  ) { line[x] = 0x8000u | (uint16)(sp & 0x1F); continue; }
+			if(  solid > 0  ) { R /= solid; G /= solid; B /= solid; }
+			if(  A > 0.9f  ) {
+				PIXVAL c = ((int)(R+0.5f)<<10) | ((int)(G+0.5f)<<5) | (int)(B+0.5f);
+				line[x] = c == 0x73FE ? 0x73FD : c;
+			}
+			else {
+				const int c = ((int)(R*7/31+0.5f)<<7) | ((int)(G*15/31+0.5f)<<3) | (int)(B*7/31+0.5f);
+				const int al = max( 0, min( 30, (int)(A*32-0.5f) ) );
+				line[x] = 0x8020 + 31*31 + c*31 + al;
+			}
+		}
+		// pairs of (transparent, coloured) runs; solid and see-through pixels never share a run
+		int x = 0;
+		bool first = true;
+		while(  x < w  ||  first  ) {
+			int skip = 0;
+			while(  x < w  &&  line[x] == 0x73FE  ) { skip++; x++; }
+			if(  x == w  &&  !first  ) break;
+			const bool al = x < w  &&  line[x] >= 0x8020;
+			int n = 0;
+			while(  x+n < w  &&  line[x+n] != 0x73FE  &&  (line[x+n] >= 0x8020) == al  ) n++;
+			*d++ = skip == 0  &&  !first ? TRANSPARENT_RUN : skip;   // never 0 inside a row: 0 is the end of it
+			*d++ = n | (al ? TRANSPARENT_RUN : 0);
+			for(  int i=0;  i<n;  i++  ) *d++ = line[x+i];
+			x += n;
+			first = false;
+		}
+		*d++ = 0;
+	}
+	free( line );
+	free( in );
+	ox = x0; oy = y0; ow = w; oh = h;
+	olen = (uint32)(d-out);
+	return out;
+}
+
+
+/**
  * Convert base image data to actual image size
  * Uses averages of all sampled points to get the "real" value
  * Blurs a bit
@@ -1441,6 +1545,17 @@ static void rezoom_img(const image_id n)
 				sp++;
 			}
 			images[n].len = (uint32)(size_t)(sp - images[n].base_data);
+			images[n].recode_flags &= ~FLAG_REZOOM;
+#ifdef MULTI_THREAD
+			pthread_mutex_unlock( &rezoom_img_mutex[n % env_t::num_threads] );
+#endif
+			return;
+		}
+
+		if(  images[n].double_data  &&  zoom_num[zoom_factor] > zoom_den[zoom_factor]  ) {
+			// fork: zoomed in, and there is a picture with the detail
+			images[n].zoom_data = scale_double( images[n].double_data, images[n].double_x, images[n].double_y, images[n].double_w, images[n].double_h,
+				zoom_num[zoom_factor], 2*zoom_den[zoom_factor], images[n].x, images[n].y, images[n].w, images[n].h, images[n].len );
 			images[n].recode_flags &= ~FLAG_REZOOM;
 #ifdef MULTI_THREAD
 			pthread_mutex_unlock( &rezoom_img_mutex[n % env_t::num_threads] );
@@ -2156,9 +2271,42 @@ void register_image(image_t *image_in)
 
 	// since we do not recode them, we can work with the original data
 	image->base_data = image_in->data;
+	image->double_data = NULL;
 
 	// now find out, it contains player colors
 
+}
+
+
+// fork: a picture of image n at double size, which the pakset may have for zooming in
+void register_image_double(image_id n, const image_t *twice)
+{
+	if(  n >= anz_images  ||  twice->len == 0  ||  twice->h <= 0  ||  images[n].double_data  ||  !(images[n].recode_flags & FLAG_ZOOMABLE)  ) {
+		return;
+	}
+	images[n].double_data = twice->data;
+	images[n].double_x = twice->x;
+	images[n].double_y = twice->y;
+	images[n].double_w = twice->w;
+	images[n].double_h = twice->h;
+	images[n].recode_flags |= FLAG_REZOOM;
+	// lamps and player colours may show only at double size
+	const PIXVAL *src = twice->data;
+	for(  sint16 y = 0;  y < twice->h;  y++  ) {
+		src++;
+		do {
+			uint16 runlen = *src++;
+			if(  runlen & TRANSPARENT_RUN  ) {
+				images[n].recode_flags |= FLAG_HAS_TRANSPARENT_COLOR;
+				runlen &= ~TRANSPARENT_RUN;
+			}
+			for(  ;  runlen > 0;  runlen--, src++  ) {
+				if(  *src >= 0x8000  &&  *src < 0x8010  ) {
+					images[n].recode_flags |= FLAG_HAS_PLAYER_COLOR;
+				}
+			}
+		} while(  *src++ != 0  );
+	}
 }
 
 
